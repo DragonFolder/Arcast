@@ -683,7 +683,17 @@ public class MainActivity extends Activity {
                 t.setAlpha(0.8f);
                 aspectList.addView(t);
             }
-            for (TransitEngine.Transit t : list) aspectList.addView(aspectRow(t));
+            // One group per moving planet, groups ordered by their tightest aspect
+            java.util.LinkedHashMap<Integer, List<TransitEngine.Transit>> groups = new java.util.LinkedHashMap<>();
+            for (TransitEngine.Transit t : list) {
+                List<TransitEngine.Transit> g = groups.get(t.transiting);
+                if (g == null) { g = new ArrayList<>(); groups.put(t.transiting, g); }
+                g.add(t);
+            }
+            for (List<TransitEngine.Transit> g : groups.values()) {
+                aspectList.addView(groupHeader(g));
+                for (TransitEngine.Transit t : g) aspectList.addView(aspectRow(t));
+            }
         }
 
         // Planets now
@@ -741,13 +751,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Header for one moving planet: "♄ Saturn ℞ · 12°♓03′ · 4th house" with the balance badge and count. */
+    private View groupHeader(List<TransitEngine.Transit> g) {
+        TransitEngine.Transit top = g.get(0);
+        LinearLayout r = row();
+        r.setPadding(0, dp(12), 0, dp(2));
+        String pos = cell(top.transiting, top.transitLon, top.retro);
+        TextView name = text(Ephemeris.GLYPHS[top.transiting].replace("\uFE0E", "") + " "
+                + Ephemeris.NAMES[top.transiting] + (top.retro ? " " + TransitEngine.RETRO : ""), 17);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        r.addView(name);
+        TextView where = text("  " + pos.substring(pos.indexOf(' ') + 1).replace(" " + TransitEngine.RETRO, "")
+                + (top.houseA > 0 ? " · " + Ephemeris.ordinal(top.houseA) + " house" : ""), 13);
+        where.setAlpha(0.65f);
+        r.addView(where, weight1());
+        TextView badge = text(Notifier.balanceSymbol(g) + " " + g.size(), 15);
+        badge.setTextColor(ACCENT);
+        r.addView(badge);
+        return r;
+    }
+
     /** One aspect: colored bar on the left, title and detail on the right. */
     private View aspectRow(TransitEngine.Transit t) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.setMargins(0, dp(4), 0, dp(8));
+        rlp.setMargins(dp(10), dp(4), 0, dp(8));
         r.setLayoutParams(rlp);
 
         View bar = new View(this);
@@ -756,7 +786,7 @@ public class MainActivity extends Activity {
 
         LinearLayout col = column();
         col.setPadding(dp(12), dp(2), 0, dp(2));
-        TextView title = text(t.title(), 16);
+        TextView title = text(t.aspectTitle(), 16);
         col.addView(title);
         String sub = (t.isExact() ? "Exact now · " : "") + t.detail()
                 + (s.aspectMode == Settings.MODE_BOTH ? (t.sky ? " · sky" : " · natal") : "");

@@ -43,6 +43,12 @@ public final class TransitEngine {
             return a + "  " + ASPECT_GLYPHS[aspect] + "  " + b;
         }
 
+        /** The aspect without the moving planet, for rows grouped under it: "□ square natal ♂ Mars ℞". */
+        public String aspectTitle() {
+            return ASPECT_GLYPHS[aspect] + "  " + ASPECT_NAMES[aspect] + " " + (sky ? "" : "natal ")
+                    + Ephemeris.GLYPHS[natal] + " " + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "");
+        }
+
         /** Symbols only, for the notification title: "♄4♈ □ ♂11♑" (planet, house, sign, ℞ if retrograde). */
         public String symbolTitle(boolean withHouses) {
             return point(transiting, transitLon, houseA, retro, withHouses) + " " + ASPECT_GLYPHS[aspect]

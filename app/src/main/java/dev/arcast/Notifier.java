@@ -280,6 +280,17 @@ public final class Notifier {
         }
     }
 
+    /** Text version of the balance badge: ● all hard, ○ all soft, ◐ mixed, ⊙ conjunctions/neutral. */
+    static String balanceSymbol(List<TransitEngine.Transit> list) {
+        int hard = 0, soft = 0;
+        for (TransitEngine.Transit t : list) {
+            int k = TransitEngine.ASPECT_KIND[t.aspect];
+            if (k == 2 || k == 3) hard++;
+            else if (k == 1 || k == 4) soft++;
+        }
+        return hard > 0 && soft == 0 ? "●" : hard > 0 ? "◐" : soft > 0 ? "○" : "⊙";
+    }
+
     /**
      * Corner badge for a planet making several aspects: ● all hard, ○ all soft, ◐ mixed,
      * ⊙ only conjunctions and quincunxes (which lean neither way).
