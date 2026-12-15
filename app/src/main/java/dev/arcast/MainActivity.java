@@ -31,16 +31,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Two tabs: Transits (what's active now) and Settings (birth chart, options). */
+/** Three tabs: Transits (what's active now), Chart (natal + transit bi-wheel), Settings. */
 public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(0x9C, 0x6A, 0xDE);
-    private static final int TAB_TRANSITS = 0, TAB_SETTINGS = 1;
+    private static final int TAB_TRANSITS = 0, TAB_CHART = 1, TAB_SETTINGS = 2;
 
     private Settings s;
     private int tab = TAB_TRANSITS;
 
-    private View transitsPage, settingsPage;
-    private TextView tabTransits, tabSettings;
+    private View transitsPage, chartPage, settingsPage;
+    private TextView tabTransits, tabChart, tabSettings;
+
+    // Chart tab
+    private ChartView chartView;
+    private TextView chartCaption;
     private ColorStateList normalTextColors;
 
     // Transits tab
@@ -170,8 +174,11 @@ public class MainActivity extends Activity {
 
         FrameLayout pages = new FrameLayout(this);
         transitsPage = buildTransitsPage();
+        chartPage = buildChartPage();
         settingsPage = buildSettingsPage();
         pages.addView(transitsPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.addView(chartPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pages.addView(settingsPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -183,8 +190,10 @@ public class MainActivity extends Activity {
 
         LinearLayout tabs = row();
         tabTransits = tabButton("Transits", TAB_TRANSITS);
+        tabChart = tabButton("Chart", TAB_CHART);
         tabSettings = tabButton("Settings", TAB_SETTINGS);
         tabs.addView(tabTransits, weight1());
+        tabs.addView(tabChart, weight1());
         tabs.addView(tabSettings, weight1());
         outer.addView(tabs);
 
@@ -207,8 +216,10 @@ public class MainActivity extends Activity {
     private void showTab(int which) {
         tab = which;
         transitsPage.setVisibility(which == TAB_TRANSITS ? View.VISIBLE : View.GONE);
+        chartPage.setVisibility(which == TAB_CHART ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(which == TAB_SETTINGS ? View.VISIBLE : View.GONE);
         styleTab(tabTransits, which == TAB_TRANSITS);
+        styleTab(tabChart, which == TAB_CHART);
         styleTab(tabSettings, which == TAB_SETTINGS);
     }
 
@@ -235,6 +246,22 @@ public class MainActivity extends Activity {
         legend.setAlpha(0.6f);
         legend.setPadding(0, dp(6), 0, 0);
         root.addView(legend);
+        return scroll;
+    }
+
+    private View buildChartPage() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = column();
+        root.setPadding(dp(12), dp(12), dp(12), dp(20));
+        scroll.addView(root);
+        chartView = new ChartView(this);
+        chartView.setForeground(new TextView(this).getCurrentTextColor()); // theme's text color
+        root.addView(chartView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        chartCaption = text("", 13);
+        chartCaption.setAlpha(0.75f);
+        chartCaption.setPadding(dp(8), dp(10), dp(8), 0);
+        root.addView(chartCaption);
         return scroll;
     }
 
@@ -491,6 +518,28 @@ public class MainActivity extends Activity {
         List<String> cells = new ArrayList<>();
         for (int i = Ephemeris.SUN; i <= Ephemeris.PLUTO; i++) cells.add(cell(i, pos[i], retro[i]));
         fillGrid(skyGrid, cells);
+
+        // Chart tab: natal inside, now outside, lines for transits to natal points within orb
+        double[] natalPts = s.hasBirth() ? TransitEngine.natalPoints(s) : null;
+        boolean[] natalRetroNow = s.hasBirth() ? TransitEngine.retrograde(s.birthUtcMillis) : null;
+        double[] cusps = s.hasBirth() && s.hasLocation()
+                ? Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude) : null;
+        List<TransitEngine.Transit> chartAspects = new ArrayList<>();
+        if (s.hasBirth()) {
+            int mode = s.aspectMode;
+            boolean moon = s.includeMoon;
+            s.aspectMode = Settings.MODE_NATAL;
+            s.includeMoon = true;       // the Moon is on the wheel, so show its aspects too
+            chartAspects = TransitEngine.find(s, now);
+            s.aspectMode = mode;
+            s.includeMoon = moon;
+        }
+        chartView.setData(natalPts, natalRetroNow, cusps, pos, retro, chartAspects);
+        String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
+        chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
+                + "Outer ring: the planets now, as of " + time + " (purple)\n"
+                + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
+                + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant." : "Your Ascendant is on the left; numbers are your natal houses."));
 
         // Natal chart (Settings tab)
         if (s.hasBirth()) {

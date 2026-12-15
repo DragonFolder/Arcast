@@ -75,14 +75,13 @@ public final class Notifier {
             if (alertExact) exactDone.add(key);
 
             String text = (isExact ? "Exact now · " : "") + t.sentence();
-            String more = text;
-            if (houses && !t.houses().isEmpty()) more += "\n" + t.houses();
-            more += "\n" + t.positions();
+            // Houses and signs are in the title now; the expanded text adds exact positions.
+            String more = text + "\n" + t.positions();
             Notification n = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                     .setLargeIcon(largeIcon(t))
                     .setSubText(t.sky ? "In the sky" : null)
-                    .setContentTitle(t.symbolTitle())
+                    .setContentTitle(t.symbolTitle(houses))
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(more))
                     .setColor(aspectColor(t.aspect))
@@ -100,7 +99,7 @@ public final class Notifier {
                 Notification x = new Notification.Builder(c, CHANNEL_EXACT)
                         .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                         .setLargeIcon(largeIcon(t))
-                        .setContentTitle("Exact · " + t.symbolTitle())
+                        .setContentTitle("Exact · " + t.symbolTitle(houses))
                         .setContentText(t.sentence())
                         .setStyle(new Notification.BigTextStyle().bigText(more.replaceFirst("^Exact now · ", "")))
                         .setColor(aspectColor(t.aspect))

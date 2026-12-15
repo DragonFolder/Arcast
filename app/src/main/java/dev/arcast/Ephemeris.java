@@ -23,6 +23,13 @@ public final class Ephemeris {
             "☉", "☽", "☿", "♀︎", "♂︎", "♃", "♄",
             "♅", "♆", "♇", "☊", "AC", "MC"};
 
+    // Zodiac sign glyphs; \uFE0E asks for text (not emoji) style
+    public static final String[] SIGN_GLYPHS = {
+            "\u2648\uFE0E", "\u2649\uFE0E", "\u264A\uFE0E", "\u264B\uFE0E", "\u264C\uFE0E", "\u264D\uFE0E",
+            "\u264E\uFE0E", "\u264F\uFE0E", "\u2650\uFE0E", "\u2651\uFE0E", "\u2652\uFE0E", "\u2653\uFE0E"};
+
+    public static int signOf(double lon) { return (int) (rev(lon) / 30.0) % 12; }
+
     public static final String[] SIGNS = {"Ari", "Tau", "Gem", "Can", "Leo", "Vir",
             "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"};
 

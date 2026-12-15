@@ -38,10 +38,15 @@ public final class TransitEngine {
             return a + "  " + ASPECT_GLYPHS[aspect] + "  " + b;
         }
 
-        /** Symbols only, for the notification title: "♄ ℞  □  ♂" */
-        public String symbolTitle() {
-            return Ephemeris.GLYPHS[transiting] + (retro ? " " + RETRO : "") + "  " + ASPECT_GLYPHS[aspect]
-                    + "  " + Ephemeris.GLYPHS[natal] + (otherRetro ? " " + RETRO : "");
+        /** Symbols only, for the notification title: "♄4♈ □ ♂11♑" (planet, house, sign, ℞ if retrograde). */
+        public String symbolTitle(boolean withHouses) {
+            return point(transiting, transitLon, houseA, retro, withHouses) + " " + ASPECT_GLYPHS[aspect]
+                    + " " + point(natal, otherLon, houseB, otherRetro, withHouses);
+        }
+
+        private static String point(int body, double lon, int house, boolean r, boolean withHouses) {
+            return Ephemeris.GLYPHS[body] + (withHouses && house > 0 ? String.valueOf(house) : "")
+                    + Ephemeris.SIGN_GLYPHS[Ephemeris.signOf(lon)] + (r ? RETRO : "");
         }
 
         /** In words, for the notification text: "Saturn ℞ square natal Mars · applying" */
