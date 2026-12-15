@@ -31,6 +31,7 @@ public final class TransitEngine {
         public boolean otherRetro;   // second planet is retrograde (natal planet: at birth; sky planet: now)
         public double transitLon, otherLon;
         public int houseA, houseB;   // natal houses (1-12) of the two points; 0 = unknown / not shown
+        public double maxOrb;        // the orb allowed for this aspect (used for the notification orb)
 
         public String key() { return (sky ? "s" : "n") + transiting + "-" + aspect + "-" + natal; }
 
@@ -46,6 +47,20 @@ public final class TransitEngine {
         public String symbolTitle(boolean withHouses) {
             return point(transiting, transitLon, houseA, retro, withHouses) + " " + ASPECT_GLYPHS[aspect]
                     + " " + point(natal, otherLon, houseB, otherRetro, withHouses);
+        }
+
+        /** The moving planet alone, e.g. "♄4♈" or "♃9♌℞". */
+        public String movingPoint(boolean withHouses) {
+            return point(transiting, transitLon, houseA, retro, withHouses);
+        }
+
+        /** One line for a planet's grouped notification, e.g. "□ ♂11♑  square natal Mars · applying". */
+        public String line(boolean withHouses) {
+            return ASPECT_GLYPHS[aspect] + " " + point(natal, otherLon, houseB, otherRetro, withHouses) + "  "
+                    + ASPECT_NAMES[aspect] + " " + (sky ? "" : "natal ") + Ephemeris.NAMES[natal]
+                    + (otherRetro ? " " + RETRO : "") + " · "
+                    + (isExact() ? "exact now" : applying ? "applying" : "separating")
+                    + (sky ? " (in the sky)" : "");
         }
 
         private static String point(int body, double lon, int house, boolean r, boolean withHouses) {
@@ -208,8 +223,10 @@ public final class TransitEngine {
                     double sepLater = separation(later[t], natal[n]);
                     for (int a = 0; a < aspects; a++) {
                         double orb = Math.abs(sep - ASPECT_ANGLES[a]);
-                        if (orb <= (a >= FIRST_MINOR ? limit / 2 : limit)) {
+                        double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
+                        if (orb <= allowed) {
                             Transit tr = new Transit();
+                            tr.maxOrb = allowed;
                             tr.transiting = t;
                             tr.natal = n;
                             tr.aspect = a;
@@ -247,8 +264,10 @@ public final class TransitEngine {
                     double sepLater = separation(later[p1], later[p2]);
                     for (int a = 0; a < aspects; a++) {
                         double orb = Math.abs(sep - ASPECT_ANGLES[a]);
-                        if (orb <= (a >= FIRST_MINOR ? limit / 2 : limit)) {
+                        double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
+                        if (orb <= allowed) {
                             Transit tr = new Transit();
+                            tr.maxOrb = allowed;
                             tr.sky = true;
                             tr.transiting = p1;
                             tr.natal = p2;

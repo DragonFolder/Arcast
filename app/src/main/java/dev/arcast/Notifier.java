@@ -17,15 +17,20 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Posts one ongoing notification per active aspect. The status-bar icon is the moving planet's
- * glyph, large, with a small aspect symbol tucked into the bottom-right corner (with a gap cut
- * around it so the two don't run together). Aspect symbols are drawn as shapes, not font glyphs,
- * so they stay crisp at status-bar size and don't depend on the phone's fonts.
+ * Posts one ongoing notification per moving planet, listing all of that planet's aspects.
+ * Status-bar icon: the planet's glyph, large, with a small mark in the bottom-right corner:
+ * the aspect's own symbol when the planet makes one aspect, or a balance badge when it makes
+ * several (● all hard, ○ all soft, ◐ mixed, ⊙ only conjunctions/quincunxes).
+ * Aspect symbols are drawn as shapes, so they stay crisp and don't depend on the phone's fonts.
+ * The Moon never gets an ongoing notification; like everything else it gets an exact alert.
  */
 public final class Notifier {
     static final String CHANNEL = "transits";
@@ -36,72 +41,58 @@ public final class Notifier {
 
     static void ensureChannel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Active transits",
-                    NotificationManager.IMPORTANCE_DEFAULT);
-            ch.setDescription("One icon per active aspect. "
-                    + "Alerts when an aspect comes into orb and again when it goes exact.");
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+        if (ch == null) {
+            ch = new NotificationChannel(CHANNEL, "Active transits", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setShowBadge(false);
-            nm.createNotificationChannel(ch);
         }
+        ch.setDescription("One icon per moving planet that's in aspect. "
+                + "Alerts when a planet makes a new aspect.");
+        nm.createNotificationChannel(ch);
         if (nm.getNotificationChannel(CHANNEL_EXACT) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL_EXACT, "Exact aspects",
+            NotificationChannel x = new NotificationChannel(CHANNEL_EXACT, "Exact aspects",
                     NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("A separate alert when an aspect goes exact.");
-            nm.createNotificationChannel(ch);
+            x.setDescription("A separate alert when an aspect goes exact.");
+            nm.createNotificationChannel(x);
         }
     }
 
-    /** Sync notifications with the given list of active transits. */
+    private static boolean involvesMoon(TransitEngine.Transit t) {
+        return t.transiting == Ephemeris.MOON || (t.sky && t.natal == Ephemeris.MOON);
+    }
+
+    /** Sync notifications with the given list of active aspects (sorted tightest first). */
     public static void update(Context c, List<TransitEngine.Transit> transits) {
         ensureChannel(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         SharedPreferences st = c.getSharedPreferences(STATE, Context.MODE_PRIVATE);
         Set<String> oldActive = new HashSet<>(st.getStringSet("active", new HashSet<>()));
+        Set<String> oldGrouped = new HashSet<>(st.getStringSet("grouped", new HashSet<>()));
         Set<String> exactDone = new HashSet<>(st.getStringSet("exact", new HashSet<>()));
         Set<String> nowActive = new HashSet<>();
+        Set<String> nowGrouped = new HashSet<>();
+        Set<String> allKeys = new HashSet<>();
+
+        Settings s = Settings.load(c);
+        boolean houses = s.showHousesInNotif();
+        double fraction = s.notifyFraction();
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        boolean houses = Settings.load(c).showHousesInNotif();
-        int rank = 0;
+        // 1) One-time "exact" alerts, per aspect (Moon included).
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
-            nowActive.add(key);
-            boolean isExact = t.isExact();
-            boolean alertExact = isExact && !exactDone.contains(key);
-            if (alertExact) exactDone.add(key);
-
-            String text = (isExact ? "Exact now · " : "") + t.sentence();
-            // Houses and signs are in the title now; the expanded text adds exact positions.
-            String more = text + "\n" + t.positions();
-            Notification n = new Notification.Builder(c, CHANNEL)
-                    .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
-                    .setLargeIcon(largeIcon(t))
-                    .setSubText(t.sky ? "In the sky" : null)
-                    .setContentTitle(t.symbolTitle(houses))
-                    .setContentText(text)
-                    .setStyle(new Notification.BigTextStyle().bigText(more))
-                    .setColor(aspectColor(t.aspect))
-                    .setOngoing(true)
-                    // Alert the first time it appears; later updates stay quiet.
-                    .setOnlyAlertOnce(true)
-                    .setShowWhen(false)
-                    .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
-                    .setContentIntent(open)
-                    .build();
-            nm.notify(key.hashCode(), n);
-
-            // Separate one-time alert when the aspect goes exact (dismissable, clears after a day).
-            if (alertExact) {
+            allKeys.add(key);
+            if (t.isExact() && !exactDone.contains(key)) {
+                exactDone.add(key);
                 Notification x = new Notification.Builder(c, CHANNEL_EXACT)
-                        .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
+                        .setSmallIcon(Icon.createWithBitmap(smallIcon(t.transiting, java.util.Collections.singletonList(t))))
                         .setLargeIcon(largeIcon(t))
                         .setContentTitle("Exact · " + t.symbolTitle(houses))
                         .setContentText(t.sentence())
-                        .setStyle(new Notification.BigTextStyle().bigText(more.replaceFirst("^Exact now · ", "")))
+                        .setStyle(new Notification.BigTextStyle().bigText(t.sentence() + "\n" + t.positions()))
                         .setColor(aspectColor(t.aspect))
                         .setAutoCancel(true)
                         .setTimeoutAfter(24 * 3600_000L)
@@ -111,11 +102,70 @@ public final class Notifier {
             }
         }
 
+        // 2) Ongoing notifications grouped by moving planet: no Moon, only within the notification orb.
+        Map<Integer, List<TransitEngine.Transit>> groups = new LinkedHashMap<>();
+        for (TransitEngine.Transit t : transits) {
+            if (involvesMoon(t)) continue;
+            if (t.orb > t.maxOrb * fraction && !t.isExact()) continue;
+            List<TransitEngine.Transit> g = groups.get(t.transiting);
+            if (g == null) { g = new ArrayList<>(); groups.put(t.transiting, g); }
+            g.add(t);
+        }
+
+        int rank = 0;
+        for (Map.Entry<Integer, List<TransitEngine.Transit>> e : groups.entrySet()) {
+            List<TransitEngine.Transit> list = e.getValue();
+            TransitEngine.Transit top = list.get(0);
+            String gkey = "g" + e.getKey();
+            nowActive.add(gkey);
+            boolean newcomer = false;
+            boolean allSky = true;
+            for (TransitEngine.Transit t : list) {
+                nowGrouped.add(t.key());
+                if (!oldGrouped.contains(t.key())) newcomer = true;
+                if (!t.sky) allSky = false;
+            }
+
+            String title, text;
+            StringBuilder more = new StringBuilder();
+            if (list.size() == 1) {
+                title = top.symbolTitle(houses);
+                text = (top.isExact() ? "Exact now · " : "") + top.sentence();
+                more.append(text).append("\n").append(top.positions());
+            } else {
+                title = top.movingPoint(houses) + " · " + list.size() + " aspects";
+                text = top.sentence() + ", +" + (list.size() - 1) + " more";
+                for (TransitEngine.Transit t : list) {
+                    if (more.length() > 0) more.append("\n");
+                    more.append(t.line(houses));
+                }
+            }
+
+            Notification n = new Notification.Builder(c, CHANNEL)
+                    .setSmallIcon(Icon.createWithBitmap(smallIcon(e.getKey(), list)))
+                    .setLargeIcon(largeIcon(top))
+                    .setSubText(allSky ? "In the sky" : null)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(more.toString()))
+                    .setColor(aspectColor(top.aspect))
+                    .setOngoing(true)
+                    // Alert when this planet first appears or picks up a new aspect; otherwise stay quiet.
+                    .setOnlyAlertOnce(!newcomer)
+                    .setShowWhen(false)
+                    .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
+                    .setContentIntent(open)
+                    .build();
+            nm.notify(gkey.hashCode(), n);
+        }
+
+        // Clear planets that have no aspects left (and any older per-aspect notifications).
         for (String key : oldActive) {
             if (!nowActive.contains(key)) nm.cancel(key.hashCode());
         }
-        exactDone.retainAll(nowActive);
-        st.edit().putStringSet("active", nowActive).putStringSet("exact", exactDone).apply();
+        exactDone.retainAll(allKeys);
+        st.edit().putStringSet("active", nowActive).putStringSet("grouped", nowGrouped)
+                .putStringSet("exact", exactDone).apply();
     }
 
     public static void clearAll(Context c) {
@@ -230,7 +280,60 @@ public final class Notifier {
         }
     }
 
-    /** Status-bar icon: big planet glyph, small aspect symbol in the bottom-right corner. */
+    /**
+     * Corner badge for a planet making several aspects: ● all hard, ○ all soft, ◐ mixed,
+     * ⊙ only conjunctions and quincunxes (which lean neither way).
+     */
+    static void drawBalance(Canvas cv, List<TransitEngine.Transit> list, float cx, float cy, float r, float stroke, int color) {
+        int hard = 0, soft = 0;
+        for (TransitEngine.Transit t : list) {
+            int k = TransitEngine.ASPECT_KIND[t.aspect];
+            if (k == 2 || k == 3) hard++;
+            else if (k == 1 || k == 4) soft++;
+        }
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(stroke);
+        ring.setColor(color);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(color);
+        float rr = r - stroke / 2;
+        if (hard > 0 && soft == 0) {
+            cv.drawCircle(cx, cy, r, fill);                                   // ● all hard
+        } else if (hard > 0) {
+            cv.drawCircle(cx, cy, rr, ring);                                  // ◐ mixed
+            cv.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, 90, 180, true, fill);
+        } else if (soft > 0) {
+            cv.drawCircle(cx, cy, rr, ring);                                  // ○ all soft
+        } else {
+            cv.drawCircle(cx, cy, rr, ring);                                  // ⊙ neutral
+            cv.drawCircle(cx, cy, r * 0.32f, fill);
+        }
+    }
+
+    /**
+     * Status-bar icon: big planet glyph, with a small mark in the bottom-right corner — the
+     * aspect's symbol for a single aspect, or the balance badge for several.
+     */
+    static Bitmap smallIcon(int planet, List<TransitEngine.Transit> list) {
+        int size = 96;
+        Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        String g = Ephemeris.GLYPHS[planet];
+        fit(p, g, 68, 68);
+        drawCentered(cv, p, g, 36, 36);
+        // Cut a gap around the corner so the mark reads as its own little badge.
+        Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        cv.drawCircle(75, 75, 25, clear);
+        if (list.size() == 1) drawAspect(cv, list.get(0).aspect, 75, 75, 18, 6.5f, Color.WHITE);
+        else drawBalance(cv, list, 75, 75, 17, 6f, Color.WHITE);
+        return bm;
+    }
+
+    /** Status-bar icon for a single aspect (kept for callers that have one transit). */
     static Bitmap smallIcon(TransitEngine.Transit t) {
         int size = 96;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);

@@ -64,7 +64,8 @@ public class MainActivity extends Activity {
     private Switch enabledSwitch;
     private CheckBox housesBox, chironBox, minorBox;
     private TextView nakNow, nakNatal;
-    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin;
+    private Section secBirth, secStyle, secTrack, secNotif;
     private boolean housesTouched;
 
     @Override
@@ -273,6 +274,47 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+    /** A collapsible settings section: tappable title with a one-line summary, and a body. */
+    private static final class Section {
+        LinearLayout body;
+        TextView summary;
+    }
+
+    private Section collapsible(LinearLayout root, String title, boolean open) {
+        Section sec = new Section();
+        LinearLayout header = column();
+        header.setPadding(0, dp(14), 0, dp(10));
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            header.setBackgroundResource(tv.resourceId);
+        }
+        LinearLayout titleRow = row();
+        TextView t = text(title, 17);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        titleRow.addView(t, weight1());
+        TextView chevron = text(open ? "▾" : "▸", 17);
+        chevron.setTextColor(ACCENT);
+        titleRow.addView(chevron);
+        header.addView(titleRow);
+        sec.summary = text("", 13);
+        sec.summary.setAlpha(0.65f);
+        header.addView(sec.summary);
+        sec.body = column();
+        sec.body.setPadding(0, 0, 0, dp(12));
+        sec.body.setVisibility(open ? View.VISIBLE : View.GONE);
+        header.setOnClickListener(v -> {
+            boolean nowOpen = sec.body.getVisibility() != View.VISIBLE;
+            sec.body.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+            chevron.setText(nowOpen ? "▾" : "▸");
+        });
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.argb(0x30, 0x88, 0x88, 0x88));
+        root.addView(header);
+        root.addView(sec.body);
+        root.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        return sec;
+    }
+
     private View buildSettingsPage() {
         LinearLayout page = column();
         ScrollView scroll = new ScrollView(this);
@@ -281,15 +323,16 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // --- Birth chart ---
-        section(root, "Birth chart");
-        caption(root, "Date & local time");
+        // ===== 1. Your birth chart (open until birth data is saved) =====
+        secBirth = collapsible(root, "Your birth chart", !s.hasBirth());
+        LinearLayout b = secBirth.body;
+        caption(b, "Date & local time");
         LinearLayout dt = row();
         dateBtn = new Button(this);
         timeBtn = new Button(this);
         dt.addView(dateBtn, weight1());
         dt.addView(timeBtn, weight1());
-        root.addView(dt);
+        b.addView(dt);
         dateBtn.setOnClickListener(v -> new DatePickerDialog(this, (picker, y, m, d) -> {
             s.year = y; s.month = m + 1; s.day = d; fillButtons();
         }, s.year, s.month - 1, s.day).show());
@@ -297,11 +340,11 @@ public class MainActivity extends Activity {
             s.hour = h; s.minute = mi; fillButtons();
         }, s.hour, s.minute, true).show());
 
-        caption(root, "Time zone");
+        caption(b, "Time zone");
         zoneField = edit("e.g. Asia/Manila", InputType.TYPE_CLASS_TEXT);
-        root.addView(zoneField);
+        b.addView(zoneField);
 
-        caption(root, "Birthplace (optional – adds Ascendant & Midheaven)");
+        caption(b, "Birthplace (optional – adds houses, Ascendant & Midheaven)");
         LinearLayout placeRow = row();
         placeField = edit("e.g. Quezon City, Philippines",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -310,10 +353,10 @@ public class MainActivity extends Activity {
         findBtn.setText("Find");
         findBtn.setOnClickListener(v -> findPlace());
         placeRow.addView(findBtn);
-        root.addView(placeRow);
+        b.addView(placeRow);
         placeStatus = text("", 12);
         placeStatus.setAlpha(0.8f);
-        root.addView(placeStatus);
+        b.addView(placeStatus);
 
         LinearLayout coords = row();
         int dec = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED;
@@ -321,19 +364,20 @@ public class MainActivity extends Activity {
         lonField = edit("Longitude (E +)", dec);
         coords.addView(latField, weight1());
         coords.addView(lonField, weight1());
-        root.addView(coords);
+        b.addView(coords);
 
-        caption(root, "Your natal chart");
+        caption(b, "Your natal chart");
         natalGrid = column();
         natalGrid.setPadding(0, dp(4), 0, 0);
-        root.addView(natalGrid);
+        b.addView(natalGrid);
         nakNatal = text("", 13);
         nakNatal.setAlpha(0.8f);
         nakNatal.setPadding(0, dp(4), 0, 0);
-        root.addView(nakNatal);
+        b.addView(nakNatal);
 
-        // --- Chart style ---
-        section(root, "Chart style");
+        // ===== 2. Chart style =====
+        secStyle = collapsible(root, "Chart style", false);
+        LinearLayout cs = secStyle.body;
         LinearLayout presets = row();
         Button western = new Button(this);
         western.setText("Western defaults");
@@ -341,19 +385,19 @@ public class MainActivity extends Activity {
         vedic.setText("Vedic defaults");
         presets.addView(western, weight1());
         presets.addView(vedic, weight1());
-        root.addView(presets);
-        caption(root, "Zodiac");
+        cs.addView(presets);
+        caption(cs, "Zodiac");
         zodiacSpin = spinner(new String[]{"Tropical", "Sidereal"});
-        root.addView(zodiacSpin);
-        caption(root, "Ayanamsa (sidereal zodiac only)");
+        cs.addView(zodiacSpin);
+        caption(cs, "Ayanamsa (sidereal zodiac only)");
         ayanamsaSpin = spinner(Ephemeris.AYANAMSA_NAMES);
-        root.addView(ayanamsaSpin);
-        caption(root, "House system");
+        cs.addView(ayanamsaSpin);
+        caption(cs, "House system");
         houseSpin = spinner(Ephemeris.HOUSE_SYSTEMS);
-        root.addView(houseSpin);
-        caption(root, "Lunar node");
+        cs.addView(houseSpin);
+        caption(cs, "Lunar node");
         nodeSpin = spinner(new String[]{"Mean node", "True node"});
-        root.addView(nodeSpin);
+        cs.addView(nodeSpin);
         zodiacSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
                 updateAyanamsaEnabled();
@@ -374,52 +418,69 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Sidereal (Lahiri), Whole Sign, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
 
-        // --- Aspects ---
-        section(root, "Aspects to show");
+        // ===== 3. What to track =====
+        secTrack = collapsible(root, "What to track", false);
+        LinearLayout tr = secTrack.body;
+        caption(tr, "Aspects");
         RadioGroup modes = new RadioGroup(this);
         modeNatal = radio(modes, "Transits to my natal chart");
         modeSky = radio(modes, "Planets in the sky to each other");
         modeBoth = radio(modes, "Both");
-        root.addView(modes);
+        tr.addView(modes);
         // Until you pick yourself, houses in notifications follow the mode (off for sky-only).
         modes.setOnCheckedChangeListener((g, id) -> {
             if (!housesTouched && s.housesInNotif == -1 && housesBox != null) {
                 housesBox.setChecked(id != modeSky.getId());
             }
         });
+        caption(tr, "Bodies and extras");
         moonBox = new CheckBox(this);
-        moonBox.setText("Include the Moon (changes every few hours)");
-        root.addView(moonBox);
+        moonBox.setText("The Moon (notifications: exact alerts only)");
+        tr.addView(moonBox);
         chironBox = new CheckBox(this);
-        chironBox.setText("Include Chiron ⚷");
-        root.addView(chironBox);
+        chironBox.setText("Chiron ⚷");
+        tr.addView(chironBox);
         minorBox = new CheckBox(this);
-        minorBox.setText("Minor aspects: quincunx ⚻, semi-sextile ⚺, semi-square ∠, sesquiquadrate ⚼ (half orb)");
-        root.addView(minorBox);
+        minorBox.setText("Minor aspects ⚻ ⚺ ∠ ⚼ (half orb)");
+        tr.addView(minorBox);
 
-        caption(root, "Orbs (°)");
+        caption(tr, "Orbs (°)");
         LinearLayout orbs = row();
         LinearLayout o1 = column();
         LinearLayout o2 = column();
         TextView l1 = text("Sun – Mars", 12); l1.setAlpha(0.7f); o1.addView(l1);
-        TextView l2 = text("Jupiter – Pluto", 12); l2.setAlpha(0.7f); o2.addView(l2);
+        TextView l2 = text("Jupiter – Pluto, Chiron", 12); l2.setAlpha(0.7f); o2.addView(l2);
         int num = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
         orbPField = edit("1.0", num); o1.addView(orbPField);
         orbOField = edit("1.5", num); o2.addView(orbOField);
         orbs.addView(o1, weight1());
         orbs.addView(o2, weight1());
-        root.addView(orbs);
+        tr.addView(orbs);
 
-        // --- Notifications ---
-        section(root, "Notifications");
+        // ===== 4. Notifications =====
+        secNotif = collapsible(root, "Notifications", false);
+        LinearLayout nt = secNotif.body;
         enabledSwitch = new Switch(this);
         enabledSwitch.setText("Show aspects in the status bar");
         enabledSwitch.setPadding(0, dp(4), 0, dp(4));
-        root.addView(enabledSwitch);
+        nt.addView(enabledSwitch);
+        caption(nt, "Notify when an aspect is within");
+        notifySpin = spinner(Settings.NOTIFY_LABELS);
+        nt.addView(notifySpin);
+        TextView notifyHint = text("The Transits tab still lists everything within the full orb. "
+                + "Exact alerts always come through.", 12);
+        notifyHint.setAlpha(0.65f);
+        nt.addView(notifyHint);
         housesBox = new CheckBox(this);
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
-        root.addView(housesBox);
+        nt.addView(housesBox);
+        TextView legend = text("One status-bar icon per moving planet. Its corner shows the aspect, "
+                + "or when it makes several: ● all hard  ○ all soft  ◐ mixed  ⊙ conjunctions/quincunxes only. "
+                + "The Moon only sends exact alerts.", 12);
+        legend.setAlpha(0.65f);
+        legend.setPadding(0, dp(8), 0, 0);
+        nt.addView(legend);
 
         // Save stays pinned under the scrolling settings.
         Button save = new Button(this);
@@ -430,6 +491,28 @@ public class MainActivity extends Activity {
         lp.setMargins(dp(16), dp(4), dp(16), dp(8));
         page.addView(save, lp);
         return page;
+    }
+
+    /** One-line summaries under each settings section title. */
+    private void updateSummaries() {
+        if (secBirth == null) return;
+        String place = !s.place.isEmpty() ? s.place
+                : s.hasLocation() ? String.format(Locale.US, "%.2f, %.2f", s.latitude, s.longitude) : "no birthplace";
+        secBirth.summary.setText(s.hasBirth()
+                ? String.format(Locale.US, "%04d-%02d-%02d %02d:%02d · %s", s.year, s.month, s.day, s.hour, s.minute, place)
+                : "Not set yet – start here");
+        secStyle.summary.setText(s.chartStyle());
+        String mode = s.aspectMode == Settings.MODE_SKY ? "Sky aspects"
+                : s.aspectMode == Settings.MODE_BOTH ? "Natal + sky" : "Transits to natal";
+        secTrack.summary.setText(mode + (s.includeMoon ? " · Moon" : "") + (s.includeChiron ? " · Chiron" : "")
+                + (s.minorAspects ? " · minor aspects" : "")
+                + String.format(Locale.US, " · orbs %s° / %s°", trim(s.orbPersonal), trim(s.orbOuter)));
+        secNotif.summary.setText(!s.enabled ? "Off"
+                : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb] + (s.showHousesInNotif() ? " · houses" : ""));
+    }
+
+    private static String trim(double v) {
+        return v == Math.rint(v) ? String.valueOf((int) v) : String.valueOf(v);
     }
 
     private Spinner spinner(String[] items) {
@@ -533,7 +616,9 @@ public class MainActivity extends Activity {
         ayanamsaSpin.setSelection(s.ayanamsa);
         houseSpin.setSelection(s.houseSystem);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
+        notifySpin.setSelection(s.notifyOrb);
         updateAyanamsaEnabled();
+        updateSummaries();
     }
 
     private static double parseOr(String text, double fallback) {
@@ -569,11 +654,13 @@ public class MainActivity extends Activity {
         s.ayanamsa = ayanamsaSpin.getSelectedItemPosition();
         s.houseSystem = houseSpin.getSelectedItemPosition();
         s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
+        s.notifyOrb = notifySpin.getSelectedItemPosition();
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
         else TransitJobService.cancel(this);
         refresh();
+        updateSummaries();
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         showTab(TAB_TRANSITS);
     }

@@ -34,6 +34,12 @@ public final class Settings {
     public boolean includeChiron = true;
     public boolean minorAspects = false;           // quincunx, semi-sextile, semi-square, sesquiquadrate
 
+    /** Notifications only for aspects within this share of their orb (the app still lists all). */
+    public static final double[] NOTIFY_FRACTIONS = {1.0, 0.75, 0.5, 0.25};
+    public static final String[] NOTIFY_LABELS = {"the full orb", "¾ of the orb", "½ of the orb", "¼ of the orb"};
+    public int notifyOrb = 0;
+    public double notifyFraction() { return NOTIFY_FRACTIONS[Math.max(0, Math.min(3, notifyOrb))]; }
+
     /** Degrees to subtract from tropical longitudes at this moment (0 in the tropical zodiac). */
     public double ayanamsaAt(long utcMillis) {
         return zodiac == SIDEREAL ? Ephemeris.ayanamsa(ayanamsa, utcMillis) : 0;
@@ -90,6 +96,7 @@ public final class Settings {
         s.trueNode = p.getBoolean("trueNode", false);
         s.includeChiron = p.getBoolean("chiron", true);
         s.minorAspects = p.getBoolean("minorAspects", false);
+        s.notifyOrb = p.getInt("notifyOrb", 0);
         return s;
     }
 
@@ -115,6 +122,7 @@ public final class Settings {
                 .putBoolean("trueNode", trueNode)
                 .putBoolean("chiron", includeChiron)
                 .putBoolean("minorAspects", minorAspects)
+                .putInt("notifyOrb", notifyOrb)
                 .apply();
     }
 }
