@@ -62,7 +62,8 @@ public class MainActivity extends Activity {
     private RadioButton modeNatal, modeSky, modeBoth;
     private CheckBox moonBox;
     private Switch enabledSwitch;
-    private CheckBox housesBox;
+    private CheckBox housesBox, chironBox, minorBox;
+    private TextView nakNow, nakNatal;
     private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin;
     private boolean housesTouched;
 
@@ -250,6 +251,9 @@ public class MainActivity extends Activity {
         legend.setAlpha(0.6f);
         legend.setPadding(0, dp(6), 0, 0);
         root.addView(legend);
+        nakNow = text("", 14);
+        nakNow.setPadding(0, dp(10), 0, 0);
+        root.addView(nakNow);
         return scroll;
     }
 
@@ -323,6 +327,10 @@ public class MainActivity extends Activity {
         natalGrid = column();
         natalGrid.setPadding(0, dp(4), 0, 0);
         root.addView(natalGrid);
+        nakNatal = text("", 13);
+        nakNatal.setAlpha(0.8f);
+        nakNatal.setPadding(0, dp(4), 0, 0);
+        root.addView(nakNatal);
 
         // --- Chart style ---
         section(root, "Chart style");
@@ -382,6 +390,12 @@ public class MainActivity extends Activity {
         moonBox = new CheckBox(this);
         moonBox.setText("Include the Moon (changes every few hours)");
         root.addView(moonBox);
+        chironBox = new CheckBox(this);
+        chironBox.setText("Include Chiron ⚷");
+        root.addView(chironBox);
+        minorBox = new CheckBox(this);
+        minorBox.setText("Minor aspects: quincunx ⚻, semi-sextile ⚺, semi-square ∠, sesquiquadrate ⚼ (half orb)");
+        root.addView(minorBox);
 
         caption(root, "Orbs (°)");
         LinearLayout orbs = row();
@@ -508,6 +522,8 @@ public class MainActivity extends Activity {
         orbPField.setText(String.valueOf(s.orbPersonal));
         orbOField.setText(String.valueOf(s.orbOuter));
         moonBox.setChecked(s.includeMoon);
+        chironBox.setChecked(s.includeChiron);
+        minorBox.setChecked(s.minorAspects);
         enabledSwitch.setChecked(s.enabled);
         if (s.aspectMode == Settings.MODE_SKY) modeSky.setChecked(true);
         else if (s.aspectMode == Settings.MODE_BOTH) modeBoth.setChecked(true);
@@ -543,6 +559,8 @@ public class MainActivity extends Activity {
         s.orbPersonal = Math.max(0.1, Math.min(10, parseOr(orbPField.getText().toString(), 1.0)));
         s.orbOuter = Math.max(0.1, Math.min(10, parseOr(orbOField.getText().toString(), 1.5)));
         s.includeMoon = moonBox.isChecked();
+        s.includeChiron = chironBox.isChecked();
+        s.minorAspects = minorBox.isChecked();
         s.enabled = enabledSwitch.isChecked();
         s.aspectMode = modeSky.isChecked() ? Settings.MODE_SKY
                 : modeBoth.isChecked() ? Settings.MODE_BOTH : Settings.MODE_NATAL;
@@ -585,7 +603,10 @@ public class MainActivity extends Activity {
         double[] pos = TransitEngine.skyPoints(s, now);
         boolean[] retro = TransitEngine.retrograde(s, now);
         List<String> cells = new ArrayList<>();
-        for (int i = Ephemeris.SUN; i <= Ephemeris.PLUTO; i++) cells.add(cell(i, pos[i], retro[i]));
+        for (int i : TransitEngine.movers(s)) cells.add(cell(i, pos[i], retro[i]));
+        boolean sidereal = s.zodiac == Settings.SIDEREAL;
+        nakNow.setVisibility(sidereal ? View.VISIBLE : View.GONE);
+        if (sidereal) nakNow.setText("☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]));
         fillGrid(skyGrid, cells);
 
         // Chart tab: natal inside, now outside, lines for transits to natal points within orb
@@ -617,11 +638,15 @@ public class MainActivity extends Activity {
             List<String> nc = new ArrayList<>();
             for (int i = 0; i < natal.length; i++) {
                 if (Double.isNaN(natal[i])) continue;
-                boolean r = i >= Ephemeris.MERCURY && i <= Ephemeris.PLUTO && natalRetro[i];
+                boolean r = TransitEngine.canRetro(i) && natalRetro[i];
                 nc.add(cell(i, natal[i], r));
             }
             fillGrid(natalGrid, nc);
+            nakNatal.setVisibility(sidereal ? View.VISIBLE : View.GONE);
+            if (sidereal) nakNatal.setText("Natal Moon nakshatra (janma): " + Ephemeris.nakshatra(natal[Ephemeris.MOON])
+                    + (Double.isNaN(natal[Ephemeris.ASC]) ? "" : "\nAscendant nakshatra: " + Ephemeris.nakshatra(natal[Ephemeris.ASC])));
         } else {
+            nakNatal.setVisibility(View.GONE);
             natalGrid.removeAllViews();
             TextView t = text("Set your birth date and tap Save.", 13);
             t.setAlpha(0.7f);

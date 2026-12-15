@@ -12,16 +12,37 @@ public final class Ephemeris {
     // Body indices
     public static final int SUN = 0, MOON = 1, MERCURY = 2, VENUS = 3, MARS = 4,
             JUPITER = 5, SATURN = 6, URANUS = 7, NEPTUNE = 8, PLUTO = 9,
-            NODE = 10, ASC = 11, MC = 12;
+            NODE = 10, ASC = 11, MC = 12, CHIRON = 13;
 
     public static final String[] NAMES = {
             "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
-            "Uranus", "Neptune", "Pluto", "North Node", "Ascendant", "Midheaven"};
+            "Uranus", "Neptune", "Pluto", "North Node", "Ascendant", "Midheaven", "Chiron"};
 
     // ︎ forces text (non-emoji) presentation
     public static final String[] GLYPHS = {
             "☉", "☽", "☿", "♀︎", "♂︎", "♃", "♄",
-            "♅", "♆", "♇", "☊", "AC", "MC"};
+            "♅", "♆", "♇", "☊", "AC", "MC", "⚷"};
+
+    // ---------- Nakshatras (sidereal zodiac) ----------
+
+    public static final String[] NAKSHATRAS = {
+            "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra", "Punarvasu",
+            "Pushya", "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni", "Hasta",
+            "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha", "Mula", "Purva Ashadha",
+            "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha", "Purva Bhadrapada",
+            "Uttara Bhadrapada", "Revati"};
+    /** Vimshottari lords, repeating every nine nakshatras from Ashwini. */
+    private static final String[] NAKSHATRA_LORDS = {
+            "Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"};
+
+    /** e.g. "Rohini, pada 2 (lord: Moon)" for a sidereal longitude. */
+    public static String nakshatra(double siderealLon) {
+        double span = 360.0 / 27.0;
+        double l = rev(siderealLon);
+        int n = (int) (l / span) % 27;
+        int pada = (int) ((l - n * span) / (span / 4)) + 1;
+        return NAKSHATRAS[n] + ", pada " + Math.min(pada, 4) + " (lord: " + NAKSHATRA_LORDS[n % 9] + ")";
+    }
 
     // Zodiac sign glyphs; \uFE0E asks for text (not emoji) style
     public static final String[] SIGN_GLYPHS = {
@@ -202,6 +223,64 @@ public final class Ephemeris {
         double asc = rev(atan2d(cosd(ramc),
                 -(sind(ramc) * cosd(eps) + Math.tan(Math.toRadians(latitude)) * sind(eps))));
         return new double[]{asc, mc};
+    }
+
+    // ---------- Chiron ----------
+
+    /**
+     * Chiron's heliocentric ecliptic x/y (AU) as Chebyshev series in 20-year segments from
+     * 1900 to 2100, fitted to Swiss Ephemeris (error under ~15″). Turned geocentric with the Sun.
+     */
+    private static final double CHIRON_JD0 = 2415020.5, CHIRON_SEG = 7305.0;
+    private static final double[][][] CHIRON_SERIES = {
+            {{10.930872756, 10.654406487, -2.823749403, -0.102745886, 0.070558571, -0.02832048, 0.010154277, -0.00217393, 0.000240942, -4.8885e-05, -4.4403e-05, 1.34e-06, 1.9694e-05, 1.72e-06, -1.68e-06},
+             {-6.579432663, 6.626234274, 2.369587965, -0.669912014, 0.105291005, -0.020320027, 0.00093943, 0.001421827, -0.000497925, 0.00017628, -5.5251e-05, -1.3576e-05, -1.1032e-05, 9.167e-06, -1.133e-06}},
+            {{10.022692624, -11.148772328, -2.325469259, 0.191664261, 0.071466896, 0.020401412, 0.005443883, 0.002127098, 0.000354028, -0.000108382, 1.54e-05, 3.9123e-05, -1.1842e-05, -1.2296e-05, 4.131e-06},
+             {8.859790991, 4.875147936, -2.657269673, -0.570184187, -0.072295679, -0.009609917, -0.001460915, 0.000348731, 0.000611844, 7.7067e-05, -3.7605e-05, 2.5886e-05, 2.6539e-05, -1.4812e-05, -1.088e-06}},
+            {{1.180316041, 10.273797126, 4.14221257, -2.193532986, -0.030169848, 0.329745761, -0.10027158, -0.030170467, 0.030822138, -0.004217185, -0.005433681, 0.002940002, 0.000240383, -0.000882628, 0.000322025},
+             {-3.584186183, -10.568008011, 5.105781475, 0.845907621, -0.846353093, 0.121828294, 0.107796164, -0.058843575, -0.002232001, 0.013346755, -0.004231187, -0.001602467, 0.001561895, -0.000280309, -0.000318836}},
+            {{15.933925741, -0.513695336, -2.800092539, 0.046113847, -0.00610887, 0.001450076, 0.00185192, -0.000266214, -0.000147928, -1.5515e-05, -2.6828e-05, 1.8411e-05, 1.9137e-05, -4.075e-06, -3.66e-07},
+             {1.548015845, 10.484618236, -0.250871097, -0.306032348, 0.003580422, -0.008224503, 0.000862448, 0.000493494, -6.7923e-05, -2.644e-05, -2.1284e-05, -3.3898e-05, 1.6358e-05, 5.285e-06, 1.339e-06}},
+            {{0.769268702, -9.936660877, 3.709343344, 2.045017274, 0.185350809, -0.19780645, -0.111560508, -0.014310131, 0.014237418, 0.009602312, 0.00167684, -0.001362223, -0.001059081, -0.000241589, 0.000144948},
+             {5.372337491, -10.977453524, -4.851744118, 0.525415155, 0.691109858, 0.194519245, -0.028174229, -0.046090521, -0.015622366, 0.001794001, 0.00415857, 0.001649863, -0.000139389, -0.000453474, -0.000212181}},
+            {{10.307184787, 11.319250028, -2.813569766, -0.144229944, 0.103570888, -0.036780901, 0.00953579, -0.002928659, 0.000764969, 6.8636e-05, -9.3419e-05, -1.1274e-05, 9.152e-06, 1.1415e-05, -2.857e-06},
+             {-6.566699755, 6.078210976, 2.632672048, -0.751143582, 0.12008823, -0.0146086, -8.8307e-05, 0.000897046, -0.000957963, 0.000391621, -1.0726e-05, -1.0879e-05, -2.766e-05, 5.984e-06, 1.0305e-05}},
+            {{10.662281076, -10.54313555, -2.341821748, 0.155407062, 0.048772036, 0.019260658, 0.005613662, 0.000571147, 6.5269e-05, 2.8579e-05, 3.764e-06, 3.692e-05, 2.195e-06, -1.0598e-05, -3.092e-06},
+             {8.943976082, 5.462083922, -2.435114731, -0.506058702, -0.066384906, -0.012510813, 0.000630025, 0.000808231, 7.7783e-05, 6.087e-06, -2.497e-05, -9.477e-06, 2.3846e-05, 5.96e-07, 2.2e-06}},
+            {{0.802090776, 9.107260964, 4.887978652, -2.045536083, -0.278432506, 0.369849142, -0.046615253, -0.059874358, 0.026553048, 0.005870697, -0.007917586, 0.000802437, 0.001706322, -0.000843571, -0.0002147},
+             {-2.857671637, -11.601084289, 4.629057939, 1.288185901, -0.852610286, 0.003176622, 0.149089992, -0.040950681, -0.020472848, 0.015009441, 0.000473524, -0.003749661, 0.000954624, 0.000677499, -0.000518604}},
+            {{15.894177309, 0.25527663, -2.819883898, 0.055227313, 0.000272683, -1.2042e-05, -0.001093323, -4.872e-05, 0.000362075, 1.7856e-05, -8.2657e-05, -1.2646e-05, 2.9736e-05, 4.425e-06, -7.936e-06},
+             {1.060902043, 10.536611089, -0.142963009, -0.313420757, 0.010575808, -0.003483456, 0.000310435, -0.000828203, 1.58e-07, 0.000140013, 1.7362e-05, -4.6762e-05, -3.668e-06, 1.0465e-05, 4.892e-06}},
+            {{1.108315885, -10.966419487, 2.90418468, 1.946292381, 0.319377474, -0.098374833, -0.093795153, -0.029417815, 0.002323018, 0.006653938, 0.002977414, 0.000237952, -0.000513359, -0.000336023, -8.2091e-05},
+             {6.180155643, -9.842948402, -5.092002478, 0.151533738, 0.548104583, 0.212367445, 0.018504247, -0.026938739, -0.01671753, -0.003362875, 0.001489939, 0.001506038, 0.000491986, -3.38e-05, -0.000128997}}
+    };
+
+    private static double cheb(double[] c, double u) {
+        double b1 = 0, b2 = 0;
+        for (int k = c.length - 1; k >= 1; k--) {
+            double t = 2 * u * b1 - b2 + c[k];
+            b2 = b1;
+            b1 = t;
+        }
+        return u * b1 - b2 + c[0];
+    }
+
+    /** Geocentric ecliptic longitude of Chiron, or NaN outside 1900–2100. */
+    public static double chiron(long utcMillis) {
+        double jd = julianDay(utcMillis);
+        int k = (int) Math.floor((jd - CHIRON_JD0) / CHIRON_SEG);
+        if (k < 0 || k >= CHIRON_SERIES.length) return Double.NaN;
+        double u = (jd - (CHIRON_JD0 + k * CHIRON_SEG)) / CHIRON_SEG * 2 - 1;
+        double x = cheb(CHIRON_SERIES[k][0], u), y = cheb(CHIRON_SERIES[k][1], u);
+        // Sun's geocentric position (same model as positions())
+        double d = dayNumber(jd);
+        double ws = 282.9404 + 4.70935E-5 * d;
+        double es = 0.016709 - 1.151E-9 * d;
+        double Ms = rev(356.0470 + 0.9856002585 * d);
+        double Es = eccentricAnomaly(Ms, es);
+        double xv = cosd(Es) - es, yv = Math.sqrt(1 - es * es) * sind(Es);
+        double lonSun = rev(atan2d(yv, xv) + ws), rS = Math.sqrt(xv * xv + yv * yv);
+        return rev(atan2d(y + rS * sind(lonSun), x + rS * cosd(lonSun)));
     }
 
     // ---------- True node ----------

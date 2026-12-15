@@ -31,6 +31,8 @@ public final class Settings {
     public int ayanamsa = 0;                       // index into Ephemeris.AYANAMSA_NAMES
     public int houseSystem = Ephemeris.PLACIDUS;   // index into Ephemeris.HOUSE_SYSTEMS
     public boolean trueNode = false;               // false = mean node
+    public boolean includeChiron = true;
+    public boolean minorAspects = false;           // quincunx, semi-sextile, semi-square, sesquiquadrate
 
     /** Degrees to subtract from tropical longitudes at this moment (0 in the tropical zodiac). */
     public double ayanamsaAt(long utcMillis) {
@@ -86,6 +88,8 @@ public final class Settings {
         s.ayanamsa = p.getInt("ayanamsa", 0);
         s.houseSystem = p.getInt("houseSystem", Ephemeris.PLACIDUS);
         s.trueNode = p.getBoolean("trueNode", false);
+        s.includeChiron = p.getBoolean("chiron", true);
+        s.minorAspects = p.getBoolean("minorAspects", false);
         return s;
     }
 
@@ -109,6 +113,8 @@ public final class Settings {
                 .putInt("ayanamsa", ayanamsa)
                 .putInt("houseSystem", houseSystem)
                 .putBoolean("trueNode", trueNode)
+                .putBoolean("chiron", includeChiron)
+                .putBoolean("minorAspects", minorAspects)
                 .apply();
     }
 }

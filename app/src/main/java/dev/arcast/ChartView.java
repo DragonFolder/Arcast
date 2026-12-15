@@ -13,7 +13,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Bi-wheel: your natal chart on the inner ring, the planets right now on the outer ring, and
+ * Bi-wheel: your natal chart on the inner ring, the planets (and Chiron) right now on the outer ring, and
  * lines in the middle for transits that are within orb of a natal point.
  * With a birthplace, the wheel is turned so your Ascendant is on the left and house cusps are
  * drawn; without one, 0° Aries (of the chosen zodiac) is on the left and there are no houses.
@@ -111,13 +111,16 @@ public class ChartView extends View {
         return out;
     }
 
-    private void drawPlanets(Canvas cv, double[] lons, boolean[] retro, int count, float rEdge,
+    /** Bodies drawn on each ring: Sun..Node and Chiron (Ascendant/Midheaven are house lines). */
+    private static final int[] BODIES = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.CHIRON};
+
+    private void drawPlanets(Canvas cv, double[] lons, boolean[] retro, float rEdge,
                              float rGlyph, float glyphSize, int color, boolean tickOutward) {
         boolean[] use = new boolean[lons.length];
-        for (int i = 0; i < count; i++) use[i] = !Double.isNaN(lons[i]);
+        for (int i : BODIES) if (i < lons.length) use[i] = !Double.isNaN(lons[i]);
         double[] shown = spread(lons, use, 9.5);
-        for (int i = 0; i < count; i++) {
-            if (!use[i]) continue;
+        for (int i : BODIES) {
+            if (i >= lons.length || !use[i]) continue;
             // true position: a short tick on the ring edge, and a faint leader to the glyph
             float tick = dp(5) * (tickOutward ? 1 : -1);
             line.setColor(color);
@@ -212,10 +215,10 @@ public class ChartView extends View {
 
         // Planets: natal on the inner ring (Sun..Node), transits on the outer ring
         if (natal != null) {
-            drawPlanets(cv, natal, natalRetro, Ephemeris.NODE + 1, rNatal, (rTrans + rNatal) / 2,
+            drawPlanets(cv, natal, natalRetro, rNatal, (rTrans + rNatal) / 2,
                     (rTrans - rNatal) * 0.48f, fg, true);
         }
-        drawPlanets(cv, sky, skyRetro, Ephemeris.NODE + 1, rTrans, (rSign + rTrans) / 2,
+        drawPlanets(cv, sky, skyRetro, rTrans, (rSign + rTrans) / 2,
                 (rSign - rTrans) * 0.48f, ACCENT, true);
     }
 }

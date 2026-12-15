@@ -126,6 +126,9 @@ public final class Notifier {
     static int aspectColor(int aspect) {
         switch (TransitEngine.ASPECT_KIND[aspect]) {
             case 2: return Color.rgb(0xE0, 0x4F, 0x5F);   // hard: red
+            case 3: return Color.rgb(0xEE, 0x8A, 0x3C);   // minor hard (semi-square, sesquiquadrate): orange
+            case 4: return Color.rgb(0x2F, 0xB5, 0xA0);   // minor soft (semi-sextile): teal
+            case 5: return Color.rgb(0xC9, 0xA2, 0x27);   // quincunx: amber
             case 1: return Color.rgb(0x3F, 0x8E, 0xE8);   // soft: blue
             default: return Color.rgb(0x9C, 0x6A, 0xDE);  // conjunction: violet
         }
@@ -148,7 +151,8 @@ public final class Notifier {
 
     /**
      * Draws an aspect symbol as strokes centered on (cx, cy), fitting in a circle of radius r.
-     * Aspect index: 0 conjunction, 1 sextile, 2 square, 3 trine, 4 opposition.
+     * Aspect index: 0 conjunction, 1 sextile, 2 square, 3 trine, 4 opposition,
+     * 5 semi-sextile, 6 semi-square, 7 sesquiquadrate, 8 quincunx.
      */
     static void drawAspect(Canvas cv, int aspect, float cx, float cy, float r, float stroke, int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -187,6 +191,32 @@ public final class Notifier {
                 }
                 path.close();
                 cv.drawPath(path, p);
+                break;
+            }
+            case 5: { // ⚺ semi-sextile: a V standing on a bar
+                float bar = cy + r * 0.6f;
+                cv.drawLine(cx - r * 0.75f, bar, cx + r * 0.75f, bar, p);
+                cv.drawLine(cx - r * 0.6f, cy - r * 0.75f, cx, bar, p);
+                cv.drawLine(cx + r * 0.6f, cy - r * 0.75f, cx, bar, p);
+                break;
+            }
+            case 6: { // ∠ semi-square: an angle
+                float bx = cx - r * 0.75f, by = cy + r * 0.6f;
+                cv.drawLine(bx, by, cx + r * 0.75f, by, p);
+                cv.drawLine(bx, by, cx + r * 0.6f, cy - r * 0.75f, p);
+                break;
+            }
+            case 7: { // ⚼ sesquiquadrate: small square with a stroke out of its corner
+                float h = r * 0.42f, sx = cx - r * 0.3f, sy = cy + r * 0.3f;
+                cv.drawRect(sx - h, sy - h, sx + h, sy + h, p);
+                cv.drawLine(sx + h, sy - h, cx + r * 0.85f, cy - r * 0.85f, p);
+                break;
+            }
+            case 8: { // ⚻ quincunx: a bar with a Λ hanging from it
+                float bar = cy - r * 0.6f;
+                cv.drawLine(cx - r * 0.75f, bar, cx + r * 0.75f, bar, p);
+                cv.drawLine(cx, bar, cx - r * 0.6f, cy + r * 0.75f, p);
+                cv.drawLine(cx, bar, cx + r * 0.6f, cy + r * 0.75f, p);
                 break;
             }
             default: { // ☍ opposition: two rings joined by a line
