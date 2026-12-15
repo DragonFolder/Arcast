@@ -21,7 +21,13 @@ public final class Settings {
     public double orbOuter = 1.5;
     public boolean enabled = true;
 
+    /** Which aspects to look for. */
+    public static final int MODE_NATAL = 0, MODE_SKY = 1, MODE_BOTH = 2;
+    public int aspectMode = MODE_NATAL;
+
     public boolean hasBirth() { return birthSet; }
+    /** Sky-only mode works without birth data; the others need it. */
+    public boolean canRun() { return aspectMode == MODE_SKY || hasBirth(); }
     public boolean hasLocation() { return !Double.isNaN(latitude) && !Double.isNaN(longitude); }
 
     /** Recomputes birthUtcMillis from the local date/time and zone. Throws on a bad zone id. */
@@ -49,6 +55,7 @@ public final class Settings {
         s.orbPersonal = p.getFloat("orbP", 1.0f);
         s.orbOuter = p.getFloat("orbO", 1.5f);
         s.enabled = p.getBoolean("enabled", true);
+        s.aspectMode = p.getInt("aspectMode", MODE_NATAL);
         return s;
     }
 
@@ -66,6 +73,7 @@ public final class Settings {
                 .putFloat("orbP", (float) orbPersonal)
                 .putFloat("orbO", (float) orbOuter)
                 .putBoolean("enabled", enabled)
+                .putInt("aspectMode", aspectMode)
                 .apply();
     }
 }

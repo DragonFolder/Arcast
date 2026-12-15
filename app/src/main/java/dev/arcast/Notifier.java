@@ -20,9 +20,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Posts one ongoing notification per active transit. Each notification's small icon is the
- * transiting planet's glyph (with the aspect glyph in the corner), so every active transit
- * shows up as its own icon in the status bar.
+ * Posts one ongoing notification per active aspect. The status-bar icon is just the moving
+ * planet's glyph, drawn as large as the icon allows (a second symbol at that size is unreadable).
+ * The aspect is shown in the shade: a colored badge with the aspect glyph, and the full text.
  */
 public final class Notifier {
     static final String CHANNEL = "transits";
@@ -35,8 +35,8 @@ public final class Notifier {
         if (nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Active transits",
                     NotificationManager.IMPORTANCE_DEFAULT);
-            ch.setDescription("One icon per transit currently aspecting your natal chart. "
-                    + "Alerts when a transit enters orb and again when it goes exact.");
+            ch.setDescription("One icon per active aspect. "
+                    + "Alerts when an aspect comes into orb and again when it goes exact.");
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
@@ -59,19 +59,18 @@ public final class Notifier {
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
             nowActive.add(key);
-            boolean isExact = t.orb <= TransitEngine.exactThreshold(t.transiting);
+            boolean isExact = t.isExact();
             boolean alertExact = isExact && !exactDone.contains(key);
             if (alertExact) exactDone.add(key);
 
-            String title = (isExact ? "EXACT · " : "") + t.title();
+            String text = (isExact ? "Exact now · " : "") + t.detail();
             Notification n = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                     .setLargeIcon(largeIcon(t))
-                    .setContentTitle(title)
-                    .setContentText(t.detail())
-                    .setStyle(new Notification.BigTextStyle().bigText(t.detail()
-                            + "\nNatal " + Ephemeris.NAMES[t.natal] + " · "
-                            + TransitEngine.ASPECT_NAMES[t.aspect]))
+                    .setSubText(t.sky ? "In the sky" : "Transit to your chart")
+                    .setContentTitle(t.title())
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + t.positions()))
                     .setColor(aspectColor(t.aspect))
                     .setOngoing(true)
                     // Alert the first time it appears; re-alert once when it goes exact.
@@ -109,22 +108,29 @@ public final class Notifier {
         cv.drawText(s, cx - b.exactCenterX(), cy - b.exactCenterY(), p);
     }
 
-    /** White-on-transparent status bar icon: big transiting glyph + small aspect glyph. */
+    /** Sets the text size so the glyph's actual ink fills (but stays inside) a w × h box. */
+    private static void fit(Paint p, String s, float w, float h) {
+        p.setTextSize(100f);
+        Rect b = new Rect();
+        p.getTextBounds(s, 0, s.length(), b);
+        if (b.width() <= 0 || b.height() <= 0) return;
+        p.setTextSize(100f * Math.min(w / b.width(), h / b.height()));
+    }
+
+    /** Status-bar icon: the moving planet's glyph alone, centered and as large as fits. */
     static Bitmap smallIcon(TransitEngine.Transit t) {
         int size = 96;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextSize(78);
-        drawCentered(cv, p, Ephemeris.GLYPHS[t.transiting], 40, 44);
-        p.setTextSize(40);
-        drawCentered(cv, p, TransitEngine.ASPECT_GLYPHS[t.aspect], 78, 78);
+        String g = Ephemeris.GLYPHS[t.transiting];
+        fit(p, g, 84, 84);
+        drawCentered(cv, p, g, size / 2f, size / 2f);
         return bm;
     }
 
-    /** Colored round badge for the notification shade: "♄ □ ☉". */
+    /** Shade badge: aspect-colored circle with the aspect glyph in the middle. */
     static Icon largeIcon(TransitEngine.Transit t) {
         int size = 192;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -134,11 +140,9 @@ public final class Notifier {
         cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
-        p.setTextSize(64);
-        drawCentered(cv, p, Ephemeris.GLYPHS[t.transiting], 48, 70);
-        drawCentered(cv, p, Ephemeris.GLYPHS[t.natal], 144, 70);
-        p.setTextSize(56);
-        drawCentered(cv, p, TransitEngine.ASPECT_GLYPHS[t.aspect], 96, 136);
+        String g = TransitEngine.ASPECT_GLYPHS[t.aspect];
+        fit(p, g, 96, 96);
+        drawCentered(cv, p, g, size / 2f, size / 2f);
         return Icon.createWithBitmap(bm);
     }
 }

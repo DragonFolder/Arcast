@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** Finds major aspects between transiting planets and natal points. */
+/** Finds major aspects from transiting planets to natal points, and between planets in the sky. */
 public final class TransitEngine {
 
     public static final double[] ASPECT_ANGLES = {0, 60, 90, 120, 180};
@@ -14,26 +14,50 @@ public final class TransitEngine {
     /** 0 = neutral (conjunction), 1 = soft, 2 = hard */
     public static final int[] ASPECT_KIND = {0, 1, 2, 1, 2};
 
+    public static final String[] ASPECT_LABELS = {"Conjunction", "Sextile", "Square", "Trine", "Opposition"};
+    public static final String RETRO = "℞";
+
     public static final class Transit implements Comparable<Transit> {
+        /** transiting = moving planet; natal = natal point, or the second sky planet when sky is true. */
         public int transiting, natal, aspect;
-        public double orb;          // degrees from exact
+        public boolean sky;          // true = aspect between two planets in the sky now
+        public double orb;           // degrees from exact
         public boolean applying;
-        public double transitLon;
+        public boolean retro;        // transiting planet is retrograde
+        public boolean otherRetro;   // second sky planet is retrograde (sky aspects only)
+        public double transitLon, otherLon;
 
-        public String key() { return transiting + "-" + aspect + "-" + natal; }
+        public String key() { return (sky ? "s" : "n") + transiting + "-" + aspect + "-" + natal; }
 
+        /** e.g. "♄ Saturn ℞  □  natal ♂ Mars" */
         public String title() {
-            return Ephemeris.GLYPHS[transiting] + " " + Ephemeris.NAMES[transiting] + " "
-                    + ASPECT_GLYPHS[aspect] + " natal " + Ephemeris.GLYPHS[natal] + " " + Ephemeris.NAMES[natal];
+            String a = Ephemeris.GLYPHS[transiting] + " " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "");
+            String b = (sky ? "" : "natal ") + Ephemeris.GLYPHS[natal] + " " + Ephemeris.NAMES[natal]
+                    + (sky && otherRetro ? " " + RETRO : "");
+            return a + "  " + ASPECT_GLYPHS[aspect] + "  " + b;
         }
 
+        /** e.g. "Square · orb 1°08′ · applying" */
         public String detail() {
             int deg = (int) orb;
             int min = (int) Math.round((orb - deg) * 60);
             if (min == 60) { min = 0; deg++; }
-            return String.format(Locale.US, "Orb %d°%02d′ · %s · %s now at %s",
-                    deg, min, applying ? "applying" : "separating",
-                    Ephemeris.NAMES[transiting], Ephemeris.format(transitLon).trim());
+            return String.format(Locale.US, "%s · orb %d°%02d′ · %s",
+                    ASPECT_LABELS[aspect], deg, min, applying ? "applying" : "separating");
+        }
+
+        /** e.g. "Saturn ℞ at 12°03′ Pis · natal Mars at 4°10′ Cap" */
+        public String positions() {
+            return Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " at "
+                    + Ephemeris.format(transitLon).trim() + " · "
+                    + (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (sky && otherRetro ? " " + RETRO : "")
+                    + " at " + Ephemeris.format(otherLon).trim();
+        }
+
+        public boolean isExact() {
+            double th = exactThreshold(transiting);
+            if (sky) th = Math.max(th, exactThreshold(natal));
+            return orb <= th;
         }
 
         @Override public int compareTo(Transit o) { return Double.compare(orb, o.orb); }
@@ -64,32 +88,84 @@ public final class TransitEngine {
         return d > 180 ? 360 - d : d;
     }
 
+    /** Retrograde flags for Sun..Node at the given moment (Sun and Moon are never retrograde). */
+    public static boolean[] retrograde(long utcMillis) {
+        double[] before = Ephemeris.positions(utcMillis - 12 * 3600_000L);
+        double[] after = Ephemeris.positions(utcMillis + 12 * 3600_000L);
+        boolean[] r = new boolean[11];
+        for (int i = Ephemeris.MERCURY; i <= Ephemeris.NODE; i++) {
+            double d = ((after[i] - before[i]) % 360.0 + 540.0) % 360.0 - 180.0;
+            r[i] = d < 0;
+        }
+        return r;
+    }
+
+    private static double orbLimit(Settings s, int body) {
+        double limit = isPersonal(body) ? s.orbPersonal : s.orbOuter;
+        return body == Ephemeris.MOON ? Math.min(limit, 1.0) : limit;
+    }
+
     public static List<Transit> find(Settings s, long nowUtc) {
         List<Transit> result = new ArrayList<>();
-        if (!s.hasBirth()) return result;
-        double[] natal = natalPoints(s);
         double[] now = Ephemeris.positions(nowUtc);
         double[] later = Ephemeris.positions(nowUtc + 3 * 3600_000L);
+        boolean[] retro = retrograde(nowUtc);
 
-        for (int t = Ephemeris.SUN; t <= Ephemeris.PLUTO; t++) {
-            if (t == Ephemeris.MOON && !s.includeMoon) continue;
-            double orbLimit = isPersonal(t) ? s.orbPersonal : s.orbOuter;
-            if (t == Ephemeris.MOON) orbLimit = Math.min(orbLimit, 1.0);
-            for (int n = 0; n < natal.length; n++) {
-                if (Double.isNaN(natal[n])) continue;
-                double sep = separation(now[t], natal[n]);
-                double sepLater = separation(later[t], natal[n]);
-                for (int a = 0; a < ASPECT_ANGLES.length; a++) {
-                    double orb = Math.abs(sep - ASPECT_ANGLES[a]);
-                    if (orb <= orbLimit) {
-                        Transit tr = new Transit();
-                        tr.transiting = t;
-                        tr.natal = n;
-                        tr.aspect = a;
-                        tr.orb = orb;
-                        tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
-                        tr.transitLon = now[t];
-                        result.add(tr);
+        // Transiting planets to natal points
+        if (s.aspectMode != Settings.MODE_SKY && s.hasBirth()) {
+            double[] natal = natalPoints(s);
+            for (int t = Ephemeris.SUN; t <= Ephemeris.PLUTO; t++) {
+                if (t == Ephemeris.MOON && !s.includeMoon) continue;
+                double limit = orbLimit(s, t);
+                for (int n = 0; n < natal.length; n++) {
+                    if (Double.isNaN(natal[n])) continue;
+                    double sep = separation(now[t], natal[n]);
+                    double sepLater = separation(later[t], natal[n]);
+                    for (int a = 0; a < ASPECT_ANGLES.length; a++) {
+                        double orb = Math.abs(sep - ASPECT_ANGLES[a]);
+                        if (orb <= limit) {
+                            Transit tr = new Transit();
+                            tr.transiting = t;
+                            tr.natal = n;
+                            tr.aspect = a;
+                            tr.orb = orb;
+                            tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
+                            tr.retro = retro[t];
+                            tr.transitLon = now[t];
+                            tr.otherLon = natal[n];
+                            result.add(tr);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Planets in the sky aspecting each other
+        if (s.aspectMode != Settings.MODE_NATAL) {
+            for (int p1 = Ephemeris.SUN; p1 <= Ephemeris.PLUTO; p1++) {
+                if (p1 == Ephemeris.MOON && !s.includeMoon) continue;
+                for (int p2 = p1 + 1; p2 <= Ephemeris.PLUTO; p2++) {
+                    if (p2 == Ephemeris.MOON && !s.includeMoon) continue;
+                    double limit = Math.max(orbLimit(s, p1), orbLimit(s, p2));
+                    if (p1 == Ephemeris.MOON || p2 == Ephemeris.MOON) limit = Math.min(limit, 1.0);
+                    double sep = separation(now[p1], now[p2]);
+                    double sepLater = separation(later[p1], later[p2]);
+                    for (int a = 0; a < ASPECT_ANGLES.length; a++) {
+                        double orb = Math.abs(sep - ASPECT_ANGLES[a]);
+                        if (orb <= limit) {
+                            Transit tr = new Transit();
+                            tr.sky = true;
+                            tr.transiting = p1;
+                            tr.natal = p2;
+                            tr.aspect = a;
+                            tr.orb = orb;
+                            tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
+                            tr.retro = retro[p1];
+                            tr.otherRetro = retro[p2];
+                            tr.transitLon = now[p1];
+                            tr.otherLon = now[p2];
+                            result.add(tr);
+                        }
                     }
                 }
             }

@@ -17,7 +17,7 @@ public class TransitJobService extends JobService {
     public static List<TransitEngine.Transit> runCheck(Context c) {
         Settings s = Settings.load(c);
         List<TransitEngine.Transit> list = TransitEngine.find(s, System.currentTimeMillis());
-        if (s.enabled && s.hasBirth()) Notifier.update(c, list);
+        if (s.enabled && s.canRun()) Notifier.update(c, list);
         else Notifier.clearAll(c);
         return list;
     }

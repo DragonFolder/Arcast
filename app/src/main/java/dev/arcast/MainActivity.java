@@ -5,33 +5,56 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Single-screen settings + live view of natal chart and active transits. */
+/** Two tabs: Transits (what's active now) and Settings (birth chart, options). */
 public class MainActivity extends Activity {
+    private static final int ACCENT = Color.rgb(0x9C, 0x6A, 0xDE);
+    private static final int TAB_TRANSITS = 0, TAB_SETTINGS = 1;
+
     private Settings s;
-    private Button dateBtn, timeBtn;
+    private int tab = TAB_TRANSITS;
+
+    private View transitsPage, settingsPage;
+    private TextView tabTransits, tabSettings;
+    private ColorStateList normalTextColors;
+
+    // Transits tab
+    private TextView aspectsHeader;
+    private LinearLayout aspectList, skyGrid;
+
+    // Settings tab
+    private Button dateBtn, timeBtn, findBtn;
     private EditText zoneField, placeField, latField, lonField, orbPField, orbOField;
-    private Button findBtn;
     private TextView placeStatus;
+    private LinearLayout natalGrid;
+    private RadioButton modeNatal, modeSky, modeBoth;
     private CheckBox moonBox;
     private Switch enabledSwitch;
-    private TextView natalView, transitView;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -43,7 +66,16 @@ public class MainActivity extends Activity {
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         }
-        if (s.enabled && s.hasBirth()) TransitJobService.schedule(this);
+        if (s.enabled && s.canRun()) TransitJobService.schedule(this);
+        if (state != null) tab = state.getInt("tab", TAB_TRANSITS);
+        else tab = s.canRun() ? TAB_TRANSITS : TAB_SETTINGS;
+        showTab(tab);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
     }
 
     @Override
@@ -52,53 +84,175 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    // ---------- small view helpers ----------
+
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    private TextView label(LinearLayout root, String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setPadding(0, dp(14), 0, dp(2));
+    private TextView text(String t, float size) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(size);
+        return v;
+    }
+
+    /** Section heading: small, bold, accent-colored caps. */
+    private TextView section(LinearLayout root, String title) {
+        TextView t = text(title.toUpperCase(Locale.US), 12);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(ACCENT);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(0, dp(18), 0, dp(6));
         root.addView(t);
         return t;
     }
 
-    private EditText field(LinearLayout root, String hint, int inputType) {
+    /** Small caption above a field. */
+    private TextView caption(LinearLayout root, String t) {
+        TextView v = text(t, 12);
+        v.setAlpha(0.7f);
+        v.setPadding(0, dp(8), 0, 0);
+        root.addView(v);
+        return v;
+    }
+
+    private EditText edit(String hint, int inputType) {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setInputType(inputType);
         e.setSingleLine(true);
-        root.addView(e);
         return e;
     }
 
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        return r;
+    }
+
+    private LinearLayout.LayoutParams weight1() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    private LinearLayout column() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        return c;
+    }
+
+    /** Fills a two-column grid with the given cells (monospace, so positions line up). */
+    private void fillGrid(LinearLayout grid, List<String> cells) {
+        grid.removeAllViews();
+        for (int i = 0; i < cells.size(); i += 2) {
+            LinearLayout r = row();
+            for (int j = i; j < i + 2; j++) {
+                TextView c = text(j < cells.size() ? cells.get(j) : "", 14);
+                c.setTypeface(Typeface.MONOSPACE);
+                c.setPadding(0, dp(3), 0, dp(3));
+                r.addView(c, weight1());
+            }
+            grid.addView(r);
+        }
+    }
+
+    private static String cell(int body, double lon, boolean retro) {
+        return Ephemeris.GLYPHS[body].replace("︎", "") + " " + Ephemeris.format(lon).trim()
+                + (retro ? " " + TransitEngine.RETRO : "");
+    }
+
+    // ---------- layout ----------
+
     private void buildUi() {
+        LinearLayout outer = column();
+        outer.setFitsSystemWindows(true);
+
+        FrameLayout pages = new FrameLayout(this);
+        transitsPage = buildTransitsPage();
+        settingsPage = buildSettingsPage();
+        pages.addView(transitsPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.addView(settingsPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        outer.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.argb(0x40, 0x88, 0x88, 0x88));
+        outer.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout tabs = row();
+        tabTransits = tabButton("Transits", TAB_TRANSITS);
+        tabSettings = tabButton("Settings", TAB_SETTINGS);
+        tabs.addView(tabTransits, weight1());
+        tabs.addView(tabSettings, weight1());
+        outer.addView(tabs);
+
+        setContentView(outer);
+    }
+
+    private TextView tabButton(String label, int which) {
+        TextView t = text(label, 15);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(14), 0, dp(14));
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            t.setBackgroundResource(tv.resourceId);
+        }
+        if (normalTextColors == null) normalTextColors = t.getTextColors();
+        t.setOnClickListener(v -> showTab(which));
+        return t;
+    }
+
+    private void showTab(int which) {
+        tab = which;
+        transitsPage.setVisibility(which == TAB_TRANSITS ? View.VISIBLE : View.GONE);
+        settingsPage.setVisibility(which == TAB_SETTINGS ? View.VISIBLE : View.GONE);
+        styleTab(tabTransits, which == TAB_TRANSITS);
+        styleTab(tabSettings, which == TAB_SETTINGS);
+    }
+
+    private void styleTab(TextView t, boolean selected) {
+        if (selected) t.setTextColor(ACCENT); else t.setTextColor(normalTextColors);
+        t.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.setAlpha(selected ? 1f : 0.7f);
+    }
+
+    private View buildTransitsPage() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(16), dp(20), dp(32));
+        LinearLayout root = column();
+        root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
 
-        TextView title = new TextView(this);
-        title.setText("Arcast");
-        title.setTextSize(26);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
+        aspectsHeader = section(root, "Active aspects");
+        aspectList = column();
+        root.addView(aspectList);
 
-        TextView sub = new TextView(this);
-        sub.setText("Shows an icon in your status bar for every transiting planet making a major "
-                + "aspect (☌ ⚹ □ △ ☍) to your natal chart.");
-        root.addView(sub);
+        section(root, "Planets now");
+        skyGrid = column();
+        root.addView(skyGrid);
+        TextView legend = text(TransitEngine.RETRO + " = retrograde", 12);
+        legend.setAlpha(0.6f);
+        legend.setPadding(0, dp(6), 0, 0);
+        root.addView(legend);
+        return scroll;
+    }
 
-        label(root, "Birth date & local time");
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+    private View buildSettingsPage() {
+        LinearLayout page = column();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = column();
+        root.setPadding(dp(20), dp(4), dp(20), dp(12));
+        scroll.addView(root);
+        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // --- Birth chart ---
+        section(root, "Birth chart");
+        caption(root, "Date & local time");
+        LinearLayout dt = row();
         dateBtn = new Button(this);
         timeBtn = new Button(this);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(dateBtn, half);
-        row.addView(timeBtn, new LinearLayout.LayoutParams(half));
-        root.addView(row);
+        dt.addView(dateBtn, weight1());
+        dt.addView(timeBtn, weight1());
+        root.addView(dt);
         dateBtn.setOnClickListener(v -> new DatePickerDialog(this, (picker, y, m, d) -> {
             s.year = y; s.month = m + 1; s.day = d; fillButtons();
         }, s.year, s.month - 1, s.day).show());
@@ -106,66 +260,88 @@ public class MainActivity extends Activity {
             s.hour = h; s.minute = mi; fillButtons();
         }, s.hour, s.minute, true).show());
 
-        label(root, "Birth time zone (handles historical DST)");
-        zoneField = field(root, "e.g. Asia/Manila", InputType.TYPE_CLASS_TEXT);
+        caption(root, "Time zone");
+        zoneField = edit("e.g. Asia/Manila", InputType.TYPE_CLASS_TEXT);
+        root.addView(zoneField);
 
-        label(root, "Birthplace (optional – adds Ascendant & Midheaven)");
-        LinearLayout placeRow = new LinearLayout(this);
-        placeRow.setOrientation(LinearLayout.HORIZONTAL);
-        placeField = new EditText(this);
-        placeField.setHint("e.g. Quezon City, Philippines");
-        placeField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        placeField.setSingleLine(true);
-        placeRow.addView(placeField, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caption(root, "Birthplace (optional – adds Ascendant & Midheaven)");
+        LinearLayout placeRow = row();
+        placeField = edit("e.g. Quezon City, Philippines",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        placeRow.addView(placeField, weight1());
         findBtn = new Button(this);
         findBtn.setText("Find");
         findBtn.setOnClickListener(v -> findPlace());
         placeRow.addView(findBtn);
         root.addView(placeRow);
-        placeStatus = new TextView(this);
-        placeStatus.setTextSize(13);
+        placeStatus = text("", 12);
+        placeStatus.setAlpha(0.8f);
         root.addView(placeStatus);
 
-        label(root, "Coordinates (filled in by Find – or type them yourself)");
-        LinearLayout row2 = new LinearLayout(this);
+        LinearLayout coords = row();
         int dec = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED;
-        latField = new EditText(this); latField.setHint("Latitude (N +)"); latField.setInputType(dec);
-        lonField = new EditText(this); lonField.setHint("Longitude (E +)"); lonField.setInputType(dec);
-        row2.addView(latField, new LinearLayout.LayoutParams(half));
-        row2.addView(lonField, new LinearLayout.LayoutParams(half));
-        root.addView(row2);
+        latField = edit("Latitude (N +)", dec);
+        lonField = edit("Longitude (E +)", dec);
+        coords.addView(latField, weight1());
+        coords.addView(lonField, weight1());
+        root.addView(coords);
 
-        label(root, "Orb for Sun, Mercury, Venus, Mars (°)");
-        orbPField = field(root, "1.0", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        label(root, "Orb for Jupiter → Pluto (°)");
-        orbOField = field(root, "1.5", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        caption(root, "Your natal chart");
+        natalGrid = column();
+        natalGrid.setPadding(0, dp(4), 0, 0);
+        root.addView(natalGrid);
 
+        // --- Aspects ---
+        section(root, "Aspects to show");
+        RadioGroup modes = new RadioGroup(this);
+        modeNatal = radio(modes, "Transits to my natal chart");
+        modeSky = radio(modes, "Planets in the sky to each other");
+        modeBoth = radio(modes, "Both");
+        root.addView(modes);
         moonBox = new CheckBox(this);
-        moonBox.setText("Include transiting Moon (changes every few hours)");
+        moonBox.setText("Include the Moon (changes every few hours)");
         root.addView(moonBox);
 
+        caption(root, "Orbs (°)");
+        LinearLayout orbs = row();
+        LinearLayout o1 = column();
+        LinearLayout o2 = column();
+        TextView l1 = text("Sun – Mars", 12); l1.setAlpha(0.7f); o1.addView(l1);
+        TextView l2 = text("Jupiter – Pluto", 12); l2.setAlpha(0.7f); o2.addView(l2);
+        int num = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        orbPField = edit("1.0", num); o1.addView(orbPField);
+        orbOField = edit("1.5", num); o2.addView(orbOField);
+        orbs.addView(o1, weight1());
+        orbs.addView(o2, weight1());
+        root.addView(orbs);
+
+        // --- Notifications ---
+        section(root, "Notifications");
         enabledSwitch = new Switch(this);
-        enabledSwitch.setText("Status bar notifications on");
-        enabledSwitch.setPadding(0, dp(8), 0, dp(8));
+        enabledSwitch.setText("Show aspects in the status bar");
+        enabledSwitch.setPadding(0, dp(4), 0, dp(4));
         root.addView(enabledSwitch);
 
+        // Save stays pinned under the scrolling settings.
         Button save = new Button(this);
-        save.setText("Save & check now");
+        save.setText("Save");
         save.setOnClickListener(v -> saveAndCheck());
-        root.addView(save);
-
-        label(root, "ACTIVE TRANSITS").setTypeface(Typeface.DEFAULT_BOLD);
-        transitView = new TextView(this);
-        transitView.setTextSize(15);
-        root.addView(transitView);
-
-        label(root, "NATAL CHART").setTypeface(Typeface.DEFAULT_BOLD);
-        natalView = new TextView(this);
-        natalView.setTypeface(Typeface.MONOSPACE);
-        root.addView(natalView);
-
-        setContentView(scroll);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(4), dp(16), dp(8));
+        page.addView(save, lp);
+        return page;
     }
+
+    private RadioButton radio(RadioGroup group, String label) {
+        RadioButton b = new RadioButton(this);
+        b.setId(View.generateViewId());
+        b.setText(label);
+        group.addView(b);
+        return b;
+    }
+
+    // ---------- birthplace search ----------
 
     private void findPlace() {
         String q = placeField.getText().toString().trim();
@@ -181,7 +357,7 @@ public class MainActivity extends Activity {
             try {
                 found = Geo.search(getApplicationContext(), q);
             } catch (Exception e) {
-                found = new java.util.ArrayList<>();
+                found = new ArrayList<>();
                 error = "Couldn't search right now – check your internet connection.";
             }
             final List<Geo.Place> results = found;
@@ -212,9 +388,10 @@ public class MainActivity extends Activity {
     private void usePlace(Geo.Place p) {
         latField.setText(String.format(Locale.US, "%.4f", p.lat));
         lonField.setText(String.format(Locale.US, "%.4f", p.lon));
-        placeStatus.setText(String.format(Locale.US, "📍 %s (%.4f, %.4f) – tap Save to apply",
-                p.label, p.lat, p.lon));
+        placeStatus.setText(String.format(Locale.US, "📍 %s – tap Save to apply", p.label));
     }
+
+    // ---------- data ----------
 
     private void fillButtons() {
         dateBtn.setText(String.format(Locale.US, "%04d-%02d-%02d", s.year, s.month, s.day));
@@ -233,6 +410,9 @@ public class MainActivity extends Activity {
         orbOField.setText(String.valueOf(s.orbOuter));
         moonBox.setChecked(s.includeMoon);
         enabledSwitch.setChecked(s.enabled);
+        if (s.aspectMode == Settings.MODE_SKY) modeSky.setChecked(true);
+        else if (s.aspectMode == Settings.MODE_BOTH) modeBoth.setChecked(true);
+        else modeNatal.setChecked(true);
     }
 
     private static double parseOr(String text, double fallback) {
@@ -259,36 +439,87 @@ public class MainActivity extends Activity {
         s.orbOuter = Math.max(0.1, Math.min(10, parseOr(orbOField.getText().toString(), 1.5)));
         s.includeMoon = moonBox.isChecked();
         s.enabled = enabledSwitch.isChecked();
+        s.aspectMode = modeSky.isChecked() ? Settings.MODE_SKY
+                : modeBoth.isChecked() ? Settings.MODE_BOTH : Settings.MODE_NATAL;
         s.save(this);
 
-        if (s.enabled) TransitJobService.schedule(this);
+        if (s.enabled && s.canRun()) TransitJobService.schedule(this);
         else TransitJobService.cancel(this);
         refresh();
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+        showTab(TAB_TRANSITS);
     }
 
     private void refresh() {
-        if (!s.hasBirth()) {
-            natalView.setText("Enter your birth data and tap Save.");
-            transitView.setText("—");
-            return;
-        }
-        List<TransitEngine.Transit> list = TransitJobService.runCheck(this);
+        long now = System.currentTimeMillis();
 
-        StringBuilder tb = new StringBuilder();
-        if (list.isEmpty()) tb.append("Nothing within orb right now.");
-        for (TransitEngine.Transit t : list) {
-            tb.append(t.title()).append('\n').append("   ").append(t.detail()).append("\n\n");
+        // Active aspects
+        aspectList.removeAllViews();
+        aspectsHeader.setText(s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
+                : s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
+        if (!s.canRun()) {
+            TextView t = text("Set your birth date and time in Settings to see your transits.", 15);
+            t.setAlpha(0.8f);
+            aspectList.addView(t);
+        } else {
+            List<TransitEngine.Transit> list = TransitJobService.runCheck(this);
+            if (list.isEmpty()) {
+                TextView t = text("Nothing within orb right now.", 15);
+                t.setAlpha(0.8f);
+                aspectList.addView(t);
+            }
+            for (TransitEngine.Transit t : list) aspectList.addView(aspectRow(t));
         }
-        transitView.setText(tb.toString().trim());
 
-        double[] natal = TransitEngine.natalPoints(s);
-        StringBuilder nb = new StringBuilder();
-        for (int i = 0; i < natal.length; i++) {
-            if (Double.isNaN(natal[i])) continue;
-            nb.append(String.format(Locale.US, "%-3s %-10s %s%n",
-                    Ephemeris.GLYPHS[i].replace("︎", ""), Ephemeris.NAMES[i], Ephemeris.format(natal[i])));
+        // Planets now
+        double[] pos = Ephemeris.positions(now);
+        boolean[] retro = TransitEngine.retrograde(now);
+        List<String> cells = new ArrayList<>();
+        for (int i = Ephemeris.SUN; i <= Ephemeris.PLUTO; i++) cells.add(cell(i, pos[i], retro[i]));
+        fillGrid(skyGrid, cells);
+
+        // Natal chart (Settings tab)
+        if (s.hasBirth()) {
+            double[] natal = TransitEngine.natalPoints(s);
+            boolean[] natalRetro = TransitEngine.retrograde(s.birthUtcMillis);
+            List<String> nc = new ArrayList<>();
+            for (int i = 0; i < natal.length; i++) {
+                if (Double.isNaN(natal[i])) continue;
+                boolean r = i >= Ephemeris.MERCURY && i <= Ephemeris.PLUTO && natalRetro[i];
+                nc.add(cell(i, natal[i], r));
+            }
+            fillGrid(natalGrid, nc);
+        } else {
+            natalGrid.removeAllViews();
+            TextView t = text("Set your birth date and tap Save.", 13);
+            t.setAlpha(0.7f);
+            natalGrid.addView(t);
         }
-        natalView.setText(nb.toString());
+    }
+
+    /** One aspect: colored bar on the left, title and detail on the right. */
+    private View aspectRow(TransitEngine.Transit t) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.setMargins(0, dp(4), 0, dp(8));
+        r.setLayoutParams(rlp);
+
+        View bar = new View(this);
+        bar.setBackgroundColor(Notifier.aspectColor(t.aspect));
+        r.addView(bar, new LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout col = column();
+        col.setPadding(dp(12), dp(2), 0, dp(2));
+        TextView title = text(t.title(), 16);
+        col.addView(title);
+        String sub = (t.isExact() ? "Exact now · " : "") + t.detail()
+                + (s.aspectMode == Settings.MODE_BOTH ? (t.sky ? " · sky" : " · natal") : "");
+        TextView detail = text(sub, 13);
+        detail.setAlpha(0.7f);
+        col.addView(detail);
+        r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
     }
 }
