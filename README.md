@@ -7,10 +7,11 @@ transits to your natal chart, aspects between the planets in the sky right now, 
 - **Offline**: the app has its own ephemeris built in, so it needs no internet and no API key. Planet accuracy is about 2′ (checked against Swiss Ephemeris).
 - **Natal points**: Sun–Pluto and the mean North Node. Enter your birthplace and it adds the Ascendant and Midheaven too.
 - **Transiting planets**: Sun–Pluto. The Moon is optional and off by default. Retrograde planets are marked ℞.
+- **Houses**: with a birthplace, each aspect shows which natal house (Placidus) each planet is in. Notifications include houses by default, except in sky-only mode; there's a checkbox to change that.
 - **Two tabs**: *Transits* shows the active aspects and where every planet is now; *Settings* holds your birth chart and options.
 - **Notifications**: you get an alert when a transit comes into orb and a second alert when it goes exact. Each icon goes away by itself once its transit leaves orb.
 - **Background checks**: the app checks every ~30 min with JobScheduler, and the schedule survives a reboot.
-- **Icons**: the status-bar icon is just the moving planet's glyph, drawn as large as the icon allows. When you pull down the shade, each notification shows a badge with the aspect glyph (red = hard, blue = soft, violet = conjunction) and the full detail, e.g. `♄ Saturn ℞ □ natal ♂ Mars · Square · orb 1°08′ · applying`.
+- **Icons**: the status-bar icon is the moving planet's glyph, large, with a small aspect symbol in the bottom-right corner. When you pull down the shade, each notification shows a badge with the aspect symbol (red = hard, blue = soft, violet = conjunction) and the detail, e.g. `♄ Saturn ℞ □ natal ♂ Mars · Square · applying`, plus houses when that's on. The exact orb is shown in the app.
 
 ## Build
 
