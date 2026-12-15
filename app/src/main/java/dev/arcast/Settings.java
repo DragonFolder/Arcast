@@ -1,0 +1,68 @@
+package dev.arcast;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+
+/** Persisted user settings (birth data, orbs, toggles). */
+public final class Settings {
+    private static final String FILE = "arcast";
+
+    public int year = 1995, month = 9, day = 1, hour = 12, minute = 0; // local birth time
+    public String zoneId = ZoneId.systemDefault().getId();
+    public boolean birthSet = false;
+    public long birthUtcMillis = 0;
+    public double latitude = Double.NaN, longitude = Double.NaN;
+    public boolean includeMoon = false;
+    public double orbPersonal = 1.0;
+    public double orbOuter = 1.5;
+    public boolean enabled = true;
+
+    public boolean hasBirth() { return birthSet; }
+    public boolean hasLocation() { return !Double.isNaN(latitude) && !Double.isNaN(longitude); }
+
+    /** Recomputes birthUtcMillis from the local date/time and zone. Throws on a bad zone id. */
+    public void recomputeUtc() {
+        birthUtcMillis = LocalDateTime.of(year, month, day, hour, minute)
+                .atZone(ZoneId.of(zoneId)).toInstant().toEpochMilli();
+        birthSet = true;
+    }
+
+    public static Settings load(Context c) {
+        SharedPreferences p = c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        Settings s = new Settings();
+        s.year = p.getInt("year", s.year);
+        s.month = p.getInt("month", s.month);
+        s.day = p.getInt("day", s.day);
+        s.hour = p.getInt("hour", s.hour);
+        s.minute = p.getInt("minute", s.minute);
+        s.zoneId = p.getString("zone", s.zoneId);
+        s.birthSet = p.getBoolean("birthSet", false);
+        s.birthUtcMillis = p.getLong("birthUtc", 0);
+        s.latitude = Double.longBitsToDouble(p.getLong("lat", Double.doubleToLongBits(Double.NaN)));
+        s.longitude = Double.longBitsToDouble(p.getLong("lon", Double.doubleToLongBits(Double.NaN)));
+        s.includeMoon = p.getBoolean("moon", false);
+        s.orbPersonal = p.getFloat("orbP", 1.0f);
+        s.orbOuter = p.getFloat("orbO", 1.5f);
+        s.enabled = p.getBoolean("enabled", true);
+        return s;
+    }
+
+    public void save(Context c) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+                .putInt("year", year).putInt("month", month).putInt("day", day)
+                .putInt("hour", hour).putInt("minute", minute)
+                .putString("zone", zoneId)
+                .putBoolean("birthSet", birthSet)
+                .putLong("birthUtc", birthUtcMillis)
+                .putLong("lat", Double.doubleToLongBits(latitude))
+                .putLong("lon", Double.doubleToLongBits(longitude))
+                .putBoolean("moon", includeMoon)
+                .putFloat("orbP", (float) orbPersonal)
+                .putFloat("orbO", (float) orbOuter)
+                .putBoolean("enabled", enabled)
+                .apply();
+    }
+}

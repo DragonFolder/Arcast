@@ -1,0 +1,209 @@
+package dev.arcast;
+
+/**
+ * Self-contained geocentric ephemeris (tropical zodiac, equinox of date).
+ * Based on Paul Schlyter's "How to compute planetary positions" with the
+ * main perturbation terms for the Moon, Jupiter, Saturn and Uranus.
+ * Accuracy is roughly 1-2 arcminutes for the planets, a few arcminutes
+ * for the Moon and Pluto (Pluto valid ~1885-2099) — plenty for transit orbs.
+ */
+public final class Ephemeris {
+
+    // Body indices
+    public static final int SUN = 0, MOON = 1, MERCURY = 2, VENUS = 3, MARS = 4,
+            JUPITER = 5, SATURN = 6, URANUS = 7, NEPTUNE = 8, PLUTO = 9,
+            NODE = 10, ASC = 11, MC = 12;
+
+    public static final String[] NAMES = {
+            "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
+            "Uranus", "Neptune", "Pluto", "North Node", "Ascendant", "Midheaven"};
+
+    // ︎ forces text (non-emoji) presentation
+    public static final String[] GLYPHS = {
+            "☉", "☽", "☿", "♀︎", "♂︎", "♃", "♄",
+            "♅", "♆", "♇", "☊", "AC", "MC"};
+
+    public static final String[] SIGNS = {"Ari", "Tau", "Gem", "Can", "Leo", "Vir",
+            "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"};
+
+    private Ephemeris() {}
+
+    private static double rev(double x) { x %= 360.0; return x < 0 ? x + 360.0 : x; }
+    private static double sind(double x) { return Math.sin(Math.toRadians(x)); }
+    private static double cosd(double x) { return Math.cos(Math.toRadians(x)); }
+    private static double atan2d(double y, double x) { return Math.toDegrees(Math.atan2(y, x)); }
+
+    public static double julianDay(long utcMillis) { return utcMillis / 86400000.0 + 2440587.5; }
+
+    /** Schlyter day number: days since 2000 Jan 0.0 UT. */
+    private static double dayNumber(double jd) { return jd - 2451543.5; }
+
+    private static double eccentricAnomaly(double M, double e) {
+        double Mr = Math.toRadians(M);
+        double E = Mr + e * Math.sin(Mr) * (1.0 + e * Math.cos(Mr));
+        for (int k = 0; k < 30; k++) {
+            double dE = (E - e * Math.sin(E) - Mr) / (1 - e * Math.cos(E));
+            E -= dE;
+            if (Math.abs(dE) < 1e-12) break;
+        }
+        return Math.toDegrees(E);
+    }
+
+    /** Returns {x, y, z} heliocentric ecliptic (or geocentric for the Moon) and fills lon/lat/r. */
+    private static double[] orbit(double N, double i, double w, double a, double e, double M) {
+        double E = eccentricAnomaly(rev(M), e);
+        double xv = a * (cosd(E) - e);
+        double yv = a * Math.sqrt(1 - e * e) * sind(E);
+        double v = atan2d(yv, xv);
+        double r = Math.sqrt(xv * xv + yv * yv);
+        double vw = v + w;
+        double xh = r * (cosd(N) * cosd(vw) - sind(N) * sind(vw) * cosd(i));
+        double yh = r * (sind(N) * cosd(vw) + cosd(N) * sind(vw) * cosd(i));
+        double zh = r * (sind(vw) * sind(i));
+        double lon = rev(atan2d(yh, xh));
+        double lat = atan2d(zh, Math.sqrt(xh * xh + yh * yh));
+        return new double[]{lon, lat, r};
+    }
+
+    /** Ecliptic longitudes (degrees, tropical) for Sun..Pluto and mean North Node at a UTC instant. */
+    public static double[] positions(long utcMillis) {
+        double d = dayNumber(julianDay(utcMillis));
+        double[] out = new double[11];
+
+        // ---- Sun ----
+        double ws = 282.9404 + 4.70935E-5 * d;
+        double es = 0.016709 - 1.151E-9 * d;
+        double Ms = rev(356.0470 + 0.9856002585 * d);
+        double Es = eccentricAnomaly(Ms, es);
+        double xvS = cosd(Es) - es;
+        double yvS = Math.sqrt(1 - es * es) * sind(Es);
+        double vS = atan2d(yvS, xvS);
+        double rS = Math.sqrt(xvS * xvS + yvS * yvS);
+        double lonSun = rev(vS + ws);
+        out[SUN] = lonSun;
+        double xs = rS * cosd(lonSun), ys = rS * sind(lonSun);
+
+        // ---- Moon ----
+        double Nm = 125.1228 - 0.0529538083 * d;
+        double wm = 318.0634 + 0.1643573223 * d;
+        double Mm = rev(115.3654 + 13.0649929509 * d);
+        double[] mo = orbit(Nm, 5.1454, wm, 60.2666, 0.054900, Mm);
+        double Ls = Ms + ws;
+        double Lm = Mm + wm + Nm;
+        double D = Lm - Ls;
+        double F = Lm - Nm;
+        double dl = -1.274 * sind(Mm - 2 * D)
+                + 0.658 * sind(2 * D)
+                - 0.186 * sind(Ms)
+                - 0.059 * sind(2 * Mm - 2 * D)
+                - 0.057 * sind(Mm - 2 * D + Ms)
+                + 0.053 * sind(Mm + 2 * D)
+                + 0.046 * sind(2 * D - Ms)
+                + 0.041 * sind(Mm - Ms)
+                - 0.035 * sind(D)
+                - 0.031 * sind(Mm + Ms)
+                - 0.015 * sind(2 * F - 2 * D)
+                + 0.011 * sind(Mm - 4 * D);
+        out[MOON] = rev(mo[0] + dl);
+        out[NODE] = rev(Nm);
+
+        // ---- Planets: elements {N, i, w, a, e, M} ----
+        double Mj = rev(19.8950 + 0.0830853001 * d);
+        double Msat = rev(316.9670 + 0.0334442282 * d);
+        double Mu = rev(142.5905 + 0.011725806 * d);
+        double[][] el = {
+                /*Mercury*/ {48.3313 + 3.24587E-5 * d, 7.0047 + 5.00E-8 * d, 29.1241 + 1.01444E-5 * d, 0.387098, 0.205635 + 5.59E-10 * d, 168.6562 + 4.0923344368 * d},
+                /*Venus*/   {76.6799 + 2.46590E-5 * d, 3.3946 + 2.75E-8 * d, 54.8910 + 1.38374E-5 * d, 0.723330, 0.006773 - 1.302E-9 * d, 48.0052 + 1.6021302244 * d},
+                /*Mars*/    {49.5574 + 2.11081E-5 * d, 1.8497 - 1.78E-8 * d, 286.5016 + 2.92961E-5 * d, 1.523688, 0.093405 + 2.516E-9 * d, 18.6021 + 0.5240207766 * d},
+                /*Jupiter*/ {100.4542 + 2.76854E-5 * d, 1.3030 - 1.557E-7 * d, 273.8777 + 1.64505E-5 * d, 5.20256, 0.048498 + 4.469E-9 * d, Mj},
+                /*Saturn*/  {113.6634 + 2.38980E-5 * d, 2.4886 - 1.081E-7 * d, 339.3939 + 2.97661E-5 * d, 9.55475, 0.055546 - 9.499E-9 * d, Msat},
+                /*Uranus*/  {74.0005 + 1.3978E-5 * d, 0.7733 + 1.9E-8 * d, 96.6612 + 3.0565E-5 * d, 19.18171 - 1.55E-8 * d, 0.047318 + 7.45E-9 * d, Mu},
+                /*Neptune*/ {131.7806 + 3.0173E-5 * d, 1.7700 - 2.55E-7 * d, 272.8461 - 6.027E-6 * d, 30.05826 + 3.313E-8 * d, 0.008606 + 2.15E-9 * d, 260.2471 + 0.005995147 * d},
+        };
+        for (int k = 0; k < el.length; k++) {
+            double[] h = orbit(el[k][0], el[k][1], el[k][2], el[k][3], el[k][4], el[k][5]);
+            double lon = h[0], lat = h[1], r = h[2];
+            int body = MERCURY + k;
+            if (body == JUPITER) {
+                lon += -0.332 * sind(2 * Mj - 5 * Msat - 67.6)
+                        - 0.056 * sind(2 * Mj - 2 * Msat + 21)
+                        + 0.042 * sind(3 * Mj - 5 * Msat + 21)
+                        - 0.036 * sind(Mj - 2 * Msat)
+                        + 0.022 * cosd(Mj - Msat)
+                        + 0.023 * sind(2 * Mj - 3 * Msat + 52)
+                        - 0.016 * sind(Mj - 5 * Msat - 69);
+            } else if (body == SATURN) {
+                lon += 0.812 * sind(2 * Mj - 5 * Msat - 67.6)
+                        - 0.229 * cosd(2 * Mj - 4 * Msat - 2)
+                        + 0.119 * sind(Mj - 2 * Msat - 3)
+                        + 0.046 * sind(2 * Mj - 6 * Msat - 69)
+                        + 0.014 * sind(Mj - 3 * Msat + 32);
+                lat += -0.020 * cosd(2 * Mj - 4 * Msat - 2)
+                        + 0.018 * sind(2 * Mj - 6 * Msat - 49);
+            } else if (body == URANUS) {
+                lon += 0.040 * sind(Msat - 2 * Mu + 6)
+                        + 0.035 * sind(Msat - 3 * Mu + 33)
+                        - 0.015 * sind(Mj - Mu + 20);
+            }
+            out[body] = geocentric(lon, lat, r, xs, ys);
+        }
+
+        // ---- Pluto (heliocentric, J2000 ecliptic) ----
+        double S = 50.03 + 0.033459652 * d;
+        double P = 238.95 + 0.003968789 * d;
+        double pl = 238.9508 + 0.00400703 * d
+                - 19.799 * sind(P) + 19.848 * cosd(P)
+                + 0.897 * sind(2 * P) - 4.956 * cosd(2 * P)
+                + 0.610 * sind(3 * P) + 1.211 * cosd(3 * P)
+                - 0.341 * sind(4 * P) - 0.190 * cosd(4 * P)
+                + 0.128 * sind(5 * P) - 0.034 * cosd(5 * P)
+                - 0.038 * sind(6 * P) + 0.031 * cosd(6 * P)
+                + 0.020 * sind(S - P) - 0.010 * cosd(S - P);
+        double pb = -3.9082
+                - 5.453 * sind(P) - 14.975 * cosd(P)
+                + 3.527 * sind(2 * P) + 1.673 * cosd(2 * P)
+                - 1.051 * sind(3 * P) + 0.328 * cosd(3 * P)
+                + 0.179 * sind(4 * P) - 0.292 * cosd(4 * P)
+                + 0.019 * sind(5 * P) + 0.100 * cosd(5 * P)
+                - 0.031 * sind(6 * P) - 0.026 * cosd(6 * P)
+                + 0.011 * cosd(S - P);
+        double pr = 40.72
+                + 6.68 * sind(P) + 6.90 * cosd(P)
+                - 1.18 * sind(2 * P) - 0.03 * cosd(2 * P)
+                + 0.15 * sind(3 * P) - 0.14 * cosd(3 * P);
+        // Schlyter's Pluto series already gives longitude for the equinox of date
+        out[PLUTO] = geocentric(pl, pb, pr, xs, ys);
+
+        return out;
+    }
+
+    private static double geocentric(double lon, double lat, double r, double xs, double ys) {
+        double x = r * cosd(lon) * cosd(lat) + xs;
+        double y = r * sind(lon) * cosd(lat) + ys;
+        return rev(atan2d(y, x));
+    }
+
+    /** {ASC, MC} in degrees for a UTC instant and geographic position (east longitude positive). */
+    public static double[] angles(long utcMillis, double latitude, double longitudeEast) {
+        double jd = julianDay(utcMillis);
+        double T = (jd - 2451545.0) / 36525.0;
+        double gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0)
+                + 0.000387933 * T * T - T * T * T / 38710000.0;
+        double ramc = rev(gmst + longitudeEast);
+        double eps = 23.4392911 - 0.0130042 * T;
+        double mc = rev(atan2d(sind(ramc), cosd(ramc) * cosd(eps)));
+        double asc = rev(atan2d(cosd(ramc),
+                -(sind(ramc) * cosd(eps) + Math.tan(Math.toRadians(latitude)) * sind(eps))));
+        return new double[]{asc, mc};
+    }
+
+    public static String format(double lon) {
+        lon = rev(lon);
+        int sign = (int) (lon / 30);
+        double inSign = lon - sign * 30;
+        int deg = (int) inSign;
+        int min = (int) Math.round((inSign - deg) * 60);
+        if (min == 60) { min = 0; deg++; }
+        return String.format(java.util.Locale.US, "%2d°%02d′ %s", deg, min, SIGNS[sign]);
+    }
+}
