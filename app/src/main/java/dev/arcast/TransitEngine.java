@@ -101,15 +101,34 @@ public final class TransitEngine {
 
     private TransitEngine() {}
 
+    private static double norm(double x) { x %= 360.0; return x < 0 ? x + 360.0 : x; }
+
+    /** Sun..Node at a moment, in the chosen zodiac and with the chosen (mean/true) node. */
+    public static double[] skyPoints(Settings s, long utcMillis) {
+        double[] p = Ephemeris.positions(utcMillis);
+        if (s.trueNode) p[Ephemeris.NODE] = Ephemeris.trueNode(utcMillis);
+        double ay = s.ayanamsaAt(utcMillis);
+        if (ay != 0) for (int i = 0; i < p.length; i++) p[i] = norm(p[i] - ay);
+        return p;
+    }
+
+    /** Natal house cusps in the chosen system and zodiac, or null without birth data and place. */
+    public static double[] natalCusps(Settings s) {
+        if (!s.hasBirth() || !s.hasLocation()) return null;
+        return Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude, s.houseSystem,
+                s.ayanamsaAt(s.birthUtcMillis));
+    }
+
     /** Natal points: 13 entries (Sun..Node, ASC, MC); ASC/MC are NaN if no location. */
     public static double[] natalPoints(Settings s) {
         double[] out = new double[13];
-        double[] p = Ephemeris.positions(s.birthUtcMillis);
+        double[] p = skyPoints(s, s.birthUtcMillis);
         System.arraycopy(p, 0, out, 0, 11);
         if (s.hasLocation()) {
             double[] a = Ephemeris.angles(s.birthUtcMillis, s.latitude, s.longitude);
-            out[Ephemeris.ASC] = a[0];
-            out[Ephemeris.MC] = a[1];
+            double ay = s.ayanamsaAt(s.birthUtcMillis);
+            out[Ephemeris.ASC] = norm(a[0] - ay);
+            out[Ephemeris.MC] = norm(a[1] - ay);
         } else {
             out[Ephemeris.ASC] = Double.NaN;
             out[Ephemeris.MC] = Double.NaN;
@@ -125,9 +144,9 @@ public final class TransitEngine {
     }
 
     /** Retrograde flags for Sun..Node at the given moment (Sun and Moon are never retrograde). */
-    public static boolean[] retrograde(long utcMillis) {
-        double[] before = Ephemeris.positions(utcMillis - 12 * 3600_000L);
-        double[] after = Ephemeris.positions(utcMillis + 12 * 3600_000L);
+    public static boolean[] retrograde(Settings s, long utcMillis) {
+        double[] before = skyPoints(s, utcMillis - 12 * 3600_000L);
+        double[] after = skyPoints(s, utcMillis + 12 * 3600_000L);
         boolean[] r = new boolean[11];
         for (int i = Ephemeris.MERCURY; i <= Ephemeris.NODE; i++) {
             double d = ((after[i] - before[i]) % 360.0 + 540.0) % 360.0 - 180.0;
@@ -143,12 +162,11 @@ public final class TransitEngine {
 
     public static List<Transit> find(Settings s, long nowUtc) {
         List<Transit> result = new ArrayList<>();
-        double[] now = Ephemeris.positions(nowUtc);
-        double[] later = Ephemeris.positions(nowUtc + 3 * 3600_000L);
-        boolean[] retro = retrograde(nowUtc);
-        boolean[] natalRetro = s.hasBirth() ? retrograde(s.birthUtcMillis) : new boolean[11];
-        double[] cusps = s.hasBirth() && s.hasLocation()
-                ? Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude) : null;
+        double[] now = skyPoints(s, nowUtc);
+        double[] later = skyPoints(s, nowUtc + 3 * 3600_000L);
+        boolean[] retro = retrograde(s, nowUtc);
+        boolean[] natalRetro = s.hasBirth() ? retrograde(s, s.birthUtcMillis) : new boolean[11];
+        double[] cusps = natalCusps(s);
 
         // Transiting planets to natal points
         if (s.aspectMode != Settings.MODE_SKY && s.hasBirth()) {

@@ -16,7 +16,7 @@ import java.util.List;
  * Bi-wheel: your natal chart on the inner ring, the planets right now on the outer ring, and
  * lines in the middle for transits that are within orb of a natal point.
  * With a birthplace, the wheel is turned so your Ascendant is on the left and house cusps are
- * drawn; without one, 0° Aries is on the left and there are no houses.
+ * drawn; without one, 0° Aries (of the chosen zodiac) is on the left and there are no houses.
  */
 public class ChartView extends View {
     private static final int ACCENT = Color.rgb(0x9C, 0x6A, 0xDE);
@@ -152,7 +152,8 @@ public class ChartView extends View {
         float rTrans = R * 0.69f;    // inner edge of the transit ring
         float rNatal = R * 0.50f;    // inner edge of the natal ring
         float rHouse = R * 0.42f;    // inner edge of the house-number ring / aspect circle
-        rot = cusps != null ? cusps[0] : 0;
+        // Ascendant on the left when known (for Whole Sign, cusp 1 is the sign start, not the ASC)
+        rot = natal != null && !Double.isNaN(natal[Ephemeris.ASC]) ? natal[Ephemeris.ASC] : 0;
         int dim = alpha(fg, 0x50);
 
         // Rings

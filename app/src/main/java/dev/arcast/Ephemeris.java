@@ -204,11 +204,74 @@ public final class Ephemeris {
         return new double[]{asc, mc};
     }
 
+    // ---------- True node ----------
+
     /**
-     * Placidus house cusps 1..12 (index 0 = 1st house = Ascendant, index 9 = MC).
-     * Falls back to Porphyry where Placidus is undefined (beyond the polar circles).
+     * True (osculating) lunar node: the mean node plus periodic terms. The first five are from
+     * Meeus (Astronomical Algorithms, ch. 47); the rest were fitted to Swiss Ephemeris, which this
+     * matches to within ~3′ (typically under 1′) for 1900–2100.
      */
-    public static double[] houses(long utcMillis, double latitude, double longitudeEast) {
+    public static double trueNode(long utcMillis) {
+        double T = (julianDay(utcMillis) - 2451545.0) / 36525.0;
+        double D = 297.8501921 + 445267.1114034 * T;
+        double M = 357.5291092 + 35999.0502909 * T;
+        double Mp = 134.9633964 + 477198.8675055 * T;
+        double F = 93.2720950 + 483202.0175233 * T;
+        double om = 125.0445479 - 1934.1362891 * T + 0.0020754 * T * T;
+        return rev(om
+                + (0.1178) * sind(2 * F)
+                + (0.0411) * sind(Mp - 2 * F)
+                + (0.0329) * sind(Mp)
+                + (0.0046) * sind(Mp + 2 * F)
+                + (-0.081) * sind(2 * Mp - 2 * F)
+                + (-0.1502) * sind(M)
+                + (-0.0043) * sind(D - Mp)
+                + (-0.0614) * sind(2 * D - M - 2 * F)
+                + (-0.008) * sind(2 * D - M)
+                + (0.015) * sind(2 * D - 2 * Mp)
+                + (0.0184) * sind(2 * D - Mp - 2 * F)
+                + (0.0488) * sind(2 * D - Mp)
+                + (-1.4976) * sind(2 * D - 2 * F)
+                + (-0.1227) * sind(2 * D)
+                + (-0.015) * sind(2 * D + Mp - 2 * F)
+                + (-0.0049) * sind(2 * D + Mp)
+                + (0.0324) * sind(2 * D + M - 2 * F)
+                + (0.0199) * sind(4 * D - 4 * F));
+    }
+
+    // ---------- Sidereal zodiac ----------
+
+    public static final String[] AYANAMSA_NAMES = {
+            "Lahiri (Chitrapaksha)", "Fagan-Bradley", "Raman", "Krishnamurti (KP)"};
+    /** Ayanamsa at J2000.0 in degrees, as defined by Swiss Ephemeris. */
+    private static final double[] AYANAMSA_J2000 = {
+            23.857092353708822, 24.740299994434963, 22.4107910403265, 23.760240040326494};
+
+    /** Ayanamsa (tropical − sidereal) in degrees: the J2000 value plus general precession. */
+    public static double ayanamsa(int which, long utcMillis) {
+        double T = (julianDay(utcMillis) - 2451545.0) / 36525.0;
+        return AYANAMSA_J2000[which] + (5028.796195 * T + 1.1054348 * T * T) / 3600.0;
+    }
+
+    // ---------- Houses ----------
+
+    public static final int PLACIDUS = 0, KOCH = 1, WHOLE_SIGN = 2, EQUAL = 3, PORPHYRY = 4,
+            REGIOMONTANUS = 5, CAMPANUS = 6;
+    public static final String[] HOUSE_SYSTEMS = {
+            "Placidus", "Koch", "Whole Sign", "Equal", "Porphyry", "Regiomontanus", "Campanus"};
+
+    /** Ascendant for a given sidereal angle (RAMC-like) and pole height. */
+    private static double ascFor(double theta, double eps, double pole) {
+        return rev(atan2d(cosd(theta),
+                -(sind(theta) * cosd(eps) + Math.tan(Math.toRadians(pole)) * sind(eps))));
+    }
+
+    /**
+     * House cusps 1..12 (index 0 = 1st house) in the given system, shifted by an ayanamsa
+     * (0 for the tropical zodiac). Whole Sign and Equal are measured from the Ascendant in the
+     * chosen zodiac. Systems that break down near the poles fall back to Porphyry there.
+     */
+    public static double[] houses(long utcMillis, double latitude, double longitudeEast, int system, double ayanamsa) {
         double jd = julianDay(utcMillis);
         double T = (jd - 2451545.0) / 36525.0;
         double gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0)
@@ -218,22 +281,67 @@ public final class Ephemeris {
         double[] am = angles(utcMillis, latitude, longitudeEast);
         double asc = am[0], mc = am[1];
         double[] c = new double[12];
-        c[0] = asc; c[9] = mc; c[6] = rev(asc + 180); c[3] = rev(mc + 180);
 
-        double c11 = placidusCusp(ramc, eps, latitude, 1.0 / 3, false);
-        double c12 = placidusCusp(ramc, eps, latitude, 2.0 / 3, false);
-        double c2 = placidusCusp(ramc, eps, latitude, 2.0 / 3, true);
-        double c3 = placidusCusp(ramc, eps, latitude, 1.0 / 3, true);
+        if (system == WHOLE_SIGN || system == EQUAL) {
+            double a = rev(asc - ayanamsa);
+            double start = system == WHOLE_SIGN ? Math.floor(a / 30.0) * 30.0 : a;
+            for (int i = 0; i < 12; i++) c[i] = rev(start + 30 * i);
+            return c;
+        }
+
+        double c11 = Double.NaN, c12 = Double.NaN, c2 = Double.NaN, c3 = Double.NaN;
+        if (system == PLACIDUS) {
+            c11 = placidusCusp(ramc, eps, latitude, 1.0 / 3, false);
+            c12 = placidusCusp(ramc, eps, latitude, 2.0 / 3, false);
+            c2 = placidusCusp(ramc, eps, latitude, 2.0 / 3, true);
+            c3 = placidusCusp(ramc, eps, latitude, 1.0 / 3, true);
+        } else if (system == KOCH) {
+            double x = Math.tan(Math.toRadians(latitude))
+                    * Math.tan(Math.asin(sind(eps) * sind(mc)));
+            if (Math.abs(x) <= 1) {
+                double ad = Math.toDegrees(Math.asin(x));
+                double step = (90 + ad) / 3;
+                c11 = ascFor(ramc - ad + step - 90, eps, latitude);
+                c12 = ascFor(ramc - ad + 2 * step - 90, eps, latitude);
+                c2 = ascFor(ramc - ad + 4 * step - 90, eps, latitude);
+                c3 = ascFor(ramc - ad + 5 * step - 90, eps, latitude);
+            }
+        } else if (system == REGIOMONTANUS || system == CAMPANUS) {
+            double[] hs = {30, 60, 120, 150};
+            double[] out = new double[4];
+            for (int k = 0; k < 4; k++) {
+                double h = hs[k];
+                double offset, pole;
+                if (system == REGIOMONTANUS) {
+                    offset = h;
+                    pole = Math.toDegrees(Math.atan(Math.tan(Math.toRadians(latitude)) * sind(h)));
+                } else {
+                    offset = Math.toDegrees(Math.atan(cosd(latitude) * Math.tan(Math.toRadians(h))));
+                    if (h > 90) offset += 180;
+                    pole = Math.toDegrees(Math.asin(sind(latitude) * sind(h)));
+                }
+                out[k] = ascFor(ramc + offset - 90, eps, pole);
+            }
+            c11 = out[0]; c12 = out[1]; c2 = out[2]; c3 = out[3];
+        }
         if (Double.isNaN(c11) || Double.isNaN(c12) || Double.isNaN(c2) || Double.isNaN(c3)) {
             // Porphyry: trisect each quadrant along the ecliptic
+            double ic = rev(mc + 180);
             double q1 = rev(asc - mc);          // MC -> ASC
-            double q2 = rev(c[3] - asc);        // ASC -> IC
+            double q2 = rev(ic - asc);          // ASC -> IC
             c11 = rev(mc + q1 / 3); c12 = rev(mc + 2 * q1 / 3);
             c2 = rev(asc + q2 / 3); c3 = rev(asc + 2 * q2 / 3);
         }
-        c[10] = c11; c[11] = c12; c[1] = c2; c[2] = c3;
+        c[0] = asc; c[9] = mc; c[10] = c11; c[11] = c12; c[1] = c2; c[2] = c3;
+        c[6] = rev(asc + 180); c[3] = rev(mc + 180);
         c[4] = rev(c11 + 180); c[5] = rev(c12 + 180); c[7] = rev(c2 + 180); c[8] = rev(c3 + 180);
+        for (int i = 0; i < 12; i++) c[i] = rev(c[i] - ayanamsa);
         return c;
+    }
+
+    /** Tropical Placidus cusps (kept for callers that don't pass a system). */
+    public static double[] houses(long utcMillis, double latitude, double longitudeEast) {
+        return houses(utcMillis, latitude, longitudeEast, PLACIDUS, 0);
     }
 
     /**

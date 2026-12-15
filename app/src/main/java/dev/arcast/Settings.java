@@ -25,6 +25,25 @@ public final class Settings {
     public static final int MODE_NATAL = 0, MODE_SKY = 1, MODE_BOTH = 2;
     public int aspectMode = MODE_NATAL;
 
+    /** Chart style. */
+    public static final int TROPICAL = 0, SIDEREAL = 1;
+    public int zodiac = TROPICAL;
+    public int ayanamsa = 0;                       // index into Ephemeris.AYANAMSA_NAMES
+    public int houseSystem = Ephemeris.PLACIDUS;   // index into Ephemeris.HOUSE_SYSTEMS
+    public boolean trueNode = false;               // false = mean node
+
+    /** Degrees to subtract from tropical longitudes at this moment (0 in the tropical zodiac). */
+    public double ayanamsaAt(long utcMillis) {
+        return zodiac == SIDEREAL ? Ephemeris.ayanamsa(ayanamsa, utcMillis) : 0;
+    }
+
+    /** e.g. "Tropical · Placidus · mean node" or "Sidereal (Lahiri) · Whole Sign · true node" */
+    public String chartStyle() {
+        String z = zodiac == SIDEREAL
+                ? "Sidereal (" + Ephemeris.AYANAMSA_NAMES[ayanamsa].replaceAll(" \\(.*\\)", "") + ")" : "Tropical";
+        return z + " · " + Ephemeris.HOUSE_SYSTEMS[houseSystem] + " · " + (trueNode ? "true" : "mean") + " node";
+    }
+
     /** Houses in notifications: -1 = not chosen yet (on, except in sky-only mode), 0 = off, 1 = on. */
     public int housesInNotif = -1;
     public boolean showHousesInNotif() {
@@ -63,6 +82,10 @@ public final class Settings {
         s.enabled = p.getBoolean("enabled", true);
         s.aspectMode = p.getInt("aspectMode", MODE_NATAL);
         s.housesInNotif = p.getInt("housesInNotif", -1);
+        s.zodiac = p.getInt("zodiac", TROPICAL);
+        s.ayanamsa = p.getInt("ayanamsa", 0);
+        s.houseSystem = p.getInt("houseSystem", Ephemeris.PLACIDUS);
+        s.trueNode = p.getBoolean("trueNode", false);
         return s;
     }
 
@@ -82,6 +105,10 @@ public final class Settings {
                 .putBoolean("enabled", enabled)
                 .putInt("aspectMode", aspectMode)
                 .putInt("housesInNotif", housesInNotif)
+                .putInt("zodiac", zodiac)
+                .putInt("ayanamsa", ayanamsa)
+                .putInt("houseSystem", houseSystem)
+                .putBoolean("trueNode", trueNode)
                 .apply();
     }
 }

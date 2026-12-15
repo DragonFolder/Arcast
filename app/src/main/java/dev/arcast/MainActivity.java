@@ -15,6 +15,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -23,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -60,6 +63,7 @@ public class MainActivity extends Activity {
     private CheckBox moonBox;
     private Switch enabledSwitch;
     private CheckBox housesBox;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin;
     private boolean housesTouched;
 
     @Override
@@ -320,6 +324,48 @@ public class MainActivity extends Activity {
         natalGrid.setPadding(0, dp(4), 0, 0);
         root.addView(natalGrid);
 
+        // --- Chart style ---
+        section(root, "Chart style");
+        LinearLayout presets = row();
+        Button western = new Button(this);
+        western.setText("Western defaults");
+        Button vedic = new Button(this);
+        vedic.setText("Vedic defaults");
+        presets.addView(western, weight1());
+        presets.addView(vedic, weight1());
+        root.addView(presets);
+        caption(root, "Zodiac");
+        zodiacSpin = spinner(new String[]{"Tropical", "Sidereal"});
+        root.addView(zodiacSpin);
+        caption(root, "Ayanamsa (sidereal zodiac only)");
+        ayanamsaSpin = spinner(Ephemeris.AYANAMSA_NAMES);
+        root.addView(ayanamsaSpin);
+        caption(root, "House system");
+        houseSpin = spinner(Ephemeris.HOUSE_SYSTEMS);
+        root.addView(houseSpin);
+        caption(root, "Lunar node");
+        nodeSpin = spinner(new String[]{"Mean node", "True node"});
+        root.addView(nodeSpin);
+        zodiacSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                updateAyanamsaEnabled();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        western.setOnClickListener(v -> {
+            zodiacSpin.setSelection(Settings.TROPICAL);
+            houseSpin.setSelection(Ephemeris.PLACIDUS);
+            nodeSpin.setSelection(0);
+            Toast.makeText(this, "Tropical, Placidus, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
+        });
+        vedic.setOnClickListener(v -> {
+            zodiacSpin.setSelection(Settings.SIDEREAL);
+            ayanamsaSpin.setSelection(0);
+            houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
+            nodeSpin.setSelection(0);
+            Toast.makeText(this, "Sidereal (Lahiri), Whole Sign, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
+        });
+
         // --- Aspects ---
         section(root, "Aspects to show");
         RadioGroup modes = new RadioGroup(this);
@@ -370,6 +416,20 @@ public class MainActivity extends Activity {
         lp.setMargins(dp(16), dp(4), dp(16), dp(8));
         page.addView(save, lp);
         return page;
+    }
+
+    private Spinner spinner(String[] items) {
+        Spinner sp = new Spinner(this);
+        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(ad);
+        return sp;
+    }
+
+    private void updateAyanamsaEnabled() {
+        boolean sidereal = zodiacSpin.getSelectedItemPosition() == Settings.SIDEREAL;
+        ayanamsaSpin.setEnabled(sidereal);
+        ayanamsaSpin.setAlpha(sidereal ? 1f : 0.4f);
     }
 
     private RadioButton radio(RadioGroup group, String label) {
@@ -453,6 +513,11 @@ public class MainActivity extends Activity {
         else if (s.aspectMode == Settings.MODE_BOTH) modeBoth.setChecked(true);
         else modeNatal.setChecked(true);
         housesBox.setChecked(s.showHousesInNotif());
+        zodiacSpin.setSelection(s.zodiac);
+        ayanamsaSpin.setSelection(s.ayanamsa);
+        houseSpin.setSelection(s.houseSystem);
+        nodeSpin.setSelection(s.trueNode ? 1 : 0);
+        updateAyanamsaEnabled();
     }
 
     private static double parseOr(String text, double fallback) {
@@ -482,6 +547,10 @@ public class MainActivity extends Activity {
         s.aspectMode = modeSky.isChecked() ? Settings.MODE_SKY
                 : modeBoth.isChecked() ? Settings.MODE_BOTH : Settings.MODE_NATAL;
         if (housesTouched) s.housesInNotif = housesBox.isChecked() ? 1 : 0;
+        s.zodiac = zodiacSpin.getSelectedItemPosition();
+        s.ayanamsa = ayanamsaSpin.getSelectedItemPosition();
+        s.houseSystem = houseSpin.getSelectedItemPosition();
+        s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
@@ -513,17 +582,16 @@ public class MainActivity extends Activity {
         }
 
         // Planets now
-        double[] pos = Ephemeris.positions(now);
-        boolean[] retro = TransitEngine.retrograde(now);
+        double[] pos = TransitEngine.skyPoints(s, now);
+        boolean[] retro = TransitEngine.retrograde(s, now);
         List<String> cells = new ArrayList<>();
         for (int i = Ephemeris.SUN; i <= Ephemeris.PLUTO; i++) cells.add(cell(i, pos[i], retro[i]));
         fillGrid(skyGrid, cells);
 
         // Chart tab: natal inside, now outside, lines for transits to natal points within orb
         double[] natalPts = s.hasBirth() ? TransitEngine.natalPoints(s) : null;
-        boolean[] natalRetroNow = s.hasBirth() ? TransitEngine.retrograde(s.birthUtcMillis) : null;
-        double[] cusps = s.hasBirth() && s.hasLocation()
-                ? Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude) : null;
+        boolean[] natalRetroNow = s.hasBirth() ? TransitEngine.retrograde(s, s.birthUtcMillis) : null;
+        double[] cusps = TransitEngine.natalCusps(s);
         List<TransitEngine.Transit> chartAspects = new ArrayList<>();
         if (s.hasBirth()) {
             int mode = s.aspectMode;
@@ -539,12 +607,13 @@ public class MainActivity extends Activity {
         chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
                 + "Outer ring: the planets now, as of " + time + " (purple)\n"
                 + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
-                + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant." : "Your Ascendant is on the left; numbers are your natal houses."));
+                + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
+                + s.chartStyle());
 
         // Natal chart (Settings tab)
         if (s.hasBirth()) {
             double[] natal = TransitEngine.natalPoints(s);
-            boolean[] natalRetro = TransitEngine.retrograde(s.birthUtcMillis);
+            boolean[] natalRetro = TransitEngine.retrograde(s, s.birthUtcMillis);
             List<String> nc = new ArrayList<>();
             for (int i = 0; i < natal.length; i++) {
                 if (Double.isNaN(natal[i])) continue;
