@@ -15,6 +15,7 @@ public final class Settings {
     public boolean birthSet = false;
     public long birthUtcMillis = 0;
     public double latitude = Double.NaN, longitude = Double.NaN;
+    public String place = "";
     public boolean includeMoon = false;
     public double orbPersonal = 1.0;
     public double orbOuter = 1.5;
@@ -43,6 +44,7 @@ public final class Settings {
         s.birthUtcMillis = p.getLong("birthUtc", 0);
         s.latitude = Double.longBitsToDouble(p.getLong("lat", Double.doubleToLongBits(Double.NaN)));
         s.longitude = Double.longBitsToDouble(p.getLong("lon", Double.doubleToLongBits(Double.NaN)));
+        s.place = p.getString("place", "");
         s.includeMoon = p.getBoolean("moon", false);
         s.orbPersonal = p.getFloat("orbP", 1.0f);
         s.orbOuter = p.getFloat("orbO", 1.5f);
@@ -59,6 +61,7 @@ public final class Settings {
                 .putLong("birthUtc", birthUtcMillis)
                 .putLong("lat", Double.doubleToLongBits(latitude))
                 .putLong("lon", Double.doubleToLongBits(longitude))
+                .putString("place", place)
                 .putBoolean("moon", includeMoon)
                 .putFloat("orbP", (float) orbPersonal)
                 .putFloat("orbO", (float) orbOuter)
