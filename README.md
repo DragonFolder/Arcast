@@ -8,10 +8,10 @@ transits to your natal chart, aspects between the planets in the sky right now, 
 - **Natal points**: Sun–Pluto and the mean North Node. Enter your birthplace and it adds the Ascendant and Midheaven too.
 - **Transiting planets**: Sun–Pluto. The Moon is optional and off by default. Retrograde planets are marked ℞.
 - **Houses**: with a birthplace, each aspect shows which natal house (Placidus) each planet is in. Notifications include houses by default, except in sky-only mode; there's a checkbox to change that.
-- **Two tabs**: *Transits* shows the active aspects and where every planet is now; *Settings* holds your birth chart and options.
+- **Three tabs**: *Transits* shows the active aspects and where every planet is now; *Chart* shows a bi-wheel with your natal chart inside and the planets now outside, with lines for active transits; *Settings* holds your birth chart and options.
 - **Notifications**: you get an alert when a transit comes into orb and a separate "Exact" notification when it goes exact (it clears itself after a day). Each icon goes away by itself once its transit leaves orb.
 - **Background checks**: the app checks every ~30 min with JobScheduler, and the schedule survives a reboot.
-- **Icons**: the status-bar icon is the moving planet's glyph, large, with a small aspect symbol in the bottom-right corner. When you pull down the shade, each notification shows the aspect as a row of symbols (e.g. ♄ □ ♂) on a colored circle (red = hard, blue = soft, violet = conjunction), a symbols-only title like `♄ ℞  □  ♂`, and the aspect in words, e.g. `Saturn ℞ square natal Mars · applying`, plus houses when that's on. The exact orb is shown in the app.
+- **Icons**: the status-bar icon is the moving planet's glyph, large, with a small aspect symbol in the bottom-right corner. When you pull down the shade, each notification shows the aspect as a row of symbols (e.g. ♄ □ ♂) on a colored circle (red = hard, blue = soft, violet = conjunction), a symbols-only title of planet, house, sign like `♄4♈ □ ♂11♑` (℞ after a retrograde planet), and the aspect in words, e.g. `Saturn ℞ square natal Mars · applying`, plus houses when that's on. The exact orb is shown in the app.
 
 ## Build
 
