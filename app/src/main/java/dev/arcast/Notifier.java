@@ -29,6 +29,7 @@ import java.util.Set;
  */
 public final class Notifier {
     static final String CHANNEL = "transits";
+    static final String CHANNEL_EXACT = "exact";
     private static final String STATE = "notif_state";
 
     private Notifier() {}
@@ -41,6 +42,12 @@ public final class Notifier {
             ch.setDescription("One icon per active aspect. "
                     + "Alerts when an aspect comes into orb and again when it goes exact.");
             ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(CHANNEL_EXACT) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_EXACT, "Exact aspects",
+                    NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("A separate alert when an aspect goes exact.");
             nm.createNotificationChannel(ch);
         }
     }
@@ -74,19 +81,35 @@ public final class Notifier {
             Notification n = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                     .setLargeIcon(largeIcon(t))
-                    .setSubText(t.sky ? "In the sky" : "Transit to your chart")
+                    .setSubText(t.sky ? "In the sky" : null)
                     .setContentTitle(t.symbolTitle())
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(more))
                     .setColor(aspectColor(t.aspect))
                     .setOngoing(true)
-                    // Alert the first time it appears; re-alert once when it goes exact.
-                    .setOnlyAlertOnce(!alertExact)
+                    // Alert the first time it appears; later updates stay quiet.
+                    .setOnlyAlertOnce(true)
                     .setShowWhen(false)
                     .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
                     .setContentIntent(open)
                     .build();
             nm.notify(key.hashCode(), n);
+
+            // Separate one-time alert when the aspect goes exact (dismissable, clears after a day).
+            if (alertExact) {
+                Notification x = new Notification.Builder(c, CHANNEL_EXACT)
+                        .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
+                        .setLargeIcon(largeIcon(t))
+                        .setContentTitle("Exact · " + t.symbolTitle())
+                        .setContentText(t.sentence())
+                        .setStyle(new Notification.BigTextStyle().bigText(more.replaceFirst("^Exact now · ", "")))
+                        .setColor(aspectColor(t.aspect))
+                        .setAutoCancel(true)
+                        .setTimeoutAfter(24 * 3600_000L)
+                        .setContentIntent(open)
+                        .build();
+                nm.notify(("x" + key).hashCode(), x);
+            }
         }
 
         for (String key : oldActive) {
@@ -197,26 +220,25 @@ public final class Notifier {
     }
 
     /**
-     * Shade icon (expanded notification): aspect-colored circle with the planet glyph large in
-     * white, and the aspect symbol in a small white badge in the bottom-right corner.
+     * Shade icon (expanded notification): aspect-colored circle with the aspect written as a row,
+     * all in white: moving planet, small aspect symbol, other planet (e.g. ♄ □ ♂).
      */
     static Icon largeIcon(TransitEngine.Transit t) {
         int size = 192;
-        int color = aspectColor(t.aspect);
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(color);
+        bg.setColor(aspectColor(t.aspect));
         cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
-        String g = Ephemeris.GLYPHS[t.transiting];
-        fit(p, g, 92, 92);
-        drawCentered(cv, p, g, 82, 82);
-        Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
-        badge.setColor(Color.WHITE);
-        cv.drawCircle(138, 138, 34, badge);
-        drawAspect(cv, t.aspect, 138, 138, 22, 7, color);
+        String a = Ephemeris.GLYPHS[t.transiting];
+        fit(p, a, 52, 60);
+        drawCentered(cv, p, a, 46, 96);
+        String b = Ephemeris.GLYPHS[t.natal];
+        fit(p, b, 52, 60);
+        drawCentered(cv, p, b, 146, 96);
+        drawAspect(cv, t.aspect, 96, 96, 17, 6.5f, Color.WHITE);
         return Icon.createWithBitmap(bm);
     }
 }
