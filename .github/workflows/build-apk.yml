@@ -17,6 +17,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Restore signing key
+        env:
+          ARCAST_KEYSTORE: ${{ secrets.ARCAST_KEYSTORE }}
+        run: |
+          if [ -n "$ARCAST_KEYSTORE" ]; then
+            echo "$ARCAST_KEYSTORE" | base64 -d > app/arcast.keystore
+          else
+            echo "::warning::ARCAST_KEYSTORE secret is missing, so this APK uses a throwaway key and won't install over the old app."
+          fi
       - name: Build debug APK
         run: |
           chmod +x gradlew
