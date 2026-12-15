@@ -24,8 +24,9 @@ public final class TransitEngine {
         public double orb;           // degrees from exact
         public boolean applying;
         public boolean retro;        // transiting planet is retrograde
-        public boolean otherRetro;   // second sky planet is retrograde (sky aspects only)
+        public boolean otherRetro;   // second planet is retrograde (natal planet: at birth; sky planet: now)
         public double transitLon, otherLon;
+        public int houseA, houseB;   // natal houses (1-12) of the two points; 0 = unknown / not shown
 
         public String key() { return (sky ? "s" : "n") + transiting + "-" + aspect + "-" + natal; }
 
@@ -33,8 +34,25 @@ public final class TransitEngine {
         public String title() {
             String a = Ephemeris.GLYPHS[transiting] + " " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "");
             String b = (sky ? "" : "natal ") + Ephemeris.GLYPHS[natal] + " " + Ephemeris.NAMES[natal]
-                    + (sky && otherRetro ? " " + RETRO : "");
+                    + (otherRetro ? " " + RETRO : "");
             return a + "  " + ASPECT_GLYPHS[aspect] + "  " + b;
+        }
+
+        /** e.g. "Square · applying" (no orb – for notifications) */
+        public String shortDetail() {
+            return ASPECT_LABELS[aspect] + " · " + (applying ? "applying" : "separating");
+        }
+
+        /** e.g. "♄ in 10th house · natal ♂ in 4th house"; empty if houses are unknown. */
+        public String houses() {
+            if (houseA == 0) return "";
+            String g1 = Ephemeris.GLYPHS[transiting];
+            String out = g1 + " in " + Ephemeris.ordinal(houseA) + " house";
+            if (houseB != 0) {
+                out += " · " + (sky ? "" : "natal ") + Ephemeris.GLYPHS[natal]
+                        + " in " + Ephemeris.ordinal(houseB) + " house";
+            }
+            return out;
         }
 
         /** e.g. "Square · orb 1°08′ · applying" */
@@ -50,7 +68,7 @@ public final class TransitEngine {
         public String positions() {
             return Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " at "
                     + Ephemeris.format(transitLon).trim() + " · "
-                    + (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (sky && otherRetro ? " " + RETRO : "")
+                    + (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "")
                     + " at " + Ephemeris.format(otherLon).trim();
         }
 
@@ -110,6 +128,9 @@ public final class TransitEngine {
         double[] now = Ephemeris.positions(nowUtc);
         double[] later = Ephemeris.positions(nowUtc + 3 * 3600_000L);
         boolean[] retro = retrograde(nowUtc);
+        boolean[] natalRetro = s.hasBirth() ? retrograde(s.birthUtcMillis) : new boolean[11];
+        double[] cusps = s.hasBirth() && s.hasLocation()
+                ? Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude) : null;
 
         // Transiting planets to natal points
         if (s.aspectMode != Settings.MODE_SKY && s.hasBirth()) {
@@ -131,8 +152,14 @@ public final class TransitEngine {
                             tr.orb = orb;
                             tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
                             tr.retro = retro[t];
+                            tr.otherRetro = n >= Ephemeris.MERCURY && n <= Ephemeris.PLUTO && natalRetro[n];
                             tr.transitLon = now[t];
                             tr.otherLon = natal[n];
+                            if (cusps != null) {
+                                tr.houseA = Ephemeris.houseOf(now[t], cusps);
+                                // the Ascendant and Midheaven are house cusps themselves
+                                tr.houseB = n <= Ephemeris.NODE ? Ephemeris.houseOf(natal[n], cusps) : 0;
+                            }
                             result.add(tr);
                         }
                     }
@@ -164,6 +191,10 @@ public final class TransitEngine {
                             tr.otherRetro = retro[p2];
                             tr.transitLon = now[p1];
                             tr.otherLon = now[p2];
+                            if (cusps != null) {
+                                tr.houseA = Ephemeris.houseOf(now[p1], cusps);
+                                tr.houseB = Ephemeris.houseOf(now[p2], cusps);
+                            }
                             result.add(tr);
                         }
                     }

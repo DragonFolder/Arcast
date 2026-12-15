@@ -197,6 +197,79 @@ public final class Ephemeris {
         return new double[]{asc, mc};
     }
 
+    /**
+     * Placidus house cusps 1..12 (index 0 = 1st house = Ascendant, index 9 = MC).
+     * Falls back to Porphyry where Placidus is undefined (beyond the polar circles).
+     */
+    public static double[] houses(long utcMillis, double latitude, double longitudeEast) {
+        double jd = julianDay(utcMillis);
+        double T = (jd - 2451545.0) / 36525.0;
+        double gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0)
+                + 0.000387933 * T * T - T * T * T / 38710000.0;
+        double ramc = rev(gmst + longitudeEast);
+        double eps = 23.4392911 - 0.0130042 * T;
+        double[] am = angles(utcMillis, latitude, longitudeEast);
+        double asc = am[0], mc = am[1];
+        double[] c = new double[12];
+        c[0] = asc; c[9] = mc; c[6] = rev(asc + 180); c[3] = rev(mc + 180);
+
+        double c11 = placidusCusp(ramc, eps, latitude, 1.0 / 3, false);
+        double c12 = placidusCusp(ramc, eps, latitude, 2.0 / 3, false);
+        double c2 = placidusCusp(ramc, eps, latitude, 2.0 / 3, true);
+        double c3 = placidusCusp(ramc, eps, latitude, 1.0 / 3, true);
+        if (Double.isNaN(c11) || Double.isNaN(c12) || Double.isNaN(c2) || Double.isNaN(c3)) {
+            // Porphyry: trisect each quadrant along the ecliptic
+            double q1 = rev(asc - mc);          // MC -> ASC
+            double q2 = rev(c[3] - asc);        // ASC -> IC
+            c11 = rev(mc + q1 / 3); c12 = rev(mc + 2 * q1 / 3);
+            c2 = rev(asc + q2 / 3); c3 = rev(asc + 2 * q2 / 3);
+        }
+        c[10] = c11; c[11] = c12; c[1] = c2; c[2] = c3;
+        c[4] = rev(c11 + 180); c[5] = rev(c12 + 180); c[7] = rev(c2 + 180); c[8] = rev(c3 + 180);
+        return c;
+    }
+
+    /**
+     * One Placidus intermediate cusp by iteration. Above the horizon (11th/12th) the cusp's RA is
+     * RAMC + f·DSA; below it (2nd/3rd) it is RAMC + 180° − f·NSA. Returns NaN if undefined.
+     */
+    private static double placidusCusp(double ramc, double eps, double lat, double f, boolean below) {
+        double lon = rev(ramc + (below ? 180 - f * 90 : f * 90));
+        double tanPhi = Math.tan(Math.toRadians(lat));
+        for (int i = 0; i < 30; i++) {
+            double decl = Math.toDegrees(Math.asin(sind(eps) * sind(lon)));
+            double x = tanPhi * Math.tan(Math.toRadians(decl));
+            if (Math.abs(x) > 1) return Double.NaN;
+            double ad = Math.toDegrees(Math.asin(x));
+            double ra = below ? ramc + 180 - f * (90 - ad) : ramc + f * (90 + ad);
+            double next = rev(atan2d(sind(ra), cosd(ra) * cosd(eps)));
+            double diff = Math.abs(((next - lon) % 360 + 540) % 360 - 180);
+            lon = next;
+            if (diff < 1e-7) break;
+        }
+        return lon;
+    }
+
+    /** Which house (1..12) a longitude falls in, given cusps from {@link #houses}. */
+    public static int houseOf(double lon, double[] cusps) {
+        for (int i = 0; i < 12; i++) {
+            double start = cusps[i], end = cusps[(i + 1) % 12];
+            double span = rev(end - start);
+            if (rev(lon - start) < span) return i + 1;
+        }
+        return 1;
+    }
+
+    public static String ordinal(int n) {
+        if (n >= 11 && n <= 13) return n + "th";
+        switch (n % 10) {
+            case 1: return n + "st";
+            case 2: return n + "nd";
+            case 3: return n + "rd";
+            default: return n + "th";
+        }
+    }
+
     public static String format(double lon) {
         lon = rev(lon);
         int sign = (int) (lon / 30);

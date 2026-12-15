@@ -11,8 +11,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
-import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 
 import java.util.HashSet;
@@ -20,9 +22,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Posts one ongoing notification per active aspect. The status-bar icon is just the moving
- * planet's glyph, drawn as large as the icon allows (a second symbol at that size is unreadable).
- * The aspect is shown in the shade: a colored badge with the aspect glyph, and the full text.
+ * Posts one ongoing notification per active aspect. The status-bar icon is the moving planet's
+ * glyph, large, with a small aspect symbol tucked into the bottom-right corner (with a gap cut
+ * around it so the two don't run together). Aspect symbols are drawn as shapes, not font glyphs,
+ * so they stay crisp at status-bar size and don't depend on the phone's fonts.
  */
 public final class Notifier {
     static final String CHANNEL = "transits";
@@ -55,6 +58,7 @@ public final class Notifier {
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        boolean houses = Settings.load(c).showHousesInNotif();
         int rank = 0;
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
@@ -63,14 +67,17 @@ public final class Notifier {
             boolean alertExact = isExact && !exactDone.contains(key);
             if (alertExact) exactDone.add(key);
 
-            String text = (isExact ? "Exact now · " : "") + t.detail();
+            String text = (isExact ? "Exact now · " : "") + t.shortDetail();
+            String more = text;
+            if (houses && !t.houses().isEmpty()) more += "\n" + t.houses();
+            more += "\n" + t.positions();
             Notification n = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                     .setLargeIcon(largeIcon(t))
                     .setSubText(t.sky ? "In the sky" : "Transit to your chart")
                     .setContentTitle(t.title())
                     .setContentText(text)
-                    .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + t.positions()))
+                    .setStyle(new Notification.BigTextStyle().bigText(more))
                     .setColor(aspectColor(t.aspect))
                     .setOngoing(true)
                     // Alert the first time it appears; re-alert once when it goes exact.
@@ -117,7 +124,61 @@ public final class Notifier {
         p.setTextSize(100f * Math.min(w / b.width(), h / b.height()));
     }
 
-    /** Status-bar icon: the moving planet's glyph alone, centered and as large as fits. */
+    /**
+     * Draws an aspect symbol as strokes centered on (cx, cy), fitting in a circle of radius r.
+     * Aspect index: 0 conjunction, 1 sextile, 2 square, 3 trine, 4 opposition.
+     */
+    static void drawAspect(Canvas cv, int aspect, float cx, float cy, float r, float stroke, int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(stroke);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(color);
+        switch (aspect) {
+            case 0: { // ☌ conjunction: ring lower-left with a stroke out to the upper-right
+                float rr = r * 0.55f, ox = cx - r * 0.3f, oy = cy + r * 0.3f;
+                cv.drawCircle(ox, oy, rr, p);
+                float k = 0.7071f;
+                cv.drawLine(ox + rr * k, oy - rr * k, cx + r * 0.85f, cy - r * 0.85f, p);
+                break;
+            }
+            case 1: // ⚹ sextile: six-pointed asterisk
+                for (int a = -30; a <= 90; a += 60) {
+                    double rad = Math.toRadians(a);
+                    float dx = (float) (r * Math.cos(rad)), dy = (float) (r * Math.sin(rad));
+                    cv.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, p);
+                }
+                break;
+            case 2: { // □ square
+                float h = r * 0.75f;
+                cv.drawRect(cx - h, cy - h, cx + h, cy + h, p);
+                break;
+            }
+            case 3: { // △ trine
+                Path path = new Path();
+                float dy = r * 0.15f;
+                for (int i = 0; i < 3; i++) {
+                    double rad = Math.toRadians(-90 + 120 * i);
+                    float x = cx + (float) (r * Math.cos(rad)), y = cy + dy + (float) (r * Math.sin(rad));
+                    if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                }
+                path.close();
+                cv.drawPath(path, p);
+                break;
+            }
+            default: { // ☍ opposition: two rings joined by a line
+                float rr = r * 0.4f, d = r * 0.58f;
+                cv.drawCircle(cx - d, cy + d, rr, p);
+                cv.drawCircle(cx + d, cy - d, rr, p);
+                float k = rr * 0.7071f;
+                cv.drawLine(cx - d + k, cy + d - k, cx + d - k, cy - d + k, p);
+                break;
+            }
+        }
+    }
+
+    /** Status-bar icon: big planet glyph, small aspect symbol in the bottom-right corner. */
     static Bitmap smallIcon(TransitEngine.Transit t) {
         int size = 96;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -125,12 +186,17 @@ public final class Notifier {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
         String g = Ephemeris.GLYPHS[t.transiting];
-        fit(p, g, 84, 84);
-        drawCentered(cv, p, g, size / 2f, size / 2f);
+        fit(p, g, 68, 68);
+        drawCentered(cv, p, g, 36, 36);
+        // Cut a gap around the corner so the aspect reads as its own little badge.
+        Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        cv.drawCircle(75, 75, 25, clear);
+        drawAspect(cv, t.aspect, 75, 75, 18, 6.5f, Color.WHITE);
         return bm;
     }
 
-    /** Shade badge: aspect-colored circle with the aspect glyph in the middle. */
+    /** Shade badge: aspect-colored circle with the aspect symbol in the middle. */
     static Icon largeIcon(TransitEngine.Transit t) {
         int size = 192;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -138,11 +204,7 @@ public final class Notifier {
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(aspectColor(t.aspect));
         cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(Color.WHITE);
-        String g = TransitEngine.ASPECT_GLYPHS[t.aspect];
-        fit(p, g, 96, 96);
-        drawCentered(cv, p, g, size / 2f, size / 2f);
+        drawAspect(cv, t.aspect, size / 2f, size / 2f, 50, 12, Color.WHITE);
         return Icon.createWithBitmap(bm);
     }
 }

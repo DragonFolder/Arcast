@@ -25,6 +25,12 @@ public final class Settings {
     public static final int MODE_NATAL = 0, MODE_SKY = 1, MODE_BOTH = 2;
     public int aspectMode = MODE_NATAL;
 
+    /** Houses in notifications: -1 = not chosen yet (on, except in sky-only mode), 0 = off, 1 = on. */
+    public int housesInNotif = -1;
+    public boolean showHousesInNotif() {
+        return housesInNotif == -1 ? aspectMode != MODE_SKY : housesInNotif == 1;
+    }
+
     public boolean hasBirth() { return birthSet; }
     /** Sky-only mode works without birth data; the others need it. */
     public boolean canRun() { return aspectMode == MODE_SKY || hasBirth(); }
@@ -56,6 +62,7 @@ public final class Settings {
         s.orbOuter = p.getFloat("orbO", 1.5f);
         s.enabled = p.getBoolean("enabled", true);
         s.aspectMode = p.getInt("aspectMode", MODE_NATAL);
+        s.housesInNotif = p.getInt("housesInNotif", -1);
         return s;
     }
 
@@ -74,6 +81,7 @@ public final class Settings {
                 .putFloat("orbO", (float) orbOuter)
                 .putBoolean("enabled", enabled)
                 .putInt("aspectMode", aspectMode)
+                .putInt("housesInNotif", housesInNotif)
                 .apply();
     }
 }

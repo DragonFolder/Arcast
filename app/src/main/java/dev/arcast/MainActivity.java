@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
     private RadioButton modeNatal, modeSky, modeBoth;
     private CheckBox moonBox;
     private Switch enabledSwitch;
+    private CheckBox housesBox;
+    private boolean housesTouched;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -298,6 +300,12 @@ public class MainActivity extends Activity {
         modeSky = radio(modes, "Planets in the sky to each other");
         modeBoth = radio(modes, "Both");
         root.addView(modes);
+        // Until you pick yourself, houses in notifications follow the mode (off for sky-only).
+        modes.setOnCheckedChangeListener((g, id) -> {
+            if (!housesTouched && s.housesInNotif == -1 && housesBox != null) {
+                housesBox.setChecked(id != modeSky.getId());
+            }
+        });
         moonBox = new CheckBox(this);
         moonBox.setText("Include the Moon (changes every few hours)");
         root.addView(moonBox);
@@ -321,6 +329,10 @@ public class MainActivity extends Activity {
         enabledSwitch.setText("Show aspects in the status bar");
         enabledSwitch.setPadding(0, dp(4), 0, dp(4));
         root.addView(enabledSwitch);
+        housesBox = new CheckBox(this);
+        housesBox.setText("Show natal houses in notifications (needs birthplace)");
+        housesBox.setOnClickListener(v -> housesTouched = true);
+        root.addView(housesBox);
 
         // Save stays pinned under the scrolling settings.
         Button save = new Button(this);
@@ -413,6 +425,7 @@ public class MainActivity extends Activity {
         if (s.aspectMode == Settings.MODE_SKY) modeSky.setChecked(true);
         else if (s.aspectMode == Settings.MODE_BOTH) modeBoth.setChecked(true);
         else modeNatal.setChecked(true);
+        housesBox.setChecked(s.showHousesInNotif());
     }
 
     private static double parseOr(String text, double fallback) {
@@ -441,6 +454,7 @@ public class MainActivity extends Activity {
         s.enabled = enabledSwitch.isChecked();
         s.aspectMode = modeSky.isChecked() ? Settings.MODE_SKY
                 : modeBoth.isChecked() ? Settings.MODE_BOTH : Settings.MODE_NATAL;
+        if (housesTouched) s.housesInNotif = housesBox.isChecked() ? 1 : 0;
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
@@ -519,6 +533,11 @@ public class MainActivity extends Activity {
         TextView detail = text(sub, 13);
         detail.setAlpha(0.7f);
         col.addView(detail);
+        if (!t.houses().isEmpty()) {
+            TextView houses = text(t.houses(), 13);
+            houses.setAlpha(0.7f);
+            col.addView(houses);
+        }
         r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return r;
     }
