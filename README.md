@@ -21,7 +21,7 @@ builds the APK. Go to *Actions → Build APK → latest run → Artifacts*, down
 
 1. Open the app and allow notifications.
 2. Set your birth date, birth time and time zone (e.g. `Asia/Manila`). The time zone takes care of historical DST.
-3. Optional: enter your birth latitude and longitude (north/east are +) to add AC/MC.
+3. Optional: type your birthplace (e.g. "Quezon City, Philippines") and tap **Find** to fill in the coordinates and add AC/MC. You can also type latitude and longitude yourself (north/east are +).
 4. Tap **Save & check now**.
 
 Tip: Android's status bar shows only a few icons before it collapses the rest into a dot. If you have lots of
