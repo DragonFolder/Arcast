@@ -67,7 +67,7 @@ public final class Notifier {
             boolean alertExact = isExact && !exactDone.contains(key);
             if (alertExact) exactDone.add(key);
 
-            String text = (isExact ? "Exact now · " : "") + t.shortDetail();
+            String text = (isExact ? "Exact now · " : "") + t.sentence();
             String more = text;
             if (houses && !t.houses().isEmpty()) more += "\n" + t.houses();
             more += "\n" + t.positions();
@@ -75,7 +75,7 @@ public final class Notifier {
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(t)))
                     .setLargeIcon(largeIcon(t))
                     .setSubText(t.sky ? "In the sky" : "Transit to your chart")
-                    .setContentTitle(t.title())
+                    .setContentTitle(t.symbolTitle())
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(more))
                     .setColor(aspectColor(t.aspect))
@@ -196,15 +196,27 @@ public final class Notifier {
         return bm;
     }
 
-    /** Shade badge: aspect-colored circle with the aspect symbol in the middle. */
+    /**
+     * Shade icon (expanded notification): aspect-colored circle with the planet glyph large in
+     * white, and the aspect symbol in a small white badge in the bottom-right corner.
+     */
     static Icon largeIcon(TransitEngine.Transit t) {
         int size = 192;
+        int color = aspectColor(t.aspect);
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(aspectColor(t.aspect));
+        bg.setColor(color);
         cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
-        drawAspect(cv, t.aspect, size / 2f, size / 2f, 50, 12, Color.WHITE);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        String g = Ephemeris.GLYPHS[t.transiting];
+        fit(p, g, 92, 92);
+        drawCentered(cv, p, g, 82, 82);
+        Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        badge.setColor(Color.WHITE);
+        cv.drawCircle(138, 138, 34, badge);
+        drawAspect(cv, t.aspect, 138, 138, 22, 7, color);
         return Icon.createWithBitmap(bm);
     }
 }

@@ -38,6 +38,19 @@ public final class TransitEngine {
             return a + "  " + ASPECT_GLYPHS[aspect] + "  " + b;
         }
 
+        /** Symbols only, for the notification title: "♄ ℞  □  ♂" */
+        public String symbolTitle() {
+            return Ephemeris.GLYPHS[transiting] + (retro ? " " + RETRO : "") + "  " + ASPECT_GLYPHS[aspect]
+                    + "  " + Ephemeris.GLYPHS[natal] + (otherRetro ? " " + RETRO : "");
+        }
+
+        /** In words, for the notification text: "Saturn ℞ square natal Mars · applying" */
+        public String sentence() {
+            return Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " " + ASPECT_NAMES[aspect] + " "
+                    + (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "")
+                    + " · " + (applying ? "applying" : "separating");
+        }
+
         /** e.g. "Square · applying" (no orb – for notifications) */
         public String shortDetail() {
             return ASPECT_LABELS[aspect] + " · " + (applying ? "applying" : "separating");
