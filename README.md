@@ -1,14 +1,16 @@
 # Arcast
 
-An Android app that puts one status-bar icon on screen for each transiting planet that's making a major aspect
-(☌ conjunction, ⚹ sextile, □ square, △ trine, ☍ opposition) to your natal chart, and pings you when each one starts.
+An Android app that puts one status-bar icon on screen for each active major aspect
+(☌ conjunction, ⚹ sextile, □ square, △ trine, ☍ opposition) and pings you when each one starts. It can track
+transits to your natal chart, aspects between the planets in the sky right now, or both.
 
 - **Offline**: the app has its own ephemeris built in, so it needs no internet and no API key. Planet accuracy is about 2′ (checked against Swiss Ephemeris).
 - **Natal points**: Sun–Pluto and the mean North Node. Enter your birthplace and it adds the Ascendant and Midheaven too.
-- **Transiting planets**: Sun–Pluto. The Moon is optional and off by default.
+- **Transiting planets**: Sun–Pluto. The Moon is optional and off by default. Retrograde planets are marked ℞.
+- **Two tabs**: *Transits* shows the active aspects and where every planet is now; *Settings* holds your birth chart and options.
 - **Notifications**: you get an alert when a transit comes into orb and a second alert when it goes exact. Each icon goes away by itself once its transit leaves orb.
 - **Background checks**: the app checks every ~30 min with JobScheduler, and the schedule survives a reboot.
-- **Icons**: the status-bar icon is the transiting planet's glyph with the aspect glyph in the corner. When you pull down the shade, each notification shows a colored badge (red = hard, blue = soft, violet = conjunction) and the full detail, e.g. `♄ Saturn □ natal ♂ Mars · Orb 1°08′ · applying`.
+- **Icons**: the status-bar icon is just the moving planet's glyph, drawn as large as the icon allows. When you pull down the shade, each notification shows a badge with the aspect glyph (red = hard, blue = soft, violet = conjunction) and the full detail, e.g. `♄ Saturn ℞ □ natal ♂ Mars · Square · orb 1°08′ · applying`.
 
 ## Build
 
@@ -19,10 +21,10 @@ builds the APK. Go to *Actions → Build APK → latest run → Artifacts*, down
 
 ## Setup on the phone
 
-1. Open the app and allow notifications.
+1. Open the app and allow notifications, then go to the **Settings** tab.
 2. Set your birth date, birth time and time zone (e.g. `Asia/Manila`). The time zone takes care of historical DST.
 3. Optional: type your birthplace (e.g. "Quezon City, Philippines") and tap **Find** to fill in the coordinates and add AC/MC. You can also type latitude and longitude yourself (north/east are +).
-4. Tap **Save & check now**.
+4. Choose which aspects to show (transits to your natal chart, aspects in the sky, or both) and tap **Save**.
 
 Tip: Android's status bar shows only a few icons before it collapses the rest into a dot. If you have lots of
 apps posting notifications, tighten the orbs so that only the most important transits show up.
