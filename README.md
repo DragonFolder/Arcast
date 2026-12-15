@@ -5,16 +5,16 @@ An Android app that puts one status-bar icon on screen for each active major asp
 transits to your natal chart, aspects between the planets in the sky right now, or both.
 
 - **Offline**: the app has its own ephemeris built in, so it needs no internet and no API key. Planet accuracy is about 2′ (checked against Swiss Ephemeris).
-- **Natal points**: Sun–Pluto and the mean North Node. Enter your birthplace and it adds the Ascendant and Midheaven too.
+- **Natal points**: Sun–Pluto, Chiron and the North Node (mean or true). Enter your birthplace and it adds the Ascendant, Midheaven and houses.
 - **Transiting planets**: Sun–Pluto plus Chiron ⚷ (fitted to Swiss Ephemeris, 1900–2100; can be turned off). The Moon is optional and off by default. Retrograde planets are marked ℞.
 - **Aspects**: the five majors, plus optional minor aspects (quincunx ⚻, semi-sextile ⚺, semi-square ∠, sesquiquadrate ⚼) at half the orb.
 - **Nakshatras**: in the sidereal zodiac, the Moon's current nakshatra (with pada and Vimshottari lord) and your natal Moon and Ascendant nakshatras.
 - **Chart style** (Settings): tropical or sidereal zodiac (Lahiri, Fagan-Bradley, Raman or Krishnamurti ayanamsa); Placidus, Koch, Whole Sign, Equal, Porphyry, Regiomontanus or Campanus houses; mean or true node. One-tap *Western* (tropical, Placidus) and *Vedic* (sidereal Lahiri, Whole Sign) presets. All checked against Swiss Ephemeris.
 - **Houses**: with a birthplace, each aspect shows which natal house each planet is in. Notifications include houses by default, except in sky-only mode; there's a checkbox to change that.
 - **Three tabs**: *Transits* shows the active aspects and where every planet is now; *Chart* shows a bi-wheel with your natal chart inside and the planets now outside, with lines for active transits; *Settings* holds your birth chart and options.
-- **Notifications**: you get an alert when a transit comes into orb and a separate "Exact" notification when it goes exact (it clears itself after a day). Each icon goes away by itself once its transit leaves orb.
+- **Notifications**: one ongoing notification per moving planet, listing all its aspects; you're alerted when a planet picks up a new aspect, and separately ("Exact") when an aspect goes exact. You can limit notifications to aspects within ¾, ½ or ¼ of the orb while the app still lists everything. The Moon only sends exact alerts.
 - **Background checks**: the app checks every ~30 min with JobScheduler, and the schedule survives a reboot.
-- **Icons**: the status-bar icon is the moving planet's glyph, large, with a small aspect symbol in the bottom-right corner. When you pull down the shade, each notification shows the aspect as a row of symbols (e.g. ♄ □ ♂) on a colored circle (red = hard, blue = soft, violet = conjunction), a symbols-only title of planet, house, sign like `♄4♈ □ ♂11♑` (℞ after a retrograde planet), and the aspect in words, e.g. `Saturn ℞ square natal Mars · applying`, plus houses when that's on. The exact orb is shown in the app.
+- **Icons**: the status-bar icon is the moving planet's glyph with a small corner mark: the aspect's symbol if it makes one aspect, or a balance badge if it makes several (● all hard, ○ all soft, ◐ mixed, ⊙ only conjunctions/quincunxes). The expanded notification has a symbols-only title like `♄4♈ □ ♂11♑` (planet, house, sign; ℞ after a retrograde planet) and one line per aspect in words. The exact orb is shown in the app.
 
 ## Build
 
