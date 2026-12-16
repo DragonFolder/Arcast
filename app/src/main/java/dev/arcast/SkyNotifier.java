@@ -178,8 +178,12 @@ public final class SkyNotifier {
                 Notification n = new Notification.Builder(c, CH_NOW)
                         .setSmallIcon(Icon.createWithBitmap(textIcon(Ephemeris.GLYPHS[h.ruler])))
                         .setContentTitle(Ephemeris.GLYPHS[h.ruler] + " " + n1 + " hour")
+                        // Short enough for one collapsed line; the hour's number is in the expanded view.
                         .setContentText("Until " + time(c, h.end) + " · " + Ephemeris.GLYPHS[h.dayRuler] + " "
-                                + Ephemeris.NAMES[h.dayRuler] + " day · hour " + h.number + " of 24")
+                                + Ephemeris.NAMES[h.dayRuler] + " day")
+                        .setStyle(new Notification.BigTextStyle().bigText("Until " + time(c, h.end) + " · "
+                                + Ephemeris.GLYPHS[h.dayRuler] + " " + Ephemeris.NAMES[h.dayRuler] + " day · hour "
+                                + h.number + " of 24"))
                         .setOngoing(true)
                         .setOnlyAlertOnce(true)
                         .setUsesChronometer(true)
