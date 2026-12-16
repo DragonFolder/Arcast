@@ -217,7 +217,9 @@ final class TransitsTab extends Ui {
         col.setPadding(dp(12), dp(2), 0, dp(2));
         TextView title = text(byNatal ? t.fromMoverTitle() : t.aspectTitle(), 16);
         col.addView(title);
-        String sub = (t.isExact() ? "Exact now · " : "") + t.detail()
+        String when = NotifText.exactWhen(t, x -> NotifText.clockTime(x, System.currentTimeMillis(),
+                android.text.format.DateFormat.getTimeFormat(a)));
+        String sub = (t.isExact() ? "Exact now · " : "") + t.detail() + (when.isEmpty() ? "" : " · " + when)
                 + (s.aspectMode == Settings.MODE_BOTH ? (t.sky ? " · sky" : " · natal") : "");
         TextView detail = text(sub, 13);
         detail.setAlpha(0.7f);
