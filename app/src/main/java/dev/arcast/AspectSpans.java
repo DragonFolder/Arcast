@@ -220,6 +220,14 @@ final class AspectSpans {
      * column, for counting what didn't fit per day.
      */
     static Lanes lanes(List<Span> all, long from, long to, long weekStart, int max) {
+        return lanes(all, from, to, weekStart, max, null);
+    }
+
+    /** Room a bar needs beside it in its lane, for a label drawn outside: {before, after}, in ms. */
+    interface Room { long[] around(Span sp, long a, long b); }
+
+    /** Like lanes above, with room kept beside each bar (by room, when not null) for its label. */
+    static Lanes lanes(List<Span> all, long from, long to, long weekStart, int max, Room room) {
         Lanes out = new Lanes();
         out.from = from;
         out.to = to;
@@ -234,14 +242,16 @@ final class AspectSpans {
         for (int i = 0; i < out.spans.size(); i++) {
             Span sp = out.spans.get(i);
             long a = Math.max(sp.start, from), b = Math.min(sp.end, to);
+            long[] extra = room == null ? new long[2] : room.around(sp, a, b);
+            long ra = a - extra[0], rb = b + extra[1];
             int pick = -1;
             for (int l = 0; l < taken.size() && pick < 0; l++) {
                 boolean free = true;
-                for (long[] iv : taken.get(l)) if (a < iv[1] + pad && b + pad > iv[0]) { free = false; break; }
+                for (long[] iv : taken.get(l)) if (ra < iv[1] + pad && rb + pad > iv[0]) { free = false; break; }
                 if (free) pick = l;
             }
             if (pick < 0) { taken.add(new ArrayList<>()); pick = taken.size() - 1; }
-            taken.get(pick).add(new long[]{a, b});
+            taken.get(pick).add(new long[]{ra, rb});
             if (pick >= max) {
                 out.lane[i] = -1;
                 for (int d = 0; d < 7; d++) {

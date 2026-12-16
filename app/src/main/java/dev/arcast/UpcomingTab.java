@@ -269,6 +269,8 @@ final class UpcomingTab extends Ui {
         int lead = 0;
         while (cells[lead] == 0) lead++;
         long nowMs = System.currentTimeMillis();
+        float cw = (a.getResources().getDisplayMetrics().widthPixels - dp(40)) / 7f;   // a day's width in the grid
+        android.graphics.Paint labelPaint = SpanViews.WeekBars.labelPaint(a);
         for (int i = 0; i < cells.length; i += 7) {
             LinearLayout r = row();
             r.setGravity(Gravity.TOP);
@@ -279,10 +281,18 @@ final class UpcomingTab extends Ui {
                         : dayCell(d, dayEv, d == today, pastMonth || (today > 0 && d < today));
                 r.addView(cell, new LinearLayout.LayoutParams(0, dp(50), 1f));
             }
-            grid.addView(r);
-            if (!bars) continue;
             int[] days = new int[7];
             System.arraycopy(cells, i, days, 0, 7);
+            // the week: its day numbers and bars, with day lines drawn over both
+            android.widget.FrameLayout week = new android.widget.FrameLayout(a);
+            LinearLayout inner = column();
+            inner.addView(r);
+            week.addView(inner, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            week.addView(new SpanViews.DayLines(a, fg(), days), new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            grid.addView(week);
+            if (!bars) continue;
             Calendar k = new GregorianCalendar(year, month, 1);
             k.add(Calendar.DAY_OF_MONTH, i - lead);
             long weekStart = k.getTimeInMillis();
@@ -292,10 +302,11 @@ final class UpcomingTab extends Ui {
             Calendar f = new GregorianCalendar(year, month, days[firstCol]);
             Calendar t = new GregorianCalendar(year, month, days[lastCol]);
             t.add(Calendar.DAY_OF_MONTH, 1);
-            AspectSpans.Lanes lanes = AspectSpans.lanes(fast, f.getTimeInMillis(), t.getTimeInMillis(),
-                    weekStart, SpanViews.WeekBars.MAX_LANES);
+            long wFrom = f.getTimeInMillis(), wTo = t.getTimeInMillis();
+            AspectSpans.Lanes lanes = AspectSpans.lanes(fast, wFrom, wTo, weekStart, Integer.MAX_VALUE,
+                    SpanViews.WeekBars.room(labelPaint, wFrom, wTo, weekStart, cw, a.getResources().getDisplayMetrics().density));
             if (lanes.spans.isEmpty()) continue;
-            grid.addView(new SpanViews.WeekBars(a, lanes, days, weekStart, nowMs, s.showNames, fg(), d -> {
+            inner.addView(new SpanViews.WeekBars(a, lanes, days, weekStart, nowMs, s.showNames, fg(), d -> {
                 selDay = d;
                 drawMonth();
                 showDay();

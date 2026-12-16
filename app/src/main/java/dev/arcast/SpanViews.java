@@ -37,13 +37,15 @@ final class SpanViews {
     }
 
     /**
-     * One calendar week's aspects as bars under its day numbers: each bar runs across the days the
-     * aspect is in orb, longest on top, ◆ where it's exact; "+n" under a day when more don't fit.
-     * Tapping picks the day under the finger.
+     * One calendar week's fast transits as bars under its day numbers: each bar runs across the
+     * days the aspect is in orb, longest on top, ◆ where it's exact, every bar shown. The label
+     * goes inside the bar when it fits, else just beside it, so a bar's length stays true. Thin
+     * lines mark the days. Tapping picks the day under the finger.
      */
     static final class WeekBars extends View {
         interface OnDay { void pick(int day); }
-        static final int MAX_LANES = 5;
+        static final int INSIDE = 0, RIGHT = 1, LEFT = -1;
+        private static final long DAY = 86_400_000L;
 
         private final AspectSpans.Lanes lanes;
         private final int[] days;               // day of month per column, 0 for blanks
@@ -53,7 +55,6 @@ final class SpanViews {
         private final float dp, sp1;
         private final OnDay onDay;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private static final long DAY = 86_400_000L;
 
         WeekBars(Context c, AspectSpans.Lanes lanes, int[] days, long weekStart, long now,
                  boolean names, int fg, OnDay onDay) {
@@ -70,23 +71,67 @@ final class SpanViews {
             setContentDescription(lanes.spans.size() + " aspects in orb this week");
         }
 
-        private float laneH() { return 15 * dp; }
-        private float gap() { return 3 * dp; }
-        private boolean anyHidden() { for (int h : lanes.hidden) if (h > 0) return true; return false; }
-
-        @Override protected void onMeasure(int w, int h) {
-            float hgt = lanes.used * (laneH() + gap()) + (anyHidden() ? 14 * dp : 0) + 6 * dp;
-            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(hgt));
+        /** The paint a bar's label is measured and drawn with. */
+        static Paint labelPaint(Context c) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTextSize(11 * c.getResources().getDisplayMetrics().scaledDensity);
+            return p;
         }
 
-        private float x(long t) {
-            float cw = getWidth() / 7f;
+        /** x of time t in a week drawn cw pixels a day, kept inside the week. */
+        static float xOf(long t, long weekStart, float cw) {
             double f = (double) (t - weekStart) / DAY;
             return (float) (Math.max(0, Math.min(7, f)) * cw);
         }
 
+        /** Where the label starts inside the bar from xa to xb: after the first ◆ when it would sit on it. */
+        static float insideX(AspectSpans.Span sp, long a, long b, float xa, float lw, long weekStart, float cw, float dp) {
+            float lx = xa + 5 * dp;
+            for (long e : sp.exacts) {
+                if (e < a || e > b) continue;
+                float xe = xOf(e, weekStart, cw);
+                if (xe > lx - 4 * dp && xe < lx + lw + 4 * dp) lx = xe + 7 * dp;
+                break;
+            }
+            return lx;
+        }
+
+        /**
+         * Where a bar's glyph label goes: INSIDE when it fits, else RIGHT of the bar when the week
+         * has room there, else LEFT. lw is the glyph label's width, cw a day's width in pixels.
+         */
+        static int side(AspectSpans.Span sp, long a, long b, long from, long to, long weekStart,
+                        float cw, float lw, float dp) {
+            float xa = xOf(a, weekStart, cw) + dp, xb = Math.max(xOf(b, weekStart, cw) - dp, xa + 4 * dp);
+            if (insideX(sp, a, b, xa, lw, weekStart, cw, dp) + lw < xb - 4 * dp) return INSIDE;
+            if (xb + 5 * dp + lw <= xOf(to, weekStart, cw)) return RIGHT;
+            if (xa - 5 * dp - lw >= xOf(from, weekStart, cw)) return LEFT;
+            return RIGHT;
+        }
+
+        /** The room a bar needs beside it for its label, in ms, for packing the lanes. */
+        static AspectSpans.Room room(Paint lp, long from, long to, long weekStart, float cw, float dp) {
+            return (sp, a, b) -> {
+                float lw = lp.measureText(UpcomingTab.barLabel(sp, false));
+                int side = side(sp, a, b, from, to, weekStart, cw, lw, dp);
+                long need = (long) ((lw + 9 * dp) / cw * DAY);
+                return side == INSIDE ? new long[2] : side == RIGHT ? new long[]{0, need} : new long[]{need, 0};
+            };
+        }
+
+        private float laneH() { return 15 * dp; }
+        private float gap() { return 3 * dp; }
+
+        @Override protected void onMeasure(int w, int h) {
+            float hgt = lanes.used * (laneH() + gap()) + 6 * dp;
+            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(hgt));
+        }
+
+        private float x(long t) { return xOf(t, weekStart, getWidth() / 7f); }
+
         @Override protected void onDraw(Canvas c) {
             float cw = getWidth() / 7f, lh = laneH(), half = lh / 2;
+            Paint lp = labelPaint(getContext());
             for (int i = 0; i < lanes.spans.size(); i++) {
                 int lane = lanes.lane[i];
                 if (lane < 0) continue;
@@ -95,35 +140,34 @@ final class SpanViews {
                 long a = Math.max(sp.start, lanes.from), b = Math.min(sp.end, lanes.to);
                 float xa = x(a) + dp, xb = Math.max(x(b) - dp, xa + 4 * dp);
                 boolean whole = sp.start >= lanes.from && sp.end <= lanes.to;
+                boolean past = sp.end < now;
                 int col = color(sp.aspect);
-                p.setColor(sp.end < now ? alpha(col, 0x70) : alpha(col, 0xE0));
+                p.setColor(past ? alpha(col, 0x70) : alpha(col, 0xE0));
                 float r = whole ? 5 * dp : 2 * dp;
                 c.drawRoundRect(new RectF(xa, y0, xb, y0 + lh), r, r, p);
-                // label: names if they fit, else glyphs, else nothing
-                p.setTextSize(11 * sp1);
-                p.setTextAlign(Paint.Align.LEFT);
-                String lab = UpcomingTab.barLabel(sp, names);
-                if (names && p.measureText(lab) > xb - xa - 10 * dp) lab = UpcomingTab.barLabel(sp, false);
-                float lx = xa + 5 * dp, lw = p.measureText(lab);
-                for (long e : sp.exacts) {            // keep the label off the first ◆
-                    if (e < a || e > b) continue;
-                    float xe = x(e);
-                    if (xe > lx - 4 * dp && xe < lx + lw + 4 * dp) lx = xe + 7 * dp;
-                    break;
-                }
-                if (lx + lw < xb - 4 * dp) {
-                    p.setColor(Color.rgb(0x1A, 0x16, 0x24));
-                    c.drawText(lab, lx, cy - (p.descent() + p.ascent()) / 2, p);
+                // label: inside with names if they fit, else glyphs; beside the bar when even glyphs don't fit
+                String glyphs = UpcomingTab.barLabel(sp, false);
+                float gw = lp.measureText(glyphs);
+                int side = side(sp, a, b, lanes.from, lanes.to, weekStart, cw, gw, dp);
+                float base = cy - (lp.descent() + lp.ascent()) / 2;
+                if (side == INSIDE) {
+                    String lab = glyphs;
+                    if (names) {
+                        String full = UpcomingTab.barLabel(sp, true);
+                        float fw = lp.measureText(full);
+                        if (insideX(sp, a, b, xa, fw, weekStart, cw, dp) + fw < xb - 4 * dp) lab = full;
+                    }
+                    float lx = insideX(sp, a, b, xa, lp.measureText(lab), weekStart, cw, dp);
+                    lp.setColor(Color.rgb(0x1A, 0x16, 0x24));
+                    lp.setTextAlign(Paint.Align.LEFT);
+                    c.drawText(lab, lx, base, lp);
+                } else {
+                    lp.setColor(alpha(fg, past ? 0x80 : 0xD8));
+                    lp.setTextAlign(side == RIGHT ? Paint.Align.LEFT : Paint.Align.RIGHT);
+                    c.drawText(glyphs, side == RIGHT ? xb + 5 * dp : xa - 5 * dp, base, lp);
                 }
                 p.setColor(Color.WHITE);
                 for (long e : sp.exacts) if (e >= a && e <= b) diamond(c, p, x(e), cy, 4.2f * dp);
-            }
-            if (anyHidden()) {
-                p.setTextSize(10 * sp1);
-                p.setTextAlign(Paint.Align.CENTER);
-                p.setColor(alpha(fg, 0x90));
-                float y = lanes.used * (lh + gap()) + 12 * dp;
-                for (int d = 0; d < 7; d++) if (lanes.hidden[d] > 0) c.drawText("+" + lanes.hidden[d], cw * d + cw / 2, y, p);
             }
             if (now >= lanes.from && now < lanes.to && lanes.used > 0) {
                 p.setColor(Ui.ACCENT);
@@ -141,6 +185,38 @@ final class SpanViews {
         }
 
         @Override public boolean performClick() { return super.performClick(); }
+    }
+
+    /**
+     * Thin lines between a calendar week's days, drawn over the day numbers and the bars so each
+     * part of a bar sits in its day, and a line along the top of the week.
+     */
+    static final class DayLines extends View {
+        private final int fg;
+        private final boolean[] blank;           // columns with no day, left without lines
+        private final Paint p = new Paint();
+
+        DayLines(Context c, int fg, int[] days) {
+            super(c);
+            this.fg = fg;
+            blank = new boolean[7];
+            for (int i = 0; i < 7; i++) blank[i] = days[i] == 0;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float cw = getWidth() / 7f, w = Math.max(1f, getResources().getDisplayMetrics().density * 0.75f);
+            p.setColor(alpha(fg, 0x38));
+            int first = 0, last = 6;
+            while (first < 7 && blank[first]) first++;
+            while (last >= 0 && blank[last]) last--;
+            if (first > last) return;
+            c.drawRect(first * cw, 0, (last + 1) * cw, w, p);
+            for (int k = first; k <= last + 1; k++) {
+                float x = Math.min(getWidth() - w, Math.max(0, k * cw - w / 2));
+                c.drawRect(x, 0, x + w, getHeight(), p);
+            }
+        }
     }
 
     /**

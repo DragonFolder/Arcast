@@ -795,6 +795,20 @@ public class LogicTest {
         assertTrue(week.used <= 5);
     }
 
+    @Test public void lanesKeepRoomBesideABarForItsLabel() {
+        long D = 86_400_000L;
+        AspectSpans.Span one = span(Ephemeris.MERCURY, 1, Ephemeris.SUN, 0, D / 4, D / 8);
+        AspectSpans.Span two = span(Ephemeris.VENUS, 1, Ephemeris.MARS, D / 2, D, 3 * D / 4);
+        List<AspectSpans.Span> all = new ArrayList<>();
+        all.add(one); all.add(two);
+        AspectSpans.Lanes tight = AspectSpans.lanes(all, 0, 7 * D, 0, Integer.MAX_VALUE);
+        assertEquals(1, tight.used);                       // they don't touch: one lane
+        AspectSpans.Lanes roomy = AspectSpans.lanes(all, 0, 7 * D, 0, Integer.MAX_VALUE,
+                (sp, a, b) -> new long[]{0, D});           // a day for each label, after the bar
+        assertEquals(2, roomy.used);                       // the first label would run into the second bar
+        for (int l : roomy.lane) assertTrue(l >= 0);       // every bar shown
+    }
+
     @Test public void slowScreenRowsAndLinesFollowNames() {
         AspectSpans.Span fast = span(Ephemeris.SUN, 4, Ephemeris.MC, 100, 300, 200);
         AspectSpans.Span slow = span(Ephemeris.PLUTO, 3, Ephemeris.MERCURY, 0, 5000, 4000);
