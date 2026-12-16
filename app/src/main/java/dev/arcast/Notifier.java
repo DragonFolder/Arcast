@@ -146,6 +146,7 @@ public final class Notifier {
         }
 
         int rank = 0;
+        List<Object[]> posts = new ArrayList<>();   // {id, notification}, busiest group first
         long now = System.currentTimeMillis();
         for (List<TransitEngine.Transit> list : TransitEngine.group(shown, byNatal)) {
             TransitEngine.Transit top = list.get(0);
@@ -198,8 +199,12 @@ public final class Notifier {
                     .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
                     .setContentIntent(open)
                     .build();
-            nm.notify(gkey.hashCode(), n);
+            posts.add(new Object[]{gkey.hashCode(), n});
         }
+        // Post the quietest group first and the busiest last. Some phones (Samsung One UI) show only
+        // the most recently posted notification's icon per app in the status bar, so the busiest
+        // group has to be the newest post.
+        for (int i = posts.size() - 1; i >= 0; i--) nm.notify((Integer) posts.get(i)[0], (Notification) posts.get(i)[1]);
 
         // Clear planets that have no aspects left (and any older per-aspect notifications).
         for (String key : oldActive) {
