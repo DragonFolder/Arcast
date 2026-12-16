@@ -195,6 +195,46 @@ public class LogicTest {
         return r;
     }
 
+    /** Angel numbers on the widget clock, as the phone's 12- or 24-hour clock shows the time. */
+    @Test public void angelNumbersFollowTheClock() {
+        assertTrue(Angel.isAngel(13, 11, false));    // 1:11 PM
+        assertTrue(Angel.isAngel(1, 11, true));      // 1:11
+        assertFalse(Angel.isAngel(13, 11, true));    // 13:11
+        assertTrue(Angel.isAngel(23, 11, false));    // 11:11 PM
+        assertTrue(Angel.isAngel(0, 12, false));     // 12:12 AM
+        assertTrue(Angel.isAngel(12, 34, true));     // 12:34
+        assertTrue(Angel.isAngel(22, 22, true));     // 22:22
+        assertFalse(Angel.isAngel(22, 22, false));   // 10:22 PM
+        assertFalse(Angel.isAngel(0, 0, true));      // 0:00
+        assertFalse(Angel.isAngel(12, 0, false));    // 12:00
+        assertFalse(Angel.isAngel(1, 1, false));     // 1:01
+        int twelve = 0, twentyFour = 0;
+        for (int h = 0; h < 24; h++) {
+            for (int m = 0; m < 60; m++) {
+                if (Angel.isAngel(h, m, false)) twelve++;
+                if (Angel.isAngel(h, m, true)) twentyFour++;
+            }
+        }
+        assertEquals(16, twelve);       // 1:11 … 5:55, 11:11, 12:12, 12:34, AM and PM
+        assertEquals(9, twentyFour);    // 1:11 … 5:55, 11:11, 12:12, 12:34, 22:22
+
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
+        try {
+            long t1110 = java.time.Instant.parse("2026-12-17T03:10:30Z").toEpochMilli();   // 11:10:30 AM Manila
+            long t1111 = java.time.Instant.parse("2026-12-17T03:11:00Z").toEpochMilli();
+            assertFalse(Angel.at(t1110, false));
+            assertEquals(t1111, Angel.nextChange(t1110, false));                        // glow starts on the minute
+            assertTrue(Angel.at(t1111 + 20_000L, false));
+            assertEquals(t1111 + Angel.MINUTE, Angel.nextChange(t1111 + 20_000L, false));   // and stops a minute later
+            long t556pm = java.time.Instant.parse("2026-12-17T09:56:00Z").toEpochMilli();   // 5:56 PM
+            assertEquals(java.time.Instant.parse("2026-12-17T15:11:00Z").toEpochMilli(), Angel.nextChange(t556pm, false)); // 11:11 PM
+            assertEquals(java.time.Instant.parse("2026-12-17T14:22:00Z").toEpochMilli(), Angel.nextChange(t556pm, true));  // 22:22
+        } finally {
+            java.util.TimeZone.setDefault(was);
+        }
+    }
+
     /** Slow planets weigh more than fast ones, and personal points more than the rest. */
     @Test public void widgetRankingWeights() {
         assertTrue(Forecast.weight(Ephemeris.PLUTO) > Forecast.weight(Ephemeris.SATURN));

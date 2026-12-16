@@ -14,4 +14,7 @@
     <color name="widget_moon_dark">#46406E</color>
     <color name="widget_solar">#FF9650</color>
     <color name="widget_lunar">#C85A46</color>
+    <!-- The clock glows lilac on angel numbers (1:11, 2:22 …) -->
+    <color name="widget_glow">#FFC9A6FF</color>
+    <color name="widget_glow_text">#FFF4ECFF</color>
 </resources>

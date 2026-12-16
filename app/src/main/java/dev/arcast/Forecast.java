@@ -58,6 +58,8 @@ final class Forecast {
     double elongation;
     /** The planetary hour now, for the widget's clock; null when it's switched off, there's no location, or no sunrise. */
     Sky.Hour hour;
+    /** The angel-number glow on the clock is switched on (it also needs the phone to allow on-the-minute alarms). */
+    boolean angel;
 
     /** The ring around the hour's glyph moves on in this many steps per planetary hour. */
     static final int HOUR_STEPS = 8;
@@ -70,6 +72,7 @@ final class Forecast {
         f.litPercent = (int) Math.round(Sky.illumination(now) * 100);
         f.moonSign = Ephemeris.signOf(TransitEngine.skyPoints(s, now)[Ephemeris.MOON]);
         f.hour = hourFor(s, now);
+        f.angel = s.widgetAngel;
         f.ready = s.canRun();
         f.events.addAll(events(s, now));
         if (!f.ready) return f;

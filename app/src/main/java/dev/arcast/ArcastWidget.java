@@ -37,6 +37,11 @@ import java.util.Locale;
  * It redraws every ~30 min (updatePeriodMillis), and whenever the app or its background check runs.
  * The planetary hour moves on by itself: a light alarm redraws just the hour's ring eight times an
  * hour and at the hour's end. It doesn't wake the phone; it goes off once the screen is on.
+ *
+ * On angel numbers (1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12, 12:34, and 22:22 on a 24-hour
+ * clock) the clock glows for that minute. That needs on-the-minute alarms, which Android 12+ lets
+ * an app set only once you allow "Alarms & reminders"; without it there's no glow. These alarms
+ * don't wake the phone either: if the screen is off at 11:11, nothing happens.
  */
 public class ArcastWidget extends AppWidgetProvider {
 
@@ -45,6 +50,9 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
+
+    /** Turns the clock's angel-number glow on or off, on the minute. */
+    static final String ACTION_ANGEL = "dev.arcast.WIDGET_ANGEL";
 
     /** What fits in a widget of a given size. */
     static final class Fit {
@@ -94,6 +102,10 @@ public class ArcastWidget extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        if (ACTION_ANGEL.equals(i.getAction())) {
+            angelTick(c.getApplicationContext());   // quick: no forecast, so no thread needed
+            return;
+        }
         if (ACTION_HOUR_TICK.equals(i.getAction())) {
             final PendingResult pending = goAsync();
             final Context app = c.getApplicationContext();
@@ -114,6 +126,7 @@ public class ArcastWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context c) {
         scheduleTick(c, 0);
+        scheduleAngel(c, 0);
     }
 
     @Override
@@ -146,6 +159,70 @@ public class ArcastWidget extends AppWidgetProvider {
         Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
         for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f)));
         scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+        scheduleAngel(c, angelOn(c, f) ? Angel.nextChange(System.currentTimeMillis(), is24) : 0);
+    }
+
+    // ---------- the angel-number glow ----------
+
+    /** Whether the phone lets Arcast set on-the-minute alarms (always before Android 12). */
+    static boolean exactAllowed(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    /** The glow can show: it's switched on, the clock is showing, and on-the-minute alarms are allowed. */
+    static boolean angelOn(Context c, Forecast f) {
+        return f.angel && f.hour != null && exactAllowed(c);
+    }
+
+    /** Shows the glowing clock or the plain one. */
+    static void glow(RemoteViews v, boolean on) {
+        v.setViewVisibility(R.id.clock, on ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.clock_glow, on ? View.VISIBLE : View.GONE);
+    }
+
+    /** On the minute: glow if the clock shows an angel number now (checked again, in case it's late), and set the next change. */
+    private static void angelTick(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, ArcastWidget.class));
+        Settings s = Settings.load(c);
+        long now = System.currentTimeMillis();
+        boolean on = ids != null && ids.length > 0 && s.widgetAngel && exactAllowed(c)
+                && Forecast.hourFor(s, now) != null;
+        if (!on) {
+            scheduleAngel(c, 0);
+            if (ids != null && ids.length > 0) {
+                RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
+                glow(v, false);
+                m.partiallyUpdateAppWidget(ids, v);
+            }
+            return;
+        }
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
+        glow(v, Angel.at(now, is24));
+        m.partiallyUpdateAppWidget(ids, v);
+        scheduleAngel(c, Angel.nextChange(now, is24));
+    }
+
+    /**
+     * An on-the-minute alarm for the next glow change (at = 0 cancels it). It doesn't wake the phone:
+     * with the screen off it waits, and the tick then checks the time again.
+     */
+    static void scheduleAngel(Context c, long at) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 12,
+                new Intent(c, ArcastWidget.class).setAction(ACTION_ANGEL),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0 || !exactAllowed(c)) { am.cancel(pi); return; }
+        try {
+            am.setExact(AlarmManager.RTC, at, pi);
+        } catch (SecurityException e) {   // the permission was taken back just now
+            am.cancel(pi);
+        }
     }
 
     // ---------- the planetary hour, between full redraws ----------
@@ -236,8 +313,10 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.clock_box, hr ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.hour_line, hr ? View.VISIBLE : View.GONE);
         if (hr) {
-            v.setViewVisibility(R.id.ampm, android.text.format.DateFormat.is24HourFormat(c) ? View.GONE : View.VISIBLE);
+            boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+            v.setViewVisibility(R.id.ampm, is24 ? View.GONE : View.VISIBLE);
             hour(c, v, f.hour, f.now);
+            glow(v, angelOn(c, f) && Angel.at(System.currentTimeMillis(), is24));
         }
         int moonPx = Math.round(14 * c.getResources().getDisplayMetrics().density);
         v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));

@@ -53,6 +53,24 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
+            <!-- The same clock, glowing, shown instead during an angel-number minute (1:11, 2:22 …) -->
+            <TextClock
+                android:id="@+id/clock_glow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="h:mm"
+                android:format24Hour="H:mm"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="@color/widget_glow"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="14"
+                android:textColor="@color/widget_glow_text"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <TextClock
                 android:id="@+id/ampm"
                 android:layout_width="wrap_content"
