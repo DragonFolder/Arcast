@@ -574,7 +574,7 @@ final class SettingsTab extends Ui {
         final Settings snap = Settings.load(a);
         new Thread(() -> {
             Forecast f = Forecast.make(snap, System.currentTimeMillis());
-            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null);
+            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();

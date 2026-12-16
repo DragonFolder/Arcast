@@ -81,8 +81,8 @@ public class LogicTest {
     }
 
     /**
-     * The widget's top slot: the strongest live aspect, with slow planets and personal points
-     * outranking a slightly tighter orb; its "exact …" time agrees with the Upcoming timeline.
+     * The widget's big slot: the strongest live slow transit, with slower planets and personal
+     * points outranking a slightly tighter orb; its "exact …" time agrees with the Upcoming timeline.
      */
     @Test public void widgetShowsTheStrongestLiveAspect() {
         Settings s = sampleChart();
@@ -95,8 +95,9 @@ public class LogicTest {
         assertEquals(Ephemeris.SATURN, t.transiting);
         assertEquals(Ephemeris.URANUS, t.natal);
         assertTrue(Forecast.live(t));
+        assertTrue(Forecast.slow(t));
         for (TransitEngine.Transit o : TransitEngine.find(s, now)) {
-            if (Forecast.live(o)) assertTrue(o.title(), Forecast.score(t) <= Forecast.score(o));
+            if (Forecast.live(o) && Forecast.slow(o)) assertTrue(o.title(), Forecast.score(t) <= Forecast.score(o));
         }
         assertTrue(f.top.exactAt > now);
         List<Sky.Event> timeline = Sky.transits(s, now, now + 600 * Forecast.DAY);
@@ -105,6 +106,93 @@ public class LogicTest {
         assertEquals(Ephemeris.URANUS, f.busiest);
         assertEquals(2, f.busiestCount);
         assertTrue(f.busiestNatal);
+    }
+
+    /**
+     * Split slot: an exact fast aspect no longer wins the big slot on its near-zero orb. The slow
+     * transit keeps it, and the fast one goes on the "Today" line when it's exact before midnight.
+     */
+    @Test public void widgetSplitsSlowTransitAndTodaysExact() {
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
+        try {
+            Settings s = sampleChart();
+            // 9 AM, 17 Dec: Venus sextile the Ascendant is exact now (0.10°, score ~0.07), yet Saturn
+            // square natal Uranus (0.21°, score ~0.10) keeps the big slot
+            long dec17 = java.time.Instant.parse("2026-12-17T01:00:00Z").toEpochMilli();
+            Forecast f = Forecast.make(s, dec17);
+            assertEquals(Ephemeris.SATURN, f.top.t.transiting);
+            assertEquals(Ephemeris.URANUS, f.top.t.natal);
+            assertNotNull(f.today);
+            assertEquals(Ephemeris.VENUS, f.today.t.transiting);
+            assertEquals(Ephemeris.ASC, f.today.t.natal);
+            assertTrue(f.today.exactNow);
+            assertTrue(Forecast.score(f.today.t) < Forecast.score(f.top.t));   // the old ranking would have put Venus on top
+
+            // 9 AM, 23 Dec: Venus conjunct natal Pluto goes exact tonight (10:52 PM), so it's today's
+            long dec23 = java.time.Instant.parse("2026-12-23T01:00:00Z").toEpochMilli();
+            f = Forecast.make(s, dec23);
+            assertTrue(Forecast.slow(f.top.t));
+            assertEquals(Ephemeris.VENUS, f.today.t.transiting);
+            assertEquals(Ephemeris.PLUTO, f.today.t.natal);
+            assertFalse(f.today.exactNow);
+            assertTrue(f.today.exactAt > dec23 && f.today.exactAt < Forecast.startOfDay(dec23) + Forecast.DAY);
+            List<Sky.Event> timeline = Sky.transits(s, dec23, dec23 + 2 * Forecast.DAY);
+            assertTrue(hasEvent(timeline, f.today, Sky.TRANSIT_EXACT, f.today.exactAt));
+
+            // 9 AM, 12 Feb 2027: no slow transit is live, so Venus trine the Ascendant (exact now)
+            // takes the big slot and there's no separate "Today" line
+            long feb12 = java.time.Instant.parse("2027-02-12T01:00:00Z").toEpochMilli();
+            f = Forecast.make(s, feb12);
+            assertNotNull(f.top);
+            assertEquals(Ephemeris.VENUS, f.top.t.transiting);
+            assertEquals(Ephemeris.ASC, f.top.t.natal);
+            assertTrue(f.top.exactNow);
+            assertNull(f.today);
+            for (TransitEngine.Transit o : TransitEngine.find(s, feb12)) {
+                assertFalse(o.title(), Forecast.live(o) && Forecast.slow(o));
+            }
+
+            // Every 9 AM and 9 PM for two months: the rules hold
+            for (long now = dec17; now < dec17 + 60 * Forecast.DAY; now += 12 * Forecast.HOUR) {
+                f = Forecast.make(s, now);
+                boolean slowLive = false;
+                for (TransitEngine.Transit o : TransitEngine.find(s, now)) slowLive |= Forecast.live(o) && Forecast.slow(o);
+                if (slowLive) assertTrue(Forecast.slow(f.top.t));
+                if (f.today != null) {
+                    assertTrue(Forecast.slow(f.top.t));
+                    assertFalse(Forecast.slow(f.today.t));
+                    assertTrue(Forecast.live(f.today.t));
+                    long at = Forecast.exactTime(f.today, now);
+                    assertTrue(at >= now && at < Forecast.startOfDay(now) + Forecast.DAY);
+                }
+            }
+        } finally {
+            java.util.TimeZone.setDefault(was);
+        }
+    }
+
+    /** Sun, Mercury and Venus outrank the Moon for the Today line; a personal point outranks the rest; then the sooner. */
+    @Test public void widgetTodayRanking() {
+        long now = 1_000_000_000_000L;
+        Forecast.Row venusAsc = row(Ephemeris.VENUS, Ephemeris.ASC, now + 10 * Forecast.HOUR);
+        Forecast.Row sunUranus = row(Ephemeris.SUN, Ephemeris.URANUS, now + Forecast.HOUR);
+        Forecast.Row moonSun = row(Ephemeris.MOON, Ephemeris.SUN, -1);
+        moonSun.exactNow = true;
+        Forecast.Row sunUranusLater = row(Ephemeris.SUN, Ephemeris.URANUS, now + 5 * Forecast.HOUR);
+        assertTrue(Forecast.todayRank(venusAsc, now) < Forecast.todayRank(sunUranus, now));
+        assertTrue(Forecast.todayRank(sunUranus, now) < Forecast.todayRank(moonSun, now));
+        assertTrue(Forecast.todayRank(sunUranus, now) < Forecast.todayRank(sunUranusLater, now));
+        assertTrue(Forecast.fast(Ephemeris.MERCURY) && !Forecast.fast(Ephemeris.MARS) && !Forecast.fast(Ephemeris.CHIRON));
+    }
+
+    private static Forecast.Row row(int transiting, int natal, long exactAt) {
+        Forecast.Row r = new Forecast.Row();
+        r.t = new TransitEngine.Transit();
+        r.t.transiting = transiting;
+        r.t.natal = natal;
+        r.exactAt = exactAt;
+        return r;
     }
 
     /** Slow planets weigh more than fast ones, and personal points more than the rest. */
@@ -158,7 +246,7 @@ public class LogicTest {
         return false;
     }
 
-    /** What fits: the event row before the busiest-point line, and one event when narrow. */
+    /** What fits: the event row, then the Today line, then the busiest-point line; one event when narrow. */
     @Test public void widgetFitsItsSize() {
         ArcastWidget.Fit big = ArcastWidget.fit(170, 170);
         assertTrue(big.events && big.busiest);
@@ -175,6 +263,15 @@ public class LogicTest {
         ArcastWidget.Fit shortHour = ArcastWidget.fit(150, 140, true);
         assertTrue(shortHour.events);
         assertFalse(shortHour.busiest);
+        // A "Today" line comes before the busiest point: on a 2×2 with the hour, the busiest line gives way
+        ArcastWidget.Fit todayHour = ArcastWidget.fit(170, 170, true, true);
+        assertTrue(todayHour.events && todayHour.today);
+        assertFalse(todayHour.busiest);
+        ArcastWidget.Fit todayNoHour = ArcastWidget.fit(170, 170, false, true);
+        assertTrue(todayNoHour.events && todayNoHour.today && todayNoHour.busiest);
+        ArcastWidget.Fit todayTall = ArcastWidget.fit(170, 200, true, true);
+        assertTrue(todayTall.events && todayTall.today && todayTall.busiest);
+        assertFalse(ArcastWidget.fit(120, 130, false, true).today);   // the event row still comes first
     }
 
     /** The widget's planetary hour: Manila, Wed 16 Dec 2026 at 2:33 PM is the Moon's hour (1:44 to 2:41 PM). */

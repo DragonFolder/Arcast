@@ -29,8 +29,9 @@ import java.util.Locale;
 
 /**
  * Home-screen widget, "Today's sky": an astrological weather forecast in a glance. A live clock
- * with the planetary hour beside it (or just the date, with the hour off) and the Moon; the aspect
- * acting most strongly now, big, with when it goes exact; the busiest natal point; and the next
+ * with the planetary hour beside it (or just the date, with the hour off) and the Moon; the slow
+ * transit acting most strongly now, big, with when it goes exact; a "Today" line for a fast planet
+ * going exact today; the busiest natal point; and the next
  * rarer sky events (full and new Moons, eclipses, stations, sign changes). Tapping it opens the app.
  *
  * It redraws every ~30 min (updatePeriodMillis), and whenever the app or its background check runs.
@@ -40,39 +41,44 @@ import java.util.Locale;
 public class ArcastWidget extends AppWidgetProvider {
 
     // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
-    private static final int BASE = 20 + 24 + 55, EVENTS = 26, BUSIEST = 17, HOUR_LINE = 14;
+    private static final int BASE = 20 + 24 + 55, EVENTS = 26, LINE = 17, HOUR_LINE = 14;
 
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
 
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean events, busiest;
+        boolean events, today, busiest;
         int maxEvents;
     }
 
-    static Fit fit(int widthDp, int heightDp) { return fit(widthDp, heightDp, false); }
+    static Fit fit(int widthDp, int heightDp) { return fit(widthDp, heightDp, false, false); }
+
+    static Fit fit(int widthDp, int heightDp, boolean hour) { return fit(widthDp, heightDp, hour, false); }
 
     /**
-     * The event row comes first (it's the rarer news), then the busiest-point line. With the
-     * planetary hour on, the line under the clock (date and when the hour ends) always stays.
+     * The event row comes first (it's the rarer news), then the "Today" line (when there's a fast
+     * planet going exact today), then the busiest-point line, which is the first to go on a busy day.
+     * With the planetary hour on, the line under the clock (date and when the hour ends) always stays.
      */
-    static Fit fit(int widthDp, int heightDp, boolean hour) {
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
-        f.busiest = avail >= BUSIEST;
+        f.today = today && avail >= LINE;
+        if (f.today) avail -= LINE;
+        f.busiest = avail >= LINE;
         f.maxEvents = widthDp >= 150 ? Forecast.MAX_EVENTS : 1;
         return f;
     }
 
-    private static Fit fitFor(AppWidgetManager m, int id, boolean hour) {
+    private static Fit fitFor(AppWidgetManager m, int id, Forecast f) {
         Bundle o = m.getAppWidgetOptions(id);
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170, hour);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -138,7 +144,7 @@ public class ArcastWidget extends AppWidgetProvider {
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
-        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f.hour != null)));
+        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f)));
         scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
     }
 
@@ -237,7 +243,7 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));
         v.setContentDescription(R.id.moon, "Moon " + f.litPercent + "% lit, in " + Sky.SIGN_NAMES[f.moonSign]);
 
-        // The strongest aspect now
+        // The strongest slow transit now (or, with none live, a fast one)
         v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 32);
         v.setTextColor(R.id.when, dim);
         if (!f.ready) {
@@ -257,6 +263,17 @@ public class ArcastWidget extends AppWidgetProvider {
             v.setTextColor(R.id.when, soon ? accent : dim);
             v.setContentDescription(R.id.top, Ephemeris.NAMES[t.transiting] + " " + TransitEngine.ASPECT_NAMES[t.aspect]
                     + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal] + ", " + when);
+        }
+
+        // A fast planet going exact today
+        boolean today = fit.today && f.ready && f.today != null;
+        v.setViewVisibility(R.id.today, today ? View.VISIBLE : View.GONE);
+        if (today) {
+            v.setTextViewText(R.id.today, todayText(c, f.today, f.now, white, accent));
+            v.setContentDescription(R.id.today, "Today: " + Ephemeris.NAMES[f.today.t.transiting] + " "
+                    + TransitEngine.ASPECT_NAMES[f.today.t.aspect] + " " + (f.today.t.sky ? "" : "natal ")
+                    + Ephemeris.NAMES[f.today.t.natal] + ", " + (f.today.exactNow ? "exact now"
+                    : "exact at " + android.text.format.DateFormat.getTimeFormat(c).format(new Date(f.today.exactAt))));
         }
 
         // The busiest natal point
@@ -305,6 +322,28 @@ public class ArcastWidget extends AppWidgetProvider {
         b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
         b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        return b;
+    }
+
+    /**
+     * The "Today" line: "Today ☉ □ AC · 3:40 PM", or "· now" while it's exact. The aspect keeps its
+     * hard/soft color, and the time is lilac within the hour, like the big slot's timing line.
+     */
+    static CharSequence todayText(Context c, Forecast.Row r, long now, int white, int accent) {
+        SpannableStringBuilder b = new SpannableStringBuilder("Today ");
+        int at = b.length();
+        b.append(topText(c, r.t));
+        b.setSpan(new ForegroundColorSpan(white), at, at + Ephemeris.GLYPHS[r.t.transiting].length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int natalAt = b.length() - Ephemeris.GLYPHS[r.t.natal].length();
+        b.setSpan(new ForegroundColorSpan(white), natalAt, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.append(" · ");
+        at = b.length();
+        b.append(r.exactNow ? "now" : android.text.format.DateFormat.getTimeFormat(c).format(new Date(r.exactAt)));
+        if (r.exactNow || r.exactAt - now < Forecast.HOUR) {
+            b.setSpan(new ForegroundColorSpan(accent), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         return b;
     }
 

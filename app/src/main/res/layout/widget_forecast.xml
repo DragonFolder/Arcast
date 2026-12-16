@@ -94,7 +94,8 @@
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp" />
 
-    <!-- The middle: the strongest aspect now, when it's exact, and the busiest natal point -->
+    <!-- The middle: the strongest slow transit now and when it's exact, a fast planet going exact
+         today, and the busiest natal point -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -120,6 +121,18 @@
             android:gravity="center"
             android:maxLines="1"
             android:text="applying · exact 27 Dec"
+            android:textColor="@color/widget_text_dim"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/today"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="Today ☉ □ AC · 3:40 PM"
             android:textColor="@color/widget_text_dim"
             android:textSize="11sp" />
 
