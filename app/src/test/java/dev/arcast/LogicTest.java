@@ -445,4 +445,69 @@ public class LogicTest {
         assertTrue("quiet " + quiet + " vs balanced " + balanced, quiet * 5 < balanced);
         assertTrue("quiet " + quiet, quiet > 0);                    // Quiet isn't silent
     }
+    /** Saturn square natal Uranus runs from late October 2026 to late January 2027, exact twice. */
+    @Test public void spansRunFromIntoOrbToOutOfOrb() {
+        Settings s = sampleChart();
+        long from = java.time.Instant.parse("2026-11-30T16:00:00Z").toEpochMilli();
+        long to = java.time.Instant.parse("2026-12-31T16:00:00Z").toEpochMilli();
+        List<AspectSpans.Span> spans = AspectSpans.find(s, from, to);
+        assertTrue("spans " + spans.size(), spans.size() > 10);
+        AspectSpans.Span sat = null;
+        int inside = 0;
+        for (AspectSpans.Span sp : spans) {
+            assertTrue(sp.start < sp.end);
+            assertTrue(sp.covers(from, to));
+            assertTrue(sp.body != Ephemeris.MOON);
+            for (long e : sp.exacts) assertTrue(e >= sp.start && e <= sp.end);
+            if (sp.start >= from && sp.end <= to) inside++;
+            if (sp.body == Ephemeris.SATURN && sp.aspect == 2 && sp.natal == Ephemeris.URANUS) sat = sp;
+        }
+        assertTrue(inside > 5);                       // the fast ones come and go within the month
+        assertTrue(sat != null);
+        assertFalse(sat.openStart || sat.openEnd);
+        assertTrue(sat.start < from - 20 * 86_400_000L);   // in orb since October
+        assertTrue(sat.end > to + 10 * 86_400_000L);       // until late January
+        assertEquals(2, sat.exacts.size());
+        assertTrue(sat.exacts.get(0) < from && sat.exacts.get(1) > from);   // exact in November and in December
+        assertEquals(sat.exacts.get(1).longValue(), sat.nextExact(from));
+        // a calendar week (Sun 20 to Sat 26 Dec): the longest on top, at most four lanes, the rest counted per day
+        long wk = from + 19 * 86_400_000L;
+        AspectSpans.Lanes lanes = AspectSpans.lanes(spans, wk, wk + 7 * 86_400_000L, wk, 4);
+        assertTrue(lanes.spans.get(0).end - lanes.spans.get(0).start > 30 * 86_400_000L);
+        assertEquals(0, lanes.lane[0]);
+        assertTrue(lanes.used <= 4);
+        int hidden = 0, shown = 0;
+        for (int l : lanes.lane) if (l < 0) hidden++; else shown++;
+        int perDay = 0;
+        for (int h : lanes.hidden) perDay += h;
+        assertTrue(hidden == 0 ? perDay == 0 : perDay >= hidden);
+        assertEquals(lanes.spans.size(), hidden + shown);
+    }
+
+    @Test public void dayListPutsSlowAspectsFirstAndFollowsNames() {
+        AspectSpans.Span fast = span(Ephemeris.SUN, 4, Ephemeris.MC, 100, 300, 200);
+        AspectSpans.Span slow = span(Ephemeris.PLUTO, 3, Ephemeris.MERCURY, 0, 5000, 4000);
+        AspectSpans.Span gone = span(Ephemeris.MARS, 1, Ephemeris.SUN, 0, 90, 50);
+        List<AspectSpans.Span> all = new ArrayList<>();
+        all.add(fast); all.add(gone); all.add(slow);
+        List<AspectSpans.Span> day = UpcomingTab.inOrb(all, 100, 200);
+        assertEquals(2, day.size());
+        assertTrue(day.get(0) == slow);
+        assertEquals(-1, slow.exactIn(100, 200));
+        assertEquals(200, fast.exactIn(100, 250));
+        assertEquals(-1, gone.nextExact(60));                       // separating
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.PLUTO] + " △ natal " + Ephemeris.GLYPHS[Ephemeris.MERCURY],
+                UpcomingTab.spanTitle(slow, false));
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ natal MC", UpcomingTab.spanTitle(fast, true));
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + "☍MC", UpcomingTab.barLabel(fast, false));
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ MC", UpcomingTab.barLabel(fast, true));
+    }
+
+    private static AspectSpans.Span span(int body, int aspect, int natal, long start, long end, long exact) {
+        AspectSpans.Span sp = new AspectSpans.Span();
+        sp.body = body; sp.aspect = aspect; sp.natal = natal;
+        sp.start = start; sp.end = end;
+        sp.exacts.add(exact);
+        return sp;
+    }
 }
