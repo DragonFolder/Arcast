@@ -138,7 +138,7 @@ adb shell am force-stop $PKG        # fresh start, so every settings section sta
 adb shell am start -n $PKG/.MainActivity; sleep 4
 tap_text "Settings"; sleep 1
 tap_text "Notifications"; swipe_up; swipe_up
-tap_prefix "Planet names in notifications"; shot settings-names-off 2
+tap_prefix "Show planet names"; shot settings-names-off 2
 tap_text "Save"; sleep 3
 shade_shots symbols
 

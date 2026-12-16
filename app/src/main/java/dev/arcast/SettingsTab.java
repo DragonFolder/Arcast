@@ -427,8 +427,11 @@ final class SettingsTab extends Ui {
     }
 
     private CheckBox namesBox(LinearLayout root) {
-        CheckBox b = check(root, "Planet names in notifications: \u201cSaturn \u25A1 natal Mars\u201d "
-                + "(off: symbols only, \u201c\u2644 \u25A1 \u2642\uFE0E\u201d)");
+        CheckBox b = check(root, "Show planet names (\u201cSaturn \u25A1 natal Mars\u201d)");
+        TextView hint = text("Off: symbols only (\u201c\u2644 \u25A1 \u2642\uFE0E\u201d)", 12);
+        hint.setAlpha(0.65f);
+        hint.setPadding(dp(32), 0, 0, 0);
+        root.addView(hint);
         return b;
     }
 

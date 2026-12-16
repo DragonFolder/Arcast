@@ -226,14 +226,15 @@ public final class Notifier {
     /**
      * Whether a line fits on one line of a collapsed notification on this phone. Android 12+ lays a
      * collapsed notification out as: app icon (left), title over text, large icon and expand
-     * button (right). That leaves the screen width minus about 180dp, at the notification's
+     * button (right). On a Pixel 6 the line is about 210dp of its 411dp, so the budget is the
+     * screen width minus 204dp, at the notification's
      * 14sp text size (scaled with the phone's font size). Measured, not counted, so glyphs and
      * wide letters are taken into account.
      */
     static java.util.function.Predicate<String> fits(Context c, boolean title) {
         android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
         float widthDp = Math.min(dm.widthPixels, dm.heightPixels) / dm.density;
-        float budgetPx = Math.max(120f, widthDp - 180f) * dm.density;
+        float budgetPx = Math.max(120f, widthDp - 204f) * dm.density;
         android.text.TextPaint p = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         p.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14, dm));
         if (title) p.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
