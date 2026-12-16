@@ -266,4 +266,73 @@ public class LogicTest {
         assertTrue(new Settings().showNames);
         assertFalse(new Settings().advanced);
     }
+
+    // ---------- Upcoming calendar ----------
+
+    @Test public void calendarGridStartsOnTheRightWeekday() {
+        // 1 Dec 2026 is a Tuesday: two blanks with Sunday first, one with Monday first; 31 days fit in 5 weeks
+        int[] sun = UpcomingTab.monthCells(2026, java.util.Calendar.DECEMBER, java.util.Calendar.SUNDAY);
+        assertEquals(35, sun.length);
+        assertEquals(0, sun[1]);
+        assertEquals(1, sun[2]);
+        assertEquals(31, sun[32]);
+        int[] mon = UpcomingTab.monthCells(2026, java.util.Calendar.DECEMBER, java.util.Calendar.MONDAY);
+        assertEquals(1, mon[1]);
+        // February 2026 starts on a Sunday and has 28 days: exactly four rows
+        assertEquals(28, UpcomingTab.monthCells(2026, java.util.Calendar.FEBRUARY, java.util.Calendar.SUNDAY).length);
+    }
+
+    private static Sky.Event ev(int type, long time) {
+        Sky.Event e = new Sky.Event();
+        e.type = type;
+        e.time = time;
+        e.body = Ephemeris.MARS;
+        e.sign = 11;
+        e.aspect = 2;
+        e.natal = Ephemeris.SUN;
+        return e;
+    }
+
+    @Test public void calendarGroupsEventsByLocalDay() {
+        java.util.TimeZone manila = java.util.TimeZone.getTimeZone("Asia/Manila");
+        // 21 Dec 2026 20:30 UTC is 22 Dec 04:30 in Manila; 31 Dec 17:00 UTC is already 1 Jan in Manila
+        long t1 = java.time.Instant.parse("2026-12-21T20:30:00Z").toEpochMilli();
+        long t2 = java.time.Instant.parse("2026-12-31T17:00:00Z").toEpochMilli();
+        List<Sky.Event> list = new ArrayList<>();
+        list.add(ev(Sky.INGRESS, t1));
+        list.add(ev(Sky.TRANSIT_EXACT, t2));
+        java.util.Map<Integer, List<Sky.Event>> by = UpcomingTab.byDay(list, 2026, java.util.Calendar.DECEMBER, manila);
+        assertEquals(1, by.size());
+        assertEquals(1, by.get(22).size());
+    }
+
+    @Test public void calendarMarksTheBiggestSkyEvent() {
+        List<Sky.Event> day = new ArrayList<>();
+        day.add(ev(Sky.TRANSIT_EXACT, 1));
+        day.add(ev(Sky.INGRESS, 2));
+        day.add(ev(Sky.STATION_R, 3));
+        Sky.Event top = UpcomingTab.topSky(day);
+        assertEquals(Sky.STATION_R, top.type);
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.MARS] + "℞", UpcomingTab.mark(top));
+        day.add(ev(Sky.LUNAR_ECLIPSE, 4));
+        assertEquals("○", UpcomingTab.mark(UpcomingTab.topSky(day)));
+        List<Sky.Event> onlyMine = new ArrayList<>();
+        onlyMine.add(ev(Sky.TRANSIT_BEGIN, 1));
+        assertEquals(null, UpcomingTab.topSky(onlyMine));
+        assertEquals("•••", UpcomingTab.dots(5));
+        assertEquals("", UpcomingTab.dots(0));
+    }
+
+    @Test public void dayListFollowsTheNamesSetting() {
+        Sky.Event t = ev(Sky.TRANSIT_EXACT, 1);
+        assertFalse(UpcomingTab.title(t, false).contains("Mars"));
+        assertTrue(UpcomingTab.title(t, true).contains("Mars"));
+        assertTrue(UpcomingTab.title(t, true).contains("natal"));
+        assertEquals("exact", UpcomingTab.sub(t, false));
+        assertEquals("Square · exact", UpcomingTab.sub(t, true));
+        t.natal = Ephemeris.MC;
+        assertTrue(UpcomingTab.title(t, true).endsWith("natal MC"));      // not "MC MC"
+        Sky.Event sky = ev(Sky.INGRESS, 1);
+        assertEquals("", UpcomingTab.sub(sky, true));
+    }
 }

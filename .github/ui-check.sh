@@ -101,9 +101,12 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 tap_text "Upcoming"; shot upcoming 10
 swipe_up; shot upcoming-lower
 swipe_down; swipe_down
+tap_text "22"; shot upcoming-day-22 2           # tap a date: its events show under the calendar
 tap_text "Sky"; shot upcoming-sky 2
 tap_text "My transits"; shot upcoming-mine 2
 tap_text "All"
+tap_text "›"; shot upcoming-next-month 12
+tap_text "‹"; sleep 1
 
 tap_text "Chart"; shot chart-wheel 3
 tap_text "Grid"; shot chart-grid 2
@@ -141,6 +144,7 @@ tap_text "Notifications"; swipe_up; swipe_up
 tap_prefix "Show planet names"; shot settings-names-off 2
 tap_text "Save"; sleep 3
 shade_shots symbols
+tap_text "Upcoming"; sleep 8; tap_text "22"; shot upcoming-symbols 2
 
 # ---- The widget on other days: set the phone's clock, open the app (which redraws the widget), look ----
 widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
