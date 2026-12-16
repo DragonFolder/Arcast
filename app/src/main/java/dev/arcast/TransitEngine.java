@@ -12,6 +12,9 @@ public final class TransitEngine {
     public static final double[] ASPECT_ANGLES = {0, 60, 90, 120, 180, 30, 45, 135, 150};
     public static final String[] ASPECT_NAMES = {"conjunct", "sextile", "square", "trine", "opposite",
             "semi-sextile", "semi-square", "sesquiquadrate", "quincunx"};
+    /** Aspect names as nouns, for "gets a square from …". */
+    public static final String[] ASPECT_NOUNS = {"conjunction", "sextile", "square", "trine", "opposition",
+            "semi-sextile", "semi-square", "sesquiquadrate", "quincunx"};
     public static final String[] ASPECT_GLYPHS = {"☌", "⚹", "□", "△", "☍", "⚺", "∠", "⚼", "⚻"};
     public static final int FIRST_MINOR = 5;
     /** 0 = conjunction, 1 = soft, 2 = hard, 3 = minor hard, 4 = minor soft, 5 = quincunx */
@@ -94,6 +97,33 @@ public final class TransitEngine {
         }
 
         /** In words, for the notification text: "Saturn ℞ square natal Mars · applying" */
+        /**
+         * The same sentence from the aspected point's side, for grouping by natal point:
+         * "Natal Mars ℞ gets a square from Saturn · applying".
+         */
+        public String sentence(boolean natalFirst) {
+            if (!natalFirst) return sentence();
+            String who = (sky ? "" : "Natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "");
+            String noun = ASPECT_NOUNS[aspect];
+            return who + " gets " + (noun.matches("^[aeiou].*") ? "an " : "a ") + noun + " from " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "")
+                    + " · " + (applying ? "applying" : "separating");
+        }
+
+        public String positions(boolean natalFirst) {
+            if (!natalFirst) return positions();
+            return (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "")
+                    + " at " + Ephemeris.format(otherLon).trim() + " · "
+                    + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " at "
+                    + Ephemeris.format(transitLon).trim();
+        }
+
+        /** Symbols only, aspected point first: "♂11♑ □ ♄4♈". */
+        public String symbolTitle(boolean withHouses, boolean natalFirst) {
+            if (!natalFirst) return symbolTitle(withHouses);
+            return point(natal, otherLon, houseB, otherRetro, withHouses) + " " + ASPECT_GLYPHS[aspect]
+                    + " " + point(transiting, transitLon, houseA, retro, withHouses);
+        }
+
         public String sentence() {
             return Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " " + ASPECT_NAMES[aspect] + " "
                     + (sky ? "" : "natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "")

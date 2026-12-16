@@ -81,6 +81,8 @@ public final class Notifier {
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        boolean byNatal = s.groupBy == Settings.GROUP_NATAL;   // show the aspected point first
+
         // 1) One-time "exact" alerts, per aspect (Moon included).
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
@@ -88,11 +90,12 @@ public final class Notifier {
             if (t.isExact() && !exactDone.contains(key)) {
                 exactDone.add(key);
                 Notification x = new Notification.Builder(c, CHANNEL_EXACT)
-                        .setSmallIcon(Icon.createWithBitmap(smallIcon(t.transiting, java.util.Collections.singletonList(t))))
-                        .setLargeIcon(largeIcon(t))
-                        .setContentTitle("Exact · " + t.symbolTitle(houses))
-                        .setContentText(t.sentence())
-                        .setStyle(new Notification.BigTextStyle().bigText(t.sentence() + "\n" + t.positions()))
+                        .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
+                                java.util.Collections.singletonList(t))))
+                        .setLargeIcon(largeIcon(t, byNatal))
+                        .setContentTitle("Exact · " + t.symbolTitle(houses, byNatal))
+                        .setContentText(t.sentence(byNatal))
+                        .setStyle(new Notification.BigTextStyle().bigText(t.sentence(byNatal) + "\n" + t.positions(byNatal)))
                         .setColor(aspectColor(t.aspect))
                         .setAutoCancel(true)
                         .setTimeoutAfter(24 * 3600_000L)
@@ -104,7 +107,6 @@ public final class Notifier {
 
         // 2) Ongoing notifications, one per group (moving planet or aspected point): no Moon, only within
         //    the notification orb. Most aspects first, ties broken by the tightest orb.
-        boolean byNatal = s.groupBy == Settings.GROUP_NATAL;
         List<TransitEngine.Transit> shown = new ArrayList<>();
         for (TransitEngine.Transit t : transits) {
             if (involvesMoon(t)) continue;
@@ -130,13 +132,13 @@ public final class Notifier {
             String title, text;
             StringBuilder more = new StringBuilder();
             if (list.size() == 1) {
-                title = top.symbolTitle(houses);
-                text = (top.isExact() ? "Exact now · " : "") + top.sentence();
-                more.append(text).append("\n").append(top.positions());
+                title = top.symbolTitle(houses, byNatal);
+                text = (top.isExact() ? "Exact now · " : "") + top.sentence(byNatal);
+                more.append(text).append("\n").append(top.positions(byNatal));
             } else {
                 title = (byNatal ? (top.sky ? "" : "natal ") + top.otherPoint(houses) : top.movingPoint(houses))
                         + " · " + list.size() + " aspects";
-                text = top.sentence() + ", +" + (list.size() - 1) + " more";
+                text = top.sentence(byNatal) + ", +" + (list.size() - 1) + " more";
                 for (TransitEngine.Transit t : list) {
                     if (more.length() > 0) more.append("\n");
                     more.append(byNatal ? t.lineFromMover(houses) : t.line(houses));
@@ -145,7 +147,7 @@ public final class Notifier {
 
             Notification n = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(planet, list)))
-                    .setLargeIcon(largeIcon(top))
+                    .setLargeIcon(largeIcon(top, byNatal))
                     .setSubText(allSky ? "In the sky" : null)
                     .setContentTitle(title)
                     .setContentText(text)
@@ -371,7 +373,8 @@ public final class Notifier {
      * Shade icon (expanded notification): aspect-colored circle with the aspect written as a row,
      * all in white: moving planet, small aspect symbol, other planet (e.g. ♄ □ ♂).
      */
-    static Icon largeIcon(TransitEngine.Transit t) {
+    /** Planet, aspect, planet on a colored circle; the aspected point goes first when natalFirst. */
+    static Icon largeIcon(TransitEngine.Transit t, boolean natalFirst) {
         int size = 192;
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
@@ -380,10 +383,10 @@ public final class Notifier {
         cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
-        String a = Ephemeris.GLYPHS[t.transiting];
+        String a = Ephemeris.GLYPHS[natalFirst ? t.natal : t.transiting];
         fit(p, a, 52, 60);
         drawCentered(cv, p, a, 46, 96);
-        String b = Ephemeris.GLYPHS[t.natal];
+        String b = Ephemeris.GLYPHS[natalFirst ? t.transiting : t.natal];
         fit(p, b, 52, 60);
         drawCentered(cv, p, b, 146, 96);
         drawAspect(cv, t.aspect, 96, 96, 17, 6.5f, Color.WHITE);
