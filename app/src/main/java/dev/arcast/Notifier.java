@@ -83,40 +83,58 @@ public final class Notifier {
 
         boolean byNatal = s.groupBy == Settings.GROUP_NATAL;   // show the aspected point first
 
-        // 1) One-time "exact" alerts, per aspect (Moon included). Alerts still showing are redrawn
-        //    quietly, so they follow the current grouping (e.g. natal planet as the icon).
+        // 1) One-time "exact" alerts, per aspect (Moon included).
+        //    While the aspect is exact, the alert sits on the high-priority "Exact" channel. Once it
+        //    passes, it is moved quietly to the normal channel so it no longer outranks the groups
+        //    (and the status bar shows the busiest group first). Alerts still showing are redrawn
+        //    to follow the current grouping, and alerts for aspects no longer tracked are removed.
         java.util.Map<Integer, Long> shownWhen = new java.util.HashMap<>();
+        java.util.Map<Integer, String> shownGroup = new java.util.HashMap<>();
         for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
             shownWhen.put(sbn.getId(), sbn.getNotification().when);
+            shownGroup.put(sbn.getId(), sbn.getNotification().getGroup());
         }
+        Set<Integer> keepExact = new HashSet<>();
         long nowMs = System.currentTimeMillis();
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
             allKeys.add(key);
-            int id = ("x" + key).hashCode();
+            int idHot = ("x" + key).hashCode(), idDone = ("y" + key).hashCode();
+            Long seen = shownWhen.containsKey(idHot) ? shownWhen.get(idHot) : shownWhen.get(idDone);
             boolean fresh = t.isExact() && !exactDone.contains(key);
-            boolean stillShown = !fresh && exactDone.contains(key) && shownWhen.containsKey(id);
-            if (fresh || stillShown) {
-                exactDone.add(key);
-                long firstShown = fresh ? nowMs : shownWhen.get(id);
-                long left = Math.max(60_000L, firstShown + 24 * 3600_000L - nowMs);
-                Notification x = new Notification.Builder(c, CHANNEL_EXACT)
-                        .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
-                                java.util.Collections.singletonList(t))))
-                        .setLargeIcon(largeIcon(t, byNatal))
-                        .setContentTitle("Exact · " + t.symbolTitle(houses, byNatal))
-                        .setContentText(t.sentence(byNatal))
-                        .setStyle(new Notification.BigTextStyle().bigText(t.sentence(byNatal) + "\n" + t.positions(byNatal)))
-                        .setColor(aspectColor(t.aspect))
-                        .setAutoCancel(true)
-                        .setGroup("x" + key)   // own group: keeps Android from bundling it (see below)
-                        .setWhen(firstShown)
-                        .setOnlyAlertOnce(true)
-                        .setTimeoutAfter(left)
-                        .setContentIntent(open)
-                        .build();
-                nm.notify(id, x);
+            boolean stillShown = !fresh && exactDone.contains(key) && seen != null;
+            if (!fresh && !stillShown) continue;
+            exactDone.add(key);
+            boolean hot = t.isExact();
+            long firstShown = fresh ? nowMs : seen;
+            long left = Math.max(60_000L, firstShown + 24 * 3600_000L - nowMs);
+            Notification.Builder b = new Notification.Builder(c, hot ? CHANNEL_EXACT : CHANNEL)
+                    .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
+                            java.util.Collections.singletonList(t))))
+                    .setLargeIcon(largeIcon(t, byNatal))
+                    .setContentTitle((hot ? "Exact · " : "Was exact · ") + t.symbolTitle(houses, byNatal))
+                    .setContentText(t.sentence(byNatal))
+                    .setStyle(new Notification.BigTextStyle().bigText(t.sentence(byNatal) + "\n" + t.positions(byNatal)))
+                    .setColor(aspectColor(t.aspect))
+                    .setAutoCancel(true)
+                    .setGroup("x" + key)   // own group: keeps Android from bundling it (see below)
+                    .setWhen(firstShown)
+                    .setOnlyAlertOnce(true)
+                    .setTimeoutAfter(left)
+                    .setContentIntent(open);
+            if (!hot) {
+                // Moving channels means a new notification; keep it from making a sound.
+                b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+                if (android.os.Build.VERSION.SDK_INT >= 31) b.setSilent(true);
             }
+            int id = hot ? idHot : idDone;
+            nm.cancel(hot ? idDone : idHot);
+            nm.notify(id, b.build());
+            keepExact.add(id);
+        }
+        for (Map.Entry<Integer, String> e : shownGroup.entrySet()) {
+            String grp = e.getValue();
+            if (grp != null && grp.startsWith("x") && !keepExact.contains(e.getKey())) nm.cancel(e.getKey());
         }
 
         // 2) Ongoing notifications, one per group (moving planet or aspected point): no Moon, only within
