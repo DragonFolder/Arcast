@@ -39,7 +39,7 @@ final class UpcomingTab extends Ui {
     private TextView monthTitle;
     private LinearLayout grid, dayList;
     private int year, month, selDay;     // shown month (0-based) and selected day of month
-    private int selRow = -1;             // the slow transit picked on the Slow transits screen; -1 picks one in orb now
+    private int selRow = -1;             // the slow transit tapped on the Slow transits screen, shaded while its dates show; -1 none
     private boolean started;
 
     /** Events per month (key year * 12 + month), worked out in the background. */
@@ -444,49 +444,30 @@ final class UpcomingTab extends Ui {
         boolean names = s.showNames;
         long now = System.currentTimeMillis();
         List<List<AspectSpans.Span>> rows = AspectSpans.rows(spans);
-        if (selRow < 0 || selRow >= rows.size()) selRow = rowNow(rows, now);
+        if (selRow >= rows.size()) selRow = -1;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(4), 0, dp(4));
         grid.addView(new SpanViews.SlowYear(a, rows, from.getTimeInMillis(), now, names, fg(), selRow,
-                i -> { selRow = i; drawSlow(); }), lp);
-        // the picked transit's dates under the chart
-        List<AspectSpans.Span> row = rows.get(selRow);
-        SimpleDateFormat dmy = new SimpleDateFormat("d MMM yyyy", Locale.getDefault());
-        LinearLayout col = column();
-        col.setPadding(0, dp(10), 0, dp(6));
-        TextView title = text(spanTitle(row.get(0), names), 16);
-        title.setTextColor(SpanViews.color(row.get(0).aspect));
-        col.addView(title);
-        StringBuilder desc = new StringBuilder(spanTitle(row.get(0), true));
-        for (AspectSpans.Span sp : row) {
-            String when = inOrbLine(sp, dmy);
-            TextView w = text(when, 13);
-            w.setAlpha(sp.end < now ? 0.45f : 0.75f);
-            w.setPadding(0, dp(4), 0, 0);
-            col.addView(w);
-            desc.append(", ").append(when);
-            String ex = exactLine(sp, dmy);
-            if (ex.isEmpty()) continue;
-            TextView x = text(ex, 13);
-            x.setAlpha(sp.end < now ? 0.45f : 0.9f);
-            col.addView(x);
-            desc.append(", ").append(ex);
-        }
-        col.setContentDescription(desc);
-        dayList.addView(col);
+                i -> { selRow = i; drawSlow(); showRow(rows.get(i)); }), lp);
     }
 
-    /** The first row in orb now, else the first one still to come, else the first. */
-    static int rowNow(List<List<AspectSpans.Span>> rows, long now) {
-        int ahead = -1;
-        for (int i = 0; i < rows.size(); i++) {
-            for (AspectSpans.Span sp : rows.get(i)) {
-                if (sp.start <= now && sp.end > now) return i;
-                if (ahead < 0 && sp.start > now) ahead = i;
-            }
+    /** A slow transit's dates, in a box over the chart, wherever the screen is scrolled. */
+    private void showRow(List<AspectSpans.Span> row) {
+        SimpleDateFormat dmy = new SimpleDateFormat("d MMM yyyy", Locale.getDefault());
+        StringBuilder msg = new StringBuilder();
+        for (AspectSpans.Span sp : row) {
+            if (msg.length() > 0) msg.append("\n\n");
+            msg.append(inOrbLine(sp, dmy));
+            String ex = exactLine(sp, dmy);
+            msg.append("\n").append(ex.isEmpty() ? "Not exact in this stretch" : ex);
         }
-        return Math.max(0, ahead);
+        new android.app.AlertDialog.Builder(a)
+                .setTitle(spanTitle(row.get(0), s.showNames))
+                .setMessage(msg)
+                .setPositiveButton("OK", null)
+                .setOnDismissListener(d -> { selRow = -1; if (slowView) drawSlow(); })
+                .show();
     }
 
     private TextView quiet(String msg) {

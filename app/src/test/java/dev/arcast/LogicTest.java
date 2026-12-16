@@ -820,9 +820,6 @@ public class LogicTest {
         assertEquals(2, rows.size());
         assertTrue(rows.get(0).get(0) == slow && rows.get(0).get(1) == back);   // same transit, one row
         assertTrue(rows.get(1).get(0) == other);
-        assertEquals(0, UpcomingTab.rowNow(rows, 100));      // Pluto's in orb
-        assertEquals(1, UpcomingTab.rowNow(rows, 5500));     // only Saturn's in orb
-        assertEquals(0, UpcomingTab.rowNow(rows, 8000));     // Pluto comes back next
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US);
         f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
         assertEquals("In orb 1 Jan 1970 – 1 Jan 1970", UpcomingTab.inOrbLine(slow, f));
