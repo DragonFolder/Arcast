@@ -305,7 +305,21 @@ final class SpanViews {
                     float xe = x(e);
                     if (xe > lx - 6 * dp && xe < lx + lw + 6 * dp) lx = xe + 8 * dp;
                 }
-                if (lx + lw < xb - 10 * dp) c.drawText(lab, lx, cy - (p.descent() + p.ascent()) / 2, p);
+                if (lx + lw < xb - 10 * dp) {
+                    c.drawText(lab, lx, cy - (p.descent() + p.ascent()) / 2, p);
+                } else {                                   // too short: the label goes before the bar
+                    p.setTextSize(10 * sp1);
+                    float dateW = sp.start > from ? p.measureText(dayOf(sp.start)) + 8 * dp : 4 * dp;
+                    p.setTextSize(11 * sp1);
+                    String out = UpcomingTab.barLabel(sp, names);
+                    float ox = xa - dateW;
+                    if (names && ox - p.measureText(out) < 0) out = UpcomingTab.barLabel(sp, false);
+                    if (ox - p.measureText(out) >= 0) {
+                        p.setTextAlign(Paint.Align.RIGHT);
+                        p.setColor(alpha(fg, 0xD0));
+                        c.drawText(out, ox, cy - (p.descent() + p.ascent()) / 2, p);
+                    }
+                }
                 for (long e : sp.exacts) {
                     if (e < from || e >= to) continue;
                     p.setColor(Color.WHITE);
