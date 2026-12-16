@@ -142,6 +142,21 @@ tap_prefix "Show planet names"; shot settings-names-off 2
 tap_text "Save"; sleep 3
 shade_shots symbols
 
+# ---- The widget on other days: set the phone's clock, open the app (which redraws the widget), look ----
+widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
+  adb shell date "$2"
+  adb shell am start -n $PKG/.MainActivity; sleep 3
+  adb shell input keyevent KEYCODE_HOME
+  shot "widget-$1" 5
+}
+adb root; sleep 3; adb wait-for-device
+adb shell settings put global auto_time 0
+widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
+widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
+widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)
+adb shell settings put global auto_time 1
+adb unroot; sleep 3; adb wait-for-device
+
 # ---- First-run setup, from a fresh install ----
 adb shell pm clear $PKG
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS

@@ -1,18 +1,22 @@
 package dev.arcast;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
- * What the home-screen widget shows, like a weather forecast: the aspects in effect now (tightest
- * first) with when each goes exact or leaves orb, a one-line summary of the "conditions", the Moon,
- * and the next few events this week. Pure Java, so it can be tested on the JVM.
+ * What the home-screen widget shows, like a weather forecast ("Today's sky"): the one aspect acting
+ * most strongly right now, with when it goes exact; the natal point that's busiest (in the most
+ * aspects); and the next rarer sky events (full and new Moons, eclipses, stations, sign changes).
+ * Pure Java, so it can be tested on the JVM.
  */
 final class Forecast {
     static final long MIN = 60_000L, HOUR = 3_600_000L, DAY = 86_400_000L, WEEK = 7 * DAY;
+
+    /** How far ahead the event row looks, and how many events it can hold. */
+    static final long EVENT_WINDOW = 35 * DAY;
+    static final int MAX_EVENTS = 2;
 
     /** One aspect in effect now, with its timing. */
     static final class Row {
@@ -27,48 +31,110 @@ final class Forecast {
     long now;
     /** False when there's nothing to compute yet (no birth data, and not in sky-only mode). */
     boolean ready;
-    final List<Row> rows = new ArrayList<>();
-    /** Counts over every aspect in effect now (not only the rows shown). */
-    int total, hard, soft, exact;
-    /** The next few events within a week: sky events the user gets notified about, and transits starting. */
-    final List<Sky.Event> coming = new ArrayList<>();
+    /** The aspect acting most strongly now (exact or applying, ranked by {@link #score}); null if none. */
+    Row top;
+    /** How many aspects are in effect now (applying or separating). */
+    int total;
+    /**
+     * The natal point in the most aspects right now (or, with no natal aspects, i.e. sky-only, the
+     * planet in the most sky aspects), and how many. -1 when no point is in two or more.
+     */
+    int busiest = -1, busiestCount;
+    boolean busiestNatal;
+    /** The next rarer sky events, soonest first, from the start of today. */
+    final List<Sky.Event> events = new ArrayList<>();
     int phase, litPercent, moonSign;
+    /** Moon–Sun elongation, 0–360: under 180 the Moon is waxing. */
+    double elongation;
 
-    static final int MAX_COMING = 3;
-
-    static Forecast make(Settings s, long now, int maxRows) {
+    static Forecast make(Settings s, long now) {
         Forecast f = new Forecast();
         f.now = now;
+        f.elongation = Sky.elongation(now);
         f.phase = Sky.phaseIndex(now);
         f.litPercent = (int) Math.round(Sky.illumination(now) * 100);
         f.moonSign = Ephemeris.signOf(TransitEngine.skyPoints(s, now)[Ephemeris.MOON]);
         f.ready = s.canRun();
+        f.events.addAll(events(s, now));
         if (!f.ready) return f;
 
         List<TransitEngine.Transit> all = TransitEngine.find(s, now);
-        Set<String> active = new HashSet<>();
-        List<Row> candidates = new ArrayList<>();
-        for (TransitEngine.Transit t : all) {
-            active.add(t.key());
-            int kind = TransitEngine.ASPECT_KIND[t.aspect];
-            if (kind == 2 || kind == 3) f.hard++;
-            else if (kind == 1 || kind == 4) f.soft++;
-            Row r = new Row();
-            r.t = t;
-            r.exactNow = t.isExact();
-            if (r.exactNow) f.exact++;
-            candidates.add(r);
-        }
         f.total = all.size();
-        // Exact ones first, then the tightest orb (the list is already in orb order; the sort is stable)
-        Collections.sort(candidates, (a, b) -> Boolean.compare(b.exactNow, a.exactNow));
-        for (int i = 0; i < Math.min(maxRows, candidates.size()); i++) {
-            Row r = candidates.get(i);
-            time(s, r, now);
-            f.rows.add(r);
+        TransitEngine.Transit best = null;
+        for (TransitEngine.Transit t : all) {
+            if (!live(t)) continue;
+            if (best == null || score(t) < score(best)) best = t;
         }
-        f.coming.addAll(coming(s, now, now + WEEK, active));
+        if (best != null) {
+            f.top = new Row();
+            f.top.t = best;
+            f.top.exactNow = best.isExact();
+            time(s, f.top, now);
+        }
+        busiest(f, all);
         return f;
+    }
+
+    // ---------- ranking ----------
+
+    /** Only aspects that are exact now or still applying count for the top slot. */
+    static boolean live(TransitEngine.Transit t) {
+        return t.isExact() || t.applying;
+    }
+
+    /**
+     * How much a moving body counts: slow planets more, because their aspects last and matter more;
+     * the Moon least, because its aspects pass in hours.
+     */
+    static double weight(int body) {
+        switch (body) {
+            case Ephemeris.MOON: return 0.5;
+            case Ephemeris.SUN: case Ephemeris.MERCURY: case Ephemeris.VENUS: return 1;
+            case Ephemeris.MARS: return 1.5;
+            case Ephemeris.URANUS: case Ephemeris.NEPTUNE: case Ephemeris.PLUTO: return 2.5;
+            default: return 2;   // Jupiter, Saturn, Chiron, the Node
+        }
+    }
+
+    /** The personal points of a chart: the Sun to Mars, the Ascendant and the Midheaven. */
+    static boolean personal(int point) {
+        return point <= Ephemeris.MARS || point == Ephemeris.ASC || point == Ephemeris.MC;
+    }
+
+    /**
+     * Lower is stronger: the orb divided by the moving planet's weight, and by 1.5 more when it
+     * touches a personal natal point. For an aspect between two sky planets, the faster one counts.
+     */
+    static double score(TransitEngine.Transit t) {
+        int mover = t.sky ? faster(t.transiting, t.natal) : t.transiting;
+        double w = weight(mover);
+        if (!t.sky && personal(t.natal)) w *= 1.5;
+        return t.orb / w;
+    }
+
+    /** Counts aspects by natal point (or, sky-only, by planet) and keeps the busiest, if it has 2+. */
+    static void busiest(Forecast f, List<TransitEngine.Transit> all) {
+        boolean natal = false;
+        for (TransitEngine.Transit t : all) if (!t.sky) { natal = true; break; }
+        int[] count = new int[Ephemeris.NAMES.length];
+        for (TransitEngine.Transit t : all) {
+            if (natal) {
+                if (!t.sky) count[t.natal]++;
+            } else {
+                count[t.transiting]++;
+                count[t.natal]++;
+            }
+        }
+        int best = -1;
+        for (int p = 0; p < count.length; p++) {
+            if (count[p] < 2) continue;
+            if (best < 0 || count[p] > count[best] || (count[p] == count[best] && personal(p) && !personal(best))) best = p;
+        }
+        f.busiestNatal = natal;
+        if (best >= 0) {
+            f.busiest = best;
+            f.busiestCount = count[best];
+        }
     }
 
     // ---------- timing of an aspect in effect ----------
@@ -95,7 +161,7 @@ final class Forecast {
         return 540 * DAY;                                // slow planets can stay in orb for a year or more
     }
 
-    private static int faster(int a, int b) {
+    static int faster(int a, int b) {
         // Lower index = faster, except Chiron (13) which is slow; the Moon (1) is the fastest of all
         if (a == Ephemeris.MOON || b == Ephemeris.MOON) return Ephemeris.MOON;
         int ka = a == Ephemeris.CHIRON ? Ephemeris.SATURN : a;
@@ -113,7 +179,7 @@ final class Forecast {
         Sky.F g = x -> Sky.exactFn(sep(s, t, x), A);
         Sky.F h = x -> Sky.orbFn(sep(s, t, x), A) - allowed;
         double gPrev = g.at(now);
-        // While it's exact now, skip the crossing just ahead: the row already says "exact now"
+        // While it's exact now, skip the crossing just ahead: the widget already says "exact now"
         boolean skipFirst = r.exactNow;
         for (long x = now + step; x <= end; x += step) {
             double d = sep(s, t, x);
@@ -130,41 +196,35 @@ final class Forecast {
         }
     }
 
-    // ---------- this week ----------
+    // ---------- rarer sky events ----------
 
-    /**
-     * The next events in [from, to]: the sky events the user has notifications on for, slow transits
-     * coming into orb, and fast transits going exact that aren't in effect yet. Soonest first.
-     */
-    static List<Sky.Event> coming(Settings s, long from, long to, Set<String> active) {
-        List<Sky.Event> ev = new ArrayList<>();
-        if (s.notifStations) ev.addAll(Sky.stations(s, from, to));
-        for (Sky.Event e : Sky.lunations(s, from, to, s.notifQuarters)) {
-            boolean keep;
-            if (e.type == Sky.SOLAR_ECLIPSE || e.type == Sky.LUNAR_ECLIPSE) keep = s.notifEclipses || s.notifLunations;
-            else if (e.type == Sky.NEW_MOON || e.type == Sky.FULL_MOON) keep = s.notifLunations;
-            else keep = s.notifQuarters;
-            if (keep) ev.add(e);
-        }
-        for (Sky.Event e : Sky.ingresses(s, from, to, false)) {
-            if (Sky.slow(e.body) ? s.notifSlowIngress : s.notifFastIngress) ev.add(e);
-        }
-        if (s.aspectMode != Settings.MODE_SKY && s.hasBirth()) {
-            for (Sky.Event e : Sky.transits(s, from, to)) {
-                String key = "n" + e.body + "-" + e.aspect + "-" + e.natal;
-                if (e.type == Sky.TRANSIT_BEGIN
-                        || (e.type == Sky.TRANSIT_EXACT && !Sky.slow(e.body) && !active.contains(key))) ev.add(e);
-            }
-        }
-        Collections.sort(ev);
-        return ev.size() > MAX_COMING ? new ArrayList<>(ev.subList(0, MAX_COMING)) : ev;
+    /** Midnight at the start of the local day that holds t. */
+    static long startOfDay(long t) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
     }
 
-    /** Status-bar style balance badge: ● all hard, ○ all soft, ◐ mixed, ⊙ only conjunctions/quincunxes. */
-    String badge() {
-        if (hard > 0 && soft > 0) return "◐";
-        if (hard > 0) return "●";
-        if (soft > 0) return "○";
-        return "⊙";
+    /**
+     * Full and new Moons, eclipses, stations, and sign changes (not the Moon's), from the start of
+     * today to {@link #EVENT_WINDOW} ahead. The soonest {@link #MAX_EVENTS}. These show whatever the
+     * notification settings are: the widget is the forecast, notifications are the alerts.
+     */
+    static List<Sky.Event> events(Settings s, long now) {
+        long from = startOfDay(now), to = now + EVENT_WINDOW;
+        List<Sky.Event> ev = new ArrayList<>();
+        ev.addAll(Sky.stations(s, from, to));
+        ev.addAll(Sky.lunations(s, from, to, false));
+        ev.addAll(Sky.ingresses(s, from, to, false));
+        Collections.sort(ev);
+        return ev.size() > MAX_EVENTS ? new ArrayList<>(ev.subList(0, MAX_EVENTS)) : ev;
+    }
+
+    static boolean eclipse(Sky.Event e) {
+        return e.type == Sky.SOLAR_ECLIPSE || e.type == Sky.LUNAR_ECLIPSE;
     }
 }
