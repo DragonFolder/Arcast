@@ -42,7 +42,7 @@ public final class Sky {
             return type + ":" + body + ":" + aspect + ":" + natal + ":" + (time / (6 * HOUR));
         }
 
-        private String deg() {
+        String deg() {
             if (Double.isNaN(lon)) return "";
             double d = lon % 30;
             int whole = (int) Math.floor(d);
