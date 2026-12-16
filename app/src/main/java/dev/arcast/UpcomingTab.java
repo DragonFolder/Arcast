@@ -112,7 +112,7 @@ final class UpcomingTab extends Ui {
             TextView t = text(tm.format(new java.util.Date(e.time)), 13);
             t.setAlpha(e.time < now ? 0.4f : 0.7f);
             t.setTypeface(Typeface.MONOSPACE);
-            r.addView(t, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+            r.addView(t, new LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout col = column();
             TextView sym = text(e.symbols(), 16);
             col.addView(sym);
