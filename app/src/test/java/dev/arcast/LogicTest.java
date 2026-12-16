@@ -330,6 +330,8 @@ public class LogicTest {
         assertTrue(UpcomingTab.title(t, true).contains("natal"));
         assertEquals("exact", UpcomingTab.sub(t, false));
         assertEquals("Square · exact", UpcomingTab.sub(t, true));
+        t.natal = Ephemeris.MC;
+        assertTrue(UpcomingTab.title(t, true).endsWith("natal MC"));      // not "MC MC"
         Sky.Event sky = ev(Sky.INGRESS, 1);
         assertEquals("", UpcomingTab.sub(sky, true));
     }

@@ -382,11 +382,15 @@ final class UpcomingTab extends Ui {
             case Sky.SOLAR_ECLIPSE: return "● Solar eclipse " + e.deg();
             case Sky.LUNAR_ECLIPSE: return "○ Lunar eclipse " + e.deg();
             case Sky.TRANSIT_BEGIN: case Sky.TRANSIT_EXACT: case Sky.TRANSIT_END:
-                return Ephemeris.GLYPHS[e.body] + " " + NotifText.shortName(e.body) + " "
-                        + TransitEngine.ASPECT_GLYPHS[e.aspect] + " natal "
-                        + Ephemeris.GLYPHS[e.natal] + " " + NotifText.shortName(e.natal);
+                return point(e.body) + " " + TransitEngine.ASPECT_GLYPHS[e.aspect] + " natal " + point(e.natal);
             default: return e.title(true);
         }
+    }
+
+    /** "☉ Sun", but just "Asc" or "MC" for the angles, whose glyphs are already letters. */
+    static String point(int b) {
+        if (b == Ephemeris.ASC || b == Ephemeris.MC) return NotifText.shortName(b);
+        return Ephemeris.GLYPHS[b] + " " + NotifText.shortName(b);
     }
 
     /** A short second line: where a transit stands, or the natal point a sky event falls on. */
