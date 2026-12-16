@@ -10,11 +10,16 @@ on:
   workflow_dispatch:
     inputs:
       apk_branch:
-        description: "Branch holding the APK to test (apk = main's build, apk-preview = another branch's)"
+        description: "Branch holding the APK to test (apk = main's build, apk-<branch> = another branch's)"
         default: apk
 
 permissions:
   contents: write
+
+# One emulator run per APK at a time, so two runs never push the same screens branch at once.
+concurrency:
+  group: ui-screens-${{ inputs.apk_branch || (github.event.workflow_run.head_branch == 'main' && 'apk') || format('apk-{0}', github.event.workflow_run.head_branch) }}
+  cancel-in-progress: false
 
 jobs:
   screens:
@@ -26,16 +31,20 @@ jobs:
         with:
           fetch-depth: 1
       - name: Get the latest APK
+        env:
+          # Passed through the environment, not pasted into the script, since branch names are free text
+          INPUT_APK_BRANCH: ${{ inputs.apk_branch }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          # main's builds are on "apk" and their screens go to "screens"; other branches' builds are
-          # on "apk-preview" and their screens go to "screens-preview".
-          APK_BRANCH="${{ inputs.apk_branch }}"
+          # main's builds are on "apk" and their screens go to "screens"; another branch's build is on
+          # "apk-<branch>" and its screens go to "screens-<branch>".
+          APK_BRANCH="$INPUT_APK_BRANCH"
           if [ -z "$APK_BRANCH" ]; then
             APK_BRANCH=apk
-            if [ "${{ github.event.workflow_run.head_branch }}" != "main" ]; then APK_BRANCH=apk-preview; fi
+            if [ "$HEAD_BRANCH" != "main" ]; then APK_BRANCH="apk-${HEAD_BRANCH//\//-}"; fi
           fi
           SCREENS_BRANCH=screens
-          if [ "$APK_BRANCH" != "apk" ]; then SCREENS_BRANCH=screens-preview; fi
+          if [ "$APK_BRANCH" != "apk" ]; then SCREENS_BRANCH="screens-${APK_BRANCH#apk-}"; fi
           echo "SCREENS_BRANCH=$SCREENS_BRANCH" >> "$GITHUB_ENV"
           git fetch -q origin "$APK_BRANCH"
           git show FETCH_HEAD:Arcast.apk > Arcast.apk

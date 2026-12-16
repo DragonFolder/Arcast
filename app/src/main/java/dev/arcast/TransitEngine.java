@@ -35,6 +35,15 @@ public final class TransitEngine {
         public double transitLon, otherLon;
         public int houseA, houseB;   // natal houses (1-12) of the two points; 0 = unknown / not shown
         public double maxOrb;        // the orb allowed for this aspect (used for the notification orb)
+        /** The moment this was worked out. */
+        public long at;
+        /** How fast the orb is changing, degrees a day: negative while applying. */
+        public double orbRate;
+        /**
+         * The real exact moment, when it's close: the next one while applying (if it comes within
+         * {@link #EXACT_AHEAD}), or the one just passed while it's still within the exact orb. -1 otherwise.
+         */
+        public long exactAt = -1;
 
         public String key() { return (sky ? "s" : "n") + transiting + "-" + aspect + "-" + natal; }
 
@@ -164,14 +173,29 @@ public final class TransitEngine {
                     + " at " + Ephemeris.format(otherLon).trim();
         }
 
+        /**
+         * Exact from the moment the aspect perfects (or, if it stops short at a station, from its
+         * closest approach) for as long as it stays within the exact orb. Never before: an aspect
+         * still applying is only exact in the last {@link #EXACT_EARLY} before its exact moment,
+         * which covers a wake-up alarm going off a little early.
+         */
         public boolean isExact() {
             double th = exactThreshold(transiting);
             if (sky) th = Math.max(th, exactThreshold(natal));
-            return orb <= th;
+            if (orb > th) return false;
+            if (!applying) return true;
+            return exactAt >= 0 && exactAt - at <= EXACT_EARLY;
         }
 
         @Override public int compareTo(Transit o) { return Double.compare(orb, o.orb); }
     }
+
+    /** How far ahead the exact moment is worked out (and a check scheduled for it). */
+    static final long EXACT_AHEAD = 2 * 86_400_000L;
+    /** An applying aspect counts as exact this close to its exact moment. */
+    static final long EXACT_EARLY = 2 * 60_000L;
+    /** Half the time span over which the orb's rate of change is measured. */
+    private static final long RATE_H = 3_600_000L;
 
     private TransitEngine() {}
 
@@ -258,7 +282,11 @@ public final class TransitEngine {
     public static List<Transit> find(Settings s, long nowUtc) {
         List<Transit> result = new ArrayList<>();
         double[] now = skyPoints(s, nowUtc);
-        double[] later = skyPoints(s, nowUtc + 3 * 3600_000L);
+        // Applying or separating comes from which way the orb is moving right now (positions an hour
+        // either side). Comparing with a later orb instead gets it wrong near exact, when the planet
+        // has passed exact by the later time.
+        double[] before = skyPoints(s, nowUtc - RATE_H);
+        double[] after = skyPoints(s, nowUtc + RATE_H);
         boolean[] retro = retrograde(s, nowUtc);
         boolean[] natalRetro = s.hasBirth() ? retrograde(s, s.birthUtcMillis) : new boolean[Ephemeris.CHIRON + 1];
         int aspects = s.minorAspects ? ASPECT_ANGLES.length : FIRST_MINOR;
@@ -275,7 +303,8 @@ public final class TransitEngine {
                 for (int n = 0; n < natal.length; n++) {
                     if (Double.isNaN(natal[n])) continue;
                     double sep = separation(now[t], natal[n]);
-                    double sepLater = separation(later[t], natal[n]);
+                    double d = Sky.wrap(now[t] - natal[n]);
+                    double dRate = Sky.wrap(after[t] - before[t]) * 86_400_000.0 / (2 * RATE_H);
                     for (int a = 0; a < aspects; a++) {
                         double orb = Math.abs(sep - ASPECT_ANGLES[a]);
                         double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
@@ -286,11 +315,11 @@ public final class TransitEngine {
                             tr.natal = n;
                             tr.aspect = a;
                             tr.orb = orb;
-                            tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
                             tr.retro = retro[t];
                             tr.otherRetro = canRetro(n) && natalRetro[n];
                             tr.transitLon = now[t];
                             tr.otherLon = natal[n];
+                            timing(s, tr, nowUtc, d, dRate);
                             if (cusps != null) {
                                 tr.houseA = Ephemeris.houseOf(now[t], cusps);
                                 // the Ascendant and Midheaven are house cusps themselves
@@ -316,7 +345,9 @@ public final class TransitEngine {
                     double limit = Math.max(orbLimit(s, p1), orbLimit(s, p2));
                     if (p1 == Ephemeris.MOON || p2 == Ephemeris.MOON) limit = Math.min(limit, 1.0);
                     double sep = separation(now[p1], now[p2]);
-                    double sepLater = separation(later[p1], later[p2]);
+                    double d = Sky.wrap(now[p1] - now[p2]);
+                    double dRate = Sky.wrap((after[p1] - after[p2]) - (before[p1] - before[p2]))
+                            * 86_400_000.0 / (2 * RATE_H);
                     for (int a = 0; a < aspects; a++) {
                         double orb = Math.abs(sep - ASPECT_ANGLES[a]);
                         double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
@@ -328,11 +359,11 @@ public final class TransitEngine {
                             tr.natal = p2;
                             tr.aspect = a;
                             tr.orb = orb;
-                            tr.applying = Math.abs(sepLater - ASPECT_ANGLES[a]) < orb;
                             tr.retro = retro[p1];
                             tr.otherRetro = retro[p2];
                             tr.transitLon = now[p1];
                             tr.otherLon = now[p2];
+                            timing(s, tr, nowUtc, d, dRate);
                             if (cusps != null) {
                                 tr.houseA = Ephemeris.houseOf(now[p1], cusps);
                                 tr.houseB = Ephemeris.houseOf(now[p2], cusps);
@@ -345,6 +376,51 @@ public final class TransitEngine {
         }
         Collections.sort(result);
         return result;
+    }
+
+    /**
+     * Fills in applying/separating and, when it's close, the exact moment. {@code d} is the signed
+     * separation (moving point minus the other, −180..180] and {@code dRate} how fast it changes, in
+     * degrees a day.
+     */
+    private static void timing(Settings s, Transit tr, long now, double d, double dRate) {
+        double A = ASPECT_ANGLES[tr.aspect];
+        tr.at = now;
+        tr.orbRate = orbSlope(d, A) * dRate;
+        tr.applying = tr.orbRate < 0;
+        double speed = Math.abs(tr.orbRate);
+        if (speed < 1e-9) return;
+        long toExact = (long) (tr.orb / speed * 86_400_000.0);   // straight-line guess, refined below
+        if (tr.applying) {
+            if (toExact > EXACT_AHEAD) return;
+            tr.exactAt = exactBetween(s, tr, now, now + toExact + toExact / 2 + 3_600_000L);
+        } else if (tr.isExact()) {
+            tr.exactAt = exactBetween(s, tr, now - toExact - toExact / 2 - 3_600_000L, now);
+        }
+    }
+
+    /** d(orb)/d(separation): which way the orb moves when the signed separation grows. */
+    static double orbSlope(double d, double A) {
+        if (A == 0) return Math.signum(d);
+        if (A == 180) return -Math.signum(d);
+        return Math.signum(Math.abs(d) - A) * Math.signum(d);
+    }
+
+    /** The exact moment between a and b (to ~30 s), or -1 if the aspect doesn't perfect in between. */
+    static long exactBetween(Settings s, Transit tr, long a, long b) {
+        double A = ASPECT_ANGLES[tr.aspect];
+        Sky.F g = x -> Sky.exactFn(signedSep(s, tr, x), A);
+        double ga = g.at(a), gb = g.at(b);
+        if ((ga < 0) == (gb < 0)) return -1;
+        // a sign change far from the aspect is the separation wrapping round, not an exact moment
+        if (Sky.orbFn(signedSep(s, tr, (a + b) / 2), A) > 10) return -1;
+        return Sky.bisect(g, a, b);
+    }
+
+    /** Signed separation of the aspect's two points at time x (the natal point doesn't move). */
+    private static double signedSep(Settings s, Transit tr, long x) {
+        double[] p = skyPoints(s, x);
+        return Sky.wrap(p[tr.transiting] - (tr.sky ? p[tr.natal] : tr.otherLon));
     }
 
     /** Orb under which a transit counts as "exact" (fast movers need a wider window between checks). */
