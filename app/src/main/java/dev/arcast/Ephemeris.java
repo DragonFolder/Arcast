@@ -12,16 +12,20 @@ public final class Ephemeris {
     // Body indices
     public static final int SUN = 0, MOON = 1, MERCURY = 2, VENUS = 3, MARS = 4,
             JUPITER = 5, SATURN = 6, URANUS = 7, NEPTUNE = 8, PLUTO = 9,
-            NODE = 10, ASC = 11, MC = 12, CHIRON = 13;
+            NODE = 10, ASC = 11, MC = 12, CHIRON = 13,
+            /** The South Node (Ketu), always opposite the North Node. Used with Vedic aspects. */
+            KETU = 14;
+    /** Size of the arrays indexed by body. */
+    public static final int BODIES = 15;
 
     public static final String[] NAMES = {
             "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
-            "Uranus", "Neptune", "Pluto", "North Node", "Ascendant", "Midheaven", "Chiron"};
+            "Uranus", "Neptune", "Pluto", "North Node", "Ascendant", "Midheaven", "Chiron", "South Node"};
 
     // ︎ forces text (non-emoji) presentation
     public static final String[] GLYPHS = {
             "☉", "☽", "☿", "♀︎", "♂︎", "♃", "♄",
-            "♅", "♆", "♇", "☊", "AC", "MC", "⚷"};
+            "♅", "♆", "♇", "☊", "AC", "MC", "⚷", "☋"};
 
     // ---------- Nakshatras (sidereal zodiac) ----------
 

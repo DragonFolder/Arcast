@@ -853,4 +853,80 @@ public class LogicTest {
         sp.exacts.add(exact);
         return sp;
     }
+
+    /**
+     * Vedic mode uses graha drishti: every planet casts the 7th aspect, Mars also the 4th and 8th,
+     * Jupiter (and Rahu and Ketu) the 5th and 9th, Saturn the 3rd and 10th, counted forward from the
+     * planet. No Chiron, Uranus, Neptune, Pluto, MC or minor aspects; Ketu sits opposite Rahu.
+     */
+    @Test public void vedicModeUsesGrahaDrishti() {
+        Settings s = sampleChart();
+        s.applyStyle(Settings.STYLE_VEDIC);
+        s.aspectMode = Settings.MODE_BOTH;
+        assertTrue(s.vedicAspects);
+        assertFalse(s.includeChiron || s.outerPlanets || s.minorAspects);
+        double[] natal = TransitEngine.natalPoints(s);
+        assertTrue(Double.isNaN(natal[Ephemeris.MC]));
+        assertTrue(Double.isNaN(natal[Ephemeris.URANUS]) && Double.isNaN(natal[Ephemeris.PLUTO]));
+        assertFalse(Double.isNaN(natal[Ephemeris.KETU]));
+        long t0 = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli();
+        boolean sawMars4th = false, sawSaturn3rd = false, sawJupiter9th = false;
+        for (long t = t0; t < t0 + 730L * 86_400_000L; t += 3L * 86_400_000L) {
+            double[] sky = TransitEngine.skyPoints(s, t);
+            assertEquals(180, Math.abs(Sky.wrap(sky[Ephemeris.KETU] - sky[Ephemeris.NODE])), 1e-9);
+            for (TransitEngine.Transit x : TransitEngine.find(s, t)) {
+                for (int b : new int[]{x.transiting, x.natal}) {
+                    assertTrue(x.title(), b != Ephemeris.CHIRON && b != Ephemeris.URANUS && b != Ephemeris.NEPTUNE
+                            && b != Ephemeris.PLUTO && b != Ephemeris.MC);
+                }
+                boolean allowed = false;
+                for (int a : TransitEngine.aspectsOf(s, x.transiting)) allowed |= a == x.aspect;
+                assertTrue(x.title(), allowed);
+                double A = TransitEngine.ASPECT_ANGLES[x.aspect];
+                if (A < 0) {
+                    // One way: the other point sits -A degrees ahead of the planet that casts it
+                    assertEquals(x.title(), -A, (((x.otherLon - x.transitLon) % 360) + 360) % 360, x.maxOrb + 1e-6);
+                }
+                sawMars4th |= x.transiting == Ephemeris.MARS && x.aspect == TransitEngine.V_4TH;
+                sawSaturn3rd |= x.transiting == Ephemeris.SATURN && x.aspect == TransitEngine.V_3RD;
+                sawJupiter9th |= x.transiting == Ephemeris.JUPITER && x.aspect == TransitEngine.V_9TH;
+            }
+        }
+        assertTrue(sawMars4th && sawSaturn3rd && sawJupiter9th);
+    }
+
+    /** Western mode keeps the angle aspects, both ways round, and never a Vedic one. */
+    @Test public void westernModeKeepsAngleAspects() {
+        Settings s = sampleChart();
+        s.applyStyle(Settings.STYLE_VEDIC);
+        s.applyStyle(Settings.STYLE_WESTERN);       // back again: Chiron and Uranus to Pluto return
+        assertFalse(s.vedicAspects);
+        assertTrue(s.includeChiron && s.outerPlanets);
+        s.aspectMode = Settings.MODE_BOTH;
+        long t0 = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli();
+        for (long t = t0; t < t0 + 365L * 86_400_000L; t += 7L * 86_400_000L) {
+            for (TransitEngine.Transit x : TransitEngine.find(s, t)) {
+                assertTrue(x.title(), x.aspect < TransitEngine.FIRST_VEDIC);
+                assertTrue(x.transiting != Ephemeris.KETU && x.natal != Ephemeris.KETU);
+            }
+        }
+    }
+
+    /** Tapping an aspect explains it in a sentence or two, not just keywords. */
+    @Test public void explainSaysWhatAnAspectMeans() {
+        Settings s = sampleChart();
+        long now = java.time.Instant.parse("2026-12-16T05:30:00Z").toEpochMilli();
+        for (int style : new int[]{Settings.STYLE_WESTERN, Settings.STYLE_VEDIC}) {
+            s.applyStyle(style);
+            s.aspectMode = Settings.MODE_BOTH;
+            List<TransitEngine.Transit> all = TransitEngine.find(s, now);
+            assertFalse(all.isEmpty());
+            for (TransitEngine.Transit x : all) {
+                String e = Meanings.explain(x);
+                assertNotNull(e);
+                assertTrue(x.title() + ": " + e, e.length() > 60 && e.endsWith("."));
+                assertFalse(e.contains("null"));
+            }
+        }
+    }
 }

@@ -44,9 +44,9 @@ final class SettingsTab extends Ui {
     private RadioButton modeNatal, modeSky, modeBoth;
     private CheckBox moonBox;
     private Switch enabledSwitch;
-    private CheckBox housesBox, chironBox, minorBox;
+    private CheckBox housesBox, chironBox, outersBox, minorBox;
     private TextView nakNatal;
-    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin, aspectSpin;
     private Section secBirth, secStyle, secTrack, secNotif, secTiming, secWidget;
     // Simple / Advanced
     private TextView[] modeSeg;
@@ -206,7 +206,8 @@ final class SettingsTab extends Ui {
         secSimpleStyle = collapsible(root, "Kind of astrology", true);
         simpleStyleGroup = new RadioGroup(a);
         simpleWestern = radio(simpleStyleGroup, "Western: tropical zodiac, Placidus houses");
-        simpleVedic = radio(simpleStyleGroup, "Vedic (Jyotish): sidereal zodiac (Lahiri), whole-sign houses");
+        simpleVedic = radio(simpleStyleGroup, "Vedic (Jyotish): sidereal zodiac (Lahiri), whole-sign houses, "
+                + "graha drishti, the seven planets plus Rahu and Ketu");
         simpleStyleCustom = radio(simpleStyleGroup, "Custom (changed in Advanced → Chart style)");
         simpleStyleCustom.setEnabled(false);
         secSimpleStyle.body.addView(simpleStyleGroup);
@@ -248,6 +249,10 @@ final class SettingsTab extends Ui {
         caption(cs, "Lunar node");
         nodeSpin = spinner(new String[]{"Mean node", "True node"});
         cs.addView(nodeSpin);
+        caption(cs, "Aspects");
+        aspectSpin = spinner(new String[]{"Western: by angle (conjunction, square, trine…)",
+                "Vedic: graha drishti (7th house for all; Mars 4th and 8th, Jupiter 5th and 9th, Saturn 3rd and 10th)"});
+        cs.addView(aspectSpin);
         caption(cs, "Decans (shown in the app only)");
         decanSpin = spinner(Ephemeris.DECAN_SYSTEMS);
         cs.addView(decanSpin);
@@ -257,12 +262,19 @@ final class SettingsTab extends Ui {
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
+        aspectSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                updateMinorEnabled();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
         western.setOnClickListener(v -> {
             zodiacSpin.setSelection(Settings.TROPICAL);
             houseSpin.setSelection(Ephemeris.PLACIDUS);
             nodeSpin.setSelection(0);
             if (decanSpin.getSelectedItemPosition() != Ephemeris.DECANS_OFF) decanSpin.setSelection(Ephemeris.DECANS_CHALDEAN);
-            Toast.makeText(a, "Tropical, Placidus, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
+            styleControls(Settings.STYLE_WESTERN);
+            Toast.makeText(a, "Tropical, Placidus, mean node, Western aspects – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
         vedic.setOnClickListener(v -> {
             zodiacSpin.setSelection(Settings.SIDEREAL);
@@ -270,7 +282,8 @@ final class SettingsTab extends Ui {
             houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
             nodeSpin.setSelection(0);
             if (decanSpin.getSelectedItemPosition() != Ephemeris.DECANS_OFF) decanSpin.setSelection(Ephemeris.DECANS_DREKKANA);
-            Toast.makeText(a, "Sidereal (Lahiri), Whole Sign, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
+            styleControls(Settings.STYLE_VEDIC);
+            Toast.makeText(a, "Sidereal (Lahiri), Whole Sign, mean node, graha drishti – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
 
         // ===== 3. What to track =====
@@ -295,8 +308,11 @@ final class SettingsTab extends Ui {
         chironBox = new CheckBox(a);
         chironBox.setText("Chiron ⚷");
         tr.addView(chironBox);
+        outersBox = new CheckBox(a);
+        outersBox.setText("Uranus, Neptune and Pluto ♅ ♆ ♇");
+        tr.addView(outersBox);
         minorBox = new CheckBox(a);
-        minorBox.setText("Minor aspects ⚻ ⚺ ∠ ⚼ (half orb)");
+        minorBox.setText("Minor aspects ⚻ ⚺ ∠ ⚼ (half orb; Western aspects only)");
         tr.addView(minorBox);
 
         caption(tr, "Orbs (°)");
@@ -458,10 +474,12 @@ final class SettingsTab extends Ui {
             if (id == simpleWestern.getId()) {
                 zodiacSpin.setSelection(Settings.TROPICAL);
                 houseSpin.setSelection(Ephemeris.PLACIDUS);
+                styleControls(Settings.STYLE_WESTERN);
             } else if (id == simpleVedic.getId()) {
                 zodiacSpin.setSelection(Settings.SIDEREAL);
                 ayanamsaSpin.setSelection(0);
                 houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
+                styleControls(Settings.STYLE_VEDIC);
             }
         });
         simpleNotifGroup.setOnCheckedChangeListener((g, id) -> {
@@ -477,7 +495,7 @@ final class SettingsTab extends Ui {
         // Save stays pinned under the scrolling settings.
         Button save = new Button(a);
         save.setText("Save");
-        save.setOnClickListener(v -> saveAndCheck());
+        save.setOnClickListener(v -> { if (save()) a.showTab(MainActivity.TAB_TRANSITS); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(dp(16), dp(4), dp(16), dp(8));
@@ -522,7 +540,7 @@ final class SettingsTab extends Ui {
     private void syncSimple() {
         syncing = true;
         int style = Settings.styleOf(zodiacSpin.getSelectedItemPosition(), ayanamsaSpin.getSelectedItemPosition(),
-                houseSpin.getSelectedItemPosition());
+                houseSpin.getSelectedItemPosition(), aspectSpin.getSelectedItemPosition() == 1);
         simpleStyleCustom.setVisibility(style == Settings.STYLE_CUSTOM ? View.VISIBLE : View.GONE);
         (style == Settings.STYLE_WESTERN ? simpleWestern : style == Settings.STYLE_VEDIC ? simpleVedic
                 : simpleStyleCustom).setChecked(true);
@@ -531,6 +549,29 @@ final class SettingsTab extends Ui {
         (level == Settings.NOTIFY_QUIET ? simpleQuiet : level == Settings.NOTIFY_BALANCED ? simpleBalanced
                 : level == Settings.NOTIFY_NONE ? simpleNone : simpleNotifCustom).setChecked(true);
         syncing = false;
+    }
+
+    /** The Vedic and Western presets also set the aspects, Chiron, Uranus–Pluto and minor aspects (unsaved until Save). */
+    private void styleControls(int style) {
+        Settings t = new Settings();
+        t.vedicAspects = aspectSpin.getSelectedItemPosition() == 1;
+        t.includeChiron = chironBox.isChecked();
+        t.outerPlanets = outersBox.isChecked();
+        t.minorAspects = minorBox.isChecked();
+        t.applyStyle(style);
+        aspectSpin.setSelection(t.vedicAspects ? 1 : 0);
+        chironBox.setChecked(t.includeChiron);
+        outersBox.setChecked(t.outerPlanets);
+        minorBox.setChecked(t.minorAspects);
+        updateMinorEnabled();
+    }
+
+    /** Minor aspects are angles, so they only go with Western aspects. */
+    private void updateMinorEnabled() {
+        if (minorBox == null || aspectSpin == null) return;
+        boolean western = aspectSpin.getSelectedItemPosition() == 0;
+        minorBox.setEnabled(western);
+        minorBox.setAlpha(western ? 1f : 0.5f);
     }
 
     /** The notification controls as a scratch Settings (only the notification fields are meaningful). */
@@ -580,6 +621,7 @@ final class SettingsTab extends Ui {
         String mode = s.aspectMode == Settings.MODE_SKY ? "Sky aspects"
                 : s.aspectMode == Settings.MODE_BOTH ? "Natal + sky" : "Transits to natal";
         secTrack.summary.setText(mode + (s.includeMoon ? " · Moon" : "") + (s.includeChiron ? " · Chiron" : "")
+                + (s.outerPlanets ? "" : " · no Uranus–Pluto") + (s.vedicAspects ? " · Rahu, Ketu" : "")
                 + (s.minorAspects ? " · minor aspects" : "")
                 + String.format(Locale.US, " · orbs %s° / %s°", trim(s.orbPersonal), trim(s.orbOuter)));
         secTiming.summary.setText((s.hasHere() ? s.herePlace : s.hasLocation() ? "Birthplace" : "No location")
@@ -769,6 +811,7 @@ final class SettingsTab extends Ui {
         orbOField.setText(String.valueOf(s.orbOuter));
         moonBox.setChecked(s.includeMoon);
         chironBox.setChecked(s.includeChiron);
+        outersBox.setChecked(s.outerPlanets);
         minorBox.setChecked(s.minorAspects);
         enabledSwitch.setChecked(s.enabled);
         if (s.aspectMode == Settings.MODE_SKY) modeSky.setChecked(true);
@@ -780,6 +823,8 @@ final class SettingsTab extends Ui {
         houseSpin.setSelection(s.houseSystem);
         decanSpin.setSelection(s.decans);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
+        aspectSpin.setSelection(s.vedicAspects ? 1 : 0);
+        updateMinorEnabled();
         notifySpin.setSelection(s.notifyOrb);
         nStations.setChecked(s.notifStations);
         nEclipses.setChecked(s.notifEclipses);
@@ -802,27 +847,29 @@ final class SettingsTab extends Ui {
         syncSimple();
         applyMode();
         updateSummaries();
+        savedForm = formKey();
     }
 
     private static double parseOr(String text, double fallback) {
         try { return Double.parseDouble(text.trim()); } catch (Exception e) { return fallback; }
     }
 
-    private void saveAndCheck() {
+    /** Saves the form; false (with a message) when something has to be fixed first. */
+    boolean save() {
         String chartBefore = chartKey(s);
         boolean unknown = timeUnknownBox.isChecked();
         // With no birth chart saved yet, only save one once the date (and the time, or "don't know") is picked.
         boolean birthReady = s.hasBirth() || (datePicked && (timePicked || unknown));
         if (!s.hasBirth() && datePicked && !birthReady) {
             Toast.makeText(a, "Choose your birth time, or tick “I don't know my birth time”.", Toast.LENGTH_LONG).show();
-            return;
+            return false;
         }
         String zone = zoneField.getText().toString().trim();
         if (birthReady) {
             if (!Geo.isZone(zone)) {
                 Toast.makeText(a, "Unknown time zone “" + zone + "”. Use a name like Asia/Manila.",
                         Toast.LENGTH_LONG).show();
-                return;
+                return false;
             }
             s.zoneId = zone;
             s.timeUnknown = unknown;
@@ -840,7 +887,9 @@ final class SettingsTab extends Ui {
         s.orbOuter = Math.max(0.1, Math.min(10, parseOr(orbOField.getText().toString(), 1.5)));
         s.includeMoon = moonBox.isChecked();
         s.includeChiron = chironBox.isChecked();
-        s.minorAspects = minorBox.isChecked();
+        s.outerPlanets = outersBox.isChecked();
+        s.vedicAspects = aspectSpin.getSelectedItemPosition() == 1;
+        s.minorAspects = minorBox.isChecked() && !s.vedicAspects;
         s.enabled = enabledSwitch.isChecked();
         s.aspectMode = modeSky.isChecked() ? Settings.MODE_SKY
                 : modeBoth.isChecked() ? Settings.MODE_BOTH : Settings.MODE_NATAL;
@@ -878,35 +927,100 @@ final class SettingsTab extends Ui {
         else TransitJobService.cancel(a);
         a.refresh();
         updateSummaries();
+        savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
-        a.showTab(MainActivity.TAB_TRANSITS);
+        return true;
+    }
+
+    // ---------- unsaved changes ----------
+
+    /** The form as it was last filled in or saved, to tell whether anything changed since. */
+    private String savedForm;
+
+    /** Everything Save reads, as one string (the widget boxes and Simple/Advanced save at once, so they're left out). */
+    private String formKey() {
+        StringBuilder k = new StringBuilder();
+        k.append(s.year).append('-').append(s.month).append('-').append(s.day).append(' ')
+                .append(s.hour).append(':').append(s.minute).append('|').append(datePicked).append(timePicked).append('|');
+        for (EditText e : new EditText[]{zoneField, placeField, latField, lonField, orbPField, orbOField}) {
+            k.append(e.getText().toString().trim()).append('|');
+        }
+        for (CheckBox b : new CheckBox[]{timeUnknownBox, moonBox, chironBox, outersBox, minorBox, nStations, nEclipses,
+                nLunations, nSlowIngress, nQuarters, nFastIngress, nMoonIngress, nVoid, nHour, quietBox, namesAdvanced}) {
+            k.append(b.isChecked() ? '1' : '0');
+        }
+        k.append('|').append(housesTouched && housesBox.isChecked()).append(enabledSwitch.isChecked())
+                .append(modeSky.isChecked()).append(modeBoth.isChecked()).append('|');
+        for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
+            k.append(sp.getSelectedItemPosition()).append(',');
+        }
+        k.append('|').append(pendingHerePlace);
+        return k.toString();
+    }
+
+    /** True when the form holds changes that Save hasn't stored yet. */
+    boolean hasUnsavedChanges() {
+        return savedForm != null && !savedForm.equals(formKey());
+    }
+
+    /** Puts the form back to what's saved. */
+    void discardChanges() {
+        Settings saved = Settings.load(a);
+        s.year = saved.year; s.month = saved.month; s.day = saved.day;   // the date and time pickers change these directly
+        s.hour = saved.hour; s.minute = saved.minute;
+        datePicked = false;
+        timePicked = false;
+        housesTouched = false;
+        pendingHerePlace = null;
+        pendingHereLat = Double.NaN;
+        pendingHereLon = Double.NaN;
+        placeStatus.setText("");
+        if (!s.hasLocation()) { latField.setText(""); lonField.setText(""); }
+        fillFields();
     }
 
     /** Everything that decides which aspects are found (not how they're shown). */
     static String chartKey(Settings s) {
         return s.birthSet + "|" + s.birthUtcMillis + "|" + s.latitude + "|" + s.longitude + "|" + s.timeUnknown + "|"
                 + s.zodiac + "|" + s.ayanamsa + "|" + s.houseSystem + "|" + s.trueNode + "|" + s.aspectMode + "|"
-                + s.includeMoon + "|" + s.includeChiron + "|" + s.minorAspects + "|" + s.orbPersonal + "|" + s.orbOuter;
+                + s.includeMoon + "|" + s.includeChiron + "|" + s.minorAspects + "|" + s.orbPersonal + "|" + s.orbOuter + "|"
+                + s.vedicAspects + "|" + s.outerPlanets;
+    }
+
+    /** The quick part of a refresh, on the main thread: the widget preview (it works in the background itself) and the alarms line. */
+    void refreshQuick() {
+        if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
+        showAngelAllow();
+    }
+
+    /** Your natal planets as grid cells, worked out off the main thread; null without a birth date. */
+    static final class Natal {
+        final List<String> cells = new ArrayList<>();
+        String nak;   // null outside the sidereal zodiac
+    }
+
+    static Natal computeNatal(MainActivity a) {
+        Settings s = Settings.load(a);
+        if (!s.hasBirth()) return null;
+        Natal n = new Natal();
+        double[] natal = TransitEngine.natalPoints(s);
+        boolean[] natalRetro = TransitEngine.retrograde(s, s.birthUtcMillis);
+        for (int i = 0; i < natal.length; i++) {
+            if (Double.isNaN(natal[i])) continue;
+            boolean r = TransitEngine.canRetro(i) && natalRetro[i];
+            n.cells.add(cellD(s, i, natal[i], r));
+        }
+        if (s.zodiac == Settings.SIDEREAL) n.nak = "Natal Moon nakshatra (janma): " + Ephemeris.nakshatra(natal[Ephemeris.MOON])
+                + (Double.isNaN(natal[Ephemeris.ASC]) ? "" : "\nAscendant nakshatra: " + Ephemeris.nakshatra(natal[Ephemeris.ASC]));
+        return n;
     }
 
     /** Your natal chart grid (and nakshatras in sidereal mode). */
-    void refresh(long now) {
-        if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
-        showAngelAllow();
-        boolean sidereal = s.zodiac == Settings.SIDEREAL;
-        if (s.hasBirth()) {
-            double[] natal = TransitEngine.natalPoints(s);
-            boolean[] natalRetro = TransitEngine.retrograde(s, s.birthUtcMillis);
-            List<String> nc = new ArrayList<>();
-            for (int i = 0; i < natal.length; i++) {
-                if (Double.isNaN(natal[i])) continue;
-                boolean r = TransitEngine.canRetro(i) && natalRetro[i];
-                nc.add(cellD(i, natal[i], r));
-            }
-            fillGrid(natalGrid, nc);
-            nakNatal.setVisibility(sidereal ? View.VISIBLE : View.GONE);
-            if (sidereal) nakNatal.setText("Natal Moon nakshatra (janma): " + Ephemeris.nakshatra(natal[Ephemeris.MOON])
-                    + (Double.isNaN(natal[Ephemeris.ASC]) ? "" : "\nAscendant nakshatra: " + Ephemeris.nakshatra(natal[Ephemeris.ASC])));
+    void showNatal(Natal n) {
+        if (n != null) {
+            fillGrid(natalGrid, n.cells);
+            nakNatal.setVisibility(n.nak != null ? View.VISIBLE : View.GONE);
+            if (n.nak != null) nakNatal.setText(n.nak);
         } else {
             nakNatal.setVisibility(View.GONE);
             natalGrid.removeAllViews();

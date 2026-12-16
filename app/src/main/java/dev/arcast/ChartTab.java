@@ -70,24 +70,45 @@ final class ChartTab extends Ui {
         return scroll;
     }
 
-    /** Wheel (natal inside, now outside) or aspect grid. */
-    void refresh(long now) {
-        double[] pos = TransitEngine.skyPoints(s, now);
-        boolean[] retro = TransitEngine.retrograde(s, now);
-        // Chart tab: natal inside, now outside, lines for transits to natal points within orb
-        double[] natalPts = s.hasBirth() ? TransitEngine.natalPoints(s) : null;
-        boolean[] natalRetroNow = s.hasBirth() ? TransitEngine.retrograde(s, s.birthUtcMillis) : null;
-        double[] cusps = TransitEngine.natalCusps(s);
+    /** What the tab draws, worked out off the main thread by {@link #compute}. */
+    static final class Data {
+        Settings s;
+        long now;
+        double[] pos, natalPts, cusps;
+        boolean[] retro, natalRetroNow;
+        int[] movers;
         List<TransitEngine.Transit> chartAspects = new ArrayList<>();
+    }
+
+    /** The slow part: where everything is and which transits to draw. Uses its own copy of the settings. */
+    static Data compute(MainActivity a, long now) {
+        Data d = new Data();
+        Settings s = Settings.load(a);
+        d.s = s;
+        d.now = now;
+        d.pos = TransitEngine.skyPoints(s, now);
+        d.retro = TransitEngine.retrograde(s, now);
+        // Chart tab: natal inside, now outside, lines for transits to natal points within orb
+        d.natalPts = s.hasBirth() ? TransitEngine.natalPoints(s) : null;
+        d.natalRetroNow = s.hasBirth() ? TransitEngine.retrograde(s, s.birthUtcMillis) : null;
+        d.cusps = TransitEngine.natalCusps(s);
+        d.movers = TransitEngine.movers(s);
         if (s.hasBirth()) {
-            int mode = s.aspectMode;
-            boolean moon = s.includeMoon;
+            // This copy is ours alone, so it's safe to change it for the search
             s.aspectMode = Settings.MODE_NATAL;
             s.includeMoon = true;       // the Moon is on the wheel, so show its aspects too
-            chartAspects = TransitEngine.find(s, now);
-            s.aspectMode = mode;
-            s.includeMoon = moon;
+            d.chartAspects = TransitEngine.find(s, now);
         }
+        return d;
+    }
+
+    /** Wheel (natal inside, now outside) or aspect grid. */
+    void show(Data d) {
+        Settings s = d.s;
+        long now = d.now;
+        double[] pos = d.pos, natalPts = d.natalPts, cusps = d.cusps;
+        boolean[] retro = d.retro, natalRetroNow = d.natalRetroNow;
+        List<TransitEngine.Transit> chartAspects = d.chartAspects;
         chartView.setDecans(s.decans);
         chartView.setData(natalPts, natalRetroNow, cusps, pos, retro, chartAspects);
         String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
@@ -97,13 +118,13 @@ final class ChartTab extends Ui {
         if (s.chartGrid) {
             List<Integer> cols = new ArrayList<>();
             if (natalPts != null) {
-                for (int b : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.CHIRON, Ephemeris.ASC, Ephemeris.MC}) {
+                for (int b : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.KETU, Ephemeris.CHIRON, Ephemeris.ASC, Ephemeris.MC}) {
                     if (b < natalPts.length && !Double.isNaN(natalPts[b])) cols.add(b);
                 }
             }
             int[] colArr = new int[cols.size()];
             for (int k = 0; k < colArr.length; k++) colArr[k] = cols.get(k);
-            gridView.setData(TransitEngine.movers(s), retro, colArr, chartAspects);
+            gridView.setData(d.movers, retro, colArr, chartAspects);
             chartCaption.setText(s.hasBirth()
                     ? "Rows: the planets now, as of " + time + " · Columns: your natal points\n"
                     + "Each cell: the aspect and its orb (a = applying, s = separating). "

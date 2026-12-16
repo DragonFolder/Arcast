@@ -156,7 +156,8 @@ public final class Sky {
 
     /** Is this one of the slow planets (Jupiter–Pluto, Chiron)? */
     public static boolean slow(int body) {
-        return (body >= Ephemeris.JUPITER && body <= Ephemeris.PLUTO) || body == Ephemeris.CHIRON;
+        return (body >= Ephemeris.JUPITER && body <= Ephemeris.PLUTO) || body == Ephemeris.CHIRON
+                || body == Ephemeris.NODE || body == Ephemeris.KETU;
     }
 
     /** Natal point (planets and angles) within 2° of lon, or -1. */
@@ -176,7 +177,7 @@ public final class Sky {
         List<Event> out = new ArrayList<>();
         double[] natal = s.hasBirth() ? TransitEngine.natalPoints(s) : null;
         for (int b : STATION_BODIES) {
-            if (b == Ephemeris.CHIRON && !s.includeChiron) continue;
+            if (!TransitEngine.uses(s, b)) continue;
             final int body = b;
             F v = t -> speed(s, body, t);
             long step = 12 * HOUR;
@@ -203,7 +204,7 @@ public final class Sky {
     public static List<Event> ingresses(Settings s, long from, long to, boolean withMoon) {
         List<Event> out = new ArrayList<>();
         List<Integer> bodies = new ArrayList<>();
-        for (int b : INGRESS_BODIES) if (b != Ephemeris.CHIRON || s.includeChiron) bodies.add(b);
+        for (int b : INGRESS_BODIES) if (TransitEngine.uses(s, b)) bodies.add(b);
         if (withMoon) bodies.add(Ephemeris.MOON);
         for (int body : bodies) {
             long step = body == Ephemeris.MOON ? 2 * HOUR : slow(body) ? DAY : 6 * HOUR;
@@ -285,7 +286,6 @@ public final class Sky {
         List<Event> out = new ArrayList<>();
         if (!s.hasBirth()) return out;
         double[] natal = TransitEngine.natalPoints(s);
-        int aspects = s.minorAspects ? TransitEngine.ASPECT_ANGLES.length : TransitEngine.FIRST_MINOR;
         long step = 6 * HOUR;
         int n = (int) ((to - from) / step) + 2;
         double[][] pos = new double[n][];
@@ -300,9 +300,9 @@ public final class Sky {
             for (int pt = 0; pt < natal.length; pt++) {
                 if (Double.isNaN(natal[pt])) continue;
                 final double np = natal[pt];
-                for (int a = 0; a < aspects; a++) {
+                for (int a : TransitEngine.aspectsOf(s, body)) {
                     final double A = TransitEngine.ASPECT_ANGLES[a];
-                    final double allowed = a >= TransitEngine.FIRST_MINOR ? limit / 2 : limit;
+                    final double allowed = TransitEngine.allowed(a, limit);
                     final int bb = body;
                     // exact: sign change of g; orb edge: sign change of h
                     F g = t -> exactFn(wrap(lonOf(s, bb, t) - np), A);
@@ -343,6 +343,7 @@ public final class Sky {
 
     /** Changes sign at the exact aspect, for a signed separation d (−180..180] and aspect angle A. */
     static double exactFn(double d, double A) {
+        if (A < 0) return wrap(d - A);          // one-way (Vedic) aspect to the point -A degrees ahead
         if (A == 0) return d;
         if (A == 180) return wrap(d - 180);
         return Math.abs(d) - A;
@@ -350,6 +351,7 @@ public final class Sky {
 
     /** Distance from the exact aspect, in degrees. */
     static double orbFn(double d, double A) {
+        if (A < 0) return Math.abs(wrap(d - A));
         if (A == 0) return Math.abs(d);
         if (A == 180) return 180 - Math.abs(d);
         return Math.abs(Math.abs(d) - A);

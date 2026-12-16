@@ -23,6 +23,7 @@ final class NotifText {
     static String shortName(int body) {
         switch (body) {
             case Ephemeris.NODE: return "Node";
+            case Ephemeris.KETU: return "S. Node";
             case Ephemeris.ASC: return "Asc";
             case Ephemeris.MC: return "MC";
             default: return Ephemeris.NAMES[body];

@@ -56,7 +56,6 @@ final class AspectSpans {
         List<Span> out = new ArrayList<>();
         if (!s.hasBirth() || to <= from) return out;
         double[] natal = TransitEngine.natalPoints(s);
-        int aspects = s.minorAspects ? TransitEngine.ASPECT_ANGLES.length : TransitEngine.FIRST_MINOR;
         int[] movers = TransitEngine.movers(s);
         long step = slowOnly ? 12 * HOUR : 6 * HOUR;
         int n = (int) ((to - from + step - 1) / step) + 1;
@@ -72,9 +71,9 @@ final class AspectSpans {
             double limit = TransitEngine.orbLimit(s, body);
             for (int pt = 0; pt < natal.length; pt++) {
                 if (Double.isNaN(natal[pt])) continue;
-                for (int a = 0; a < aspects; a++) {
+                for (int a : TransitEngine.aspectsOf(s, body)) {
                     double A = TransitEngine.ASPECT_ANGLES[a];
-                    double allowed = a >= TransitEngine.FIRST_MINOR ? limit / 2 : limit;
+                    double allowed = TransitEngine.allowed(a, limit);
                     Span cur = null;
                     double dPrev = Sky.wrap(pos[0][body] - natal[pt]);
                     if (Sky.orbFn(dPrev, A) < allowed) {
@@ -153,7 +152,7 @@ final class AspectSpans {
                 Span sp = left.get(i);
                 double A = TransitEngine.ASPECT_ANGLES[sp.aspect];
                 double limit = TransitEngine.orbLimit(s, sp.body);
-                double allowed = sp.aspect >= TransitEngine.FIRST_MINOR ? limit / 2 : limit;
+                double allowed = TransitEngine.allowed(sp.aspect, limit);
                 double np = natal[sp.natal];
                 double d0 = prev.get(sp), d = Sky.wrap(p[sp.body] - np);
                 long lo = Math.min(tPrev, t), hi = Math.max(tPrev, t);

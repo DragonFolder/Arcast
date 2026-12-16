@@ -8,20 +8,62 @@ import java.util.Locale;
 /** Finds major aspects from transiting planets to natal points, and between planets in the sky. */
 public final class TransitEngine {
 
-    // Major aspects 0-4, minor aspects 5-8 (only when "minor aspects" is on, with half the orb)
-    public static final double[] ASPECT_ANGLES = {0, 60, 90, 120, 180, 30, 45, 135, 150};
+    // Major aspects 0-4, minor aspects 5-8 (only when "minor aspects" is on, with half the orb),
+    // Vedic aspects (graha drishti) 9-15. A negative angle is a one-way aspect: the moving planet
+    // aspects the point that far ahead of it in the zodiac (Mars's 4th = 90° ahead, its 8th = 210°).
+    public static final double[] ASPECT_ANGLES = {0, 60, 90, 120, 180, 30, 45, 135, 150,
+            -60, -90, -120, 180, -210, -240, -270};
     public static final String[] ASPECT_NAMES = {"conjunct", "sextile", "square", "trine", "opposite",
-            "semi-sextile", "semi-square", "sesquiquadrate", "quincunx"};
+            "semi-sextile", "semi-square", "sesquiquadrate", "quincunx",
+            "3rd aspect", "4th aspect", "5th aspect", "7th aspect", "8th aspect", "9th aspect", "10th aspect"};
     /** Aspect names as nouns, for "gets a square from …". */
     public static final String[] ASPECT_NOUNS = {"conjunction", "sextile", "square", "trine", "opposition",
-            "semi-sextile", "semi-square", "sesquiquadrate", "quincunx"};
-    public static final String[] ASPECT_GLYPHS = {"☌", "⚹", "□", "△", "☍", "⚺", "∠", "⚼", "⚻"};
+            "semi-sextile", "semi-square", "sesquiquadrate", "quincunx",
+            "3rd aspect", "4th aspect", "5th aspect", "7th aspect", "8th aspect", "9th aspect", "10th aspect"};
+    public static final String[] ASPECT_GLYPHS = {"☌", "⚹", "□", "△", "☍", "⚺", "∠", "⚼", "⚻",
+            "③", "④", "⑤", "⑦", "⑧", "⑨", "⑩"};
     public static final int FIRST_MINOR = 5;
+    /** First of the Vedic aspects. */
+    public static final int FIRST_VEDIC = 9;
     /** 0 = conjunction, 1 = soft, 2 = hard, 3 = minor hard, 4 = minor soft, 5 = quincunx */
-    public static final int[] ASPECT_KIND = {0, 1, 2, 1, 2, 4, 3, 3, 5};
+    public static final int[] ASPECT_KIND = {0, 1, 2, 1, 2, 4, 3, 3, 5,
+            2, 2, 1, 2, 2, 1, 2};
 
     public static final String[] ASPECT_LABELS = {"Conjunction", "Sextile", "Square", "Trine", "Opposition",
-            "Semi-sextile", "Semi-square", "Sesquiquadrate", "Quincunx"};
+            "Semi-sextile", "Semi-square", "Sesquiquadrate", "Quincunx",
+            "3rd aspect", "4th aspect", "5th aspect", "7th aspect", "8th aspect", "9th aspect", "10th aspect"};
+
+    static final int V_3RD = 9, V_4TH = 10, V_5TH = 11, V_7TH = 12, V_8TH = 13, V_9TH = 14, V_10TH = 15;
+    private static final int[] MAJOR = {0, 1, 2, 3, 4};
+    private static final int[] MAJOR_MINOR = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+    private static final int[] V_ANY = {0, V_7TH};
+    private static final int[] V_MARS = {0, V_7TH, V_4TH, V_8TH};
+    private static final int[] V_JUPITER = {0, V_7TH, V_5TH, V_9TH};
+    private static final int[] V_SATURN = {0, V_7TH, V_3RD, V_10TH};
+
+    /**
+     * The aspects a moving body can make. Western: the five majors (plus the minors when they're on).
+     * Vedic: conjunction and the 7th for all; Mars adds the 4th and 8th, Jupiter and the nodes the
+     * 5th and 9th, Saturn the 3rd and 10th.
+     */
+    public static int[] aspectsOf(Settings s, int body) {
+        if (!s.vedicAspects) return s.minorAspects ? MAJOR_MINOR : MAJOR;
+        switch (body) {
+            case Ephemeris.MARS: return V_MARS;
+            case Ephemeris.JUPITER: case Ephemeris.NODE: case Ephemeris.KETU: return V_JUPITER;
+            case Ephemeris.SATURN: return V_SATURN;
+            default: return V_ANY;
+        }
+    }
+
+    /** One-way aspect (a Vedic special aspect): only the moving planet casts it. */
+    public static boolean oneWay(int aspect) { return ASPECT_ANGLES[aspect] < 0; }
+
+    /** The orb allowed for an aspect: half for the Western minor aspects. */
+    public static double allowed(int aspect, double limit) {
+        return aspect >= FIRST_MINOR && aspect < FIRST_VEDIC ? limit / 2 : limit;
+    }
+
     public static final String RETRO = "℞";
 
     public static final class Transit implements Comparable<Transit> {
@@ -114,7 +156,7 @@ public final class TransitEngine {
             if (!natalFirst) return sentence();
             String who = (sky ? "" : "Natal ") + Ephemeris.NAMES[natal] + (otherRetro ? " " + RETRO : "");
             String noun = ASPECT_NOUNS[aspect];
-            return who + " gets " + (noun.matches("^[aeiou].*") ? "an " : "a ") + noun + " from " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "")
+            return who + " gets " + (noun.matches("^([aeiou]|8th).*") ? "an " : "a ") + noun + " from " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "")
                     + " · " + (applying ? "applying" : "separating");
         }
 
@@ -205,24 +247,40 @@ public final class TransitEngine {
     public static double[] skyPoints(Settings s, long utcMillis) {
         // 14 slots, indexed like Ephemeris (ASC/MC slots unused here, Chiron last)
         double[] base = Ephemeris.positions(utcMillis);
-        double[] p = new double[Ephemeris.CHIRON + 1];
+        double[] p = new double[Ephemeris.BODIES];
         System.arraycopy(base, 0, p, 0, base.length);
         p[Ephemeris.ASC] = Double.NaN;
         p[Ephemeris.MC] = Double.NaN;
         p[Ephemeris.CHIRON] = s.includeChiron ? Ephemeris.chiron(utcMillis) : Double.NaN;
         if (s.trueNode) p[Ephemeris.NODE] = Ephemeris.trueNode(utcMillis);
+        p[Ephemeris.KETU] = s.vedicAspects ? norm(p[Ephemeris.NODE] + 180) : Double.NaN;
+        if (!s.outerPlanets) p[Ephemeris.URANUS] = p[Ephemeris.NEPTUNE] = p[Ephemeris.PLUTO] = Double.NaN;
         double ay = s.ayanamsaAt(utcMillis);
         if (ay != 0) for (int i = 0; i < p.length; i++) if (!Double.isNaN(p[i])) p[i] = norm(p[i] - ay);
         return p;
     }
 
-    /** Moving bodies to check: Sun..Pluto, plus Chiron when it's on (Moon filtered by callers). */
+    /**
+     * Moving bodies to check: Sun to Saturn, Uranus to Pluto unless they're off, both lunar nodes
+     * with Vedic aspects, and Chiron when it's on (Moon filtered by callers).
+     */
     public static int[] movers(Settings s) {
-        int n = Ephemeris.PLUTO + 1 + (s.includeChiron ? 1 : 0);
-        int[] out = new int[n];
-        for (int i = 0; i <= Ephemeris.PLUTO; i++) out[i] = i;
-        if (s.includeChiron) out[n - 1] = Ephemeris.CHIRON;
+        List<Integer> l = new ArrayList<>();
+        for (int i = Ephemeris.SUN; i <= Ephemeris.SATURN; i++) l.add(i);
+        if (s.outerPlanets) { l.add(Ephemeris.URANUS); l.add(Ephemeris.NEPTUNE); l.add(Ephemeris.PLUTO); }
+        if (s.vedicAspects) { l.add(Ephemeris.NODE); l.add(Ephemeris.KETU); }
+        if (s.includeChiron) l.add(Ephemeris.CHIRON);
+        int[] out = new int[l.size()];
+        for (int i = 0; i < out.length; i++) out[i] = l.get(i);
         return out;
+    }
+
+    /** Is this body on in these settings (Chiron, the outer planets and the South Node can be off)? */
+    public static boolean uses(Settings s, int body) {
+        if (body == Ephemeris.CHIRON) return s.includeChiron;
+        if (body == Ephemeris.URANUS || body == Ephemeris.NEPTUNE || body == Ephemeris.PLUTO) return s.outerPlanets;
+        if (body == Ephemeris.KETU) return s.vedicAspects;
+        return true;
     }
 
     /** True for bodies that can go retrograde (not Sun, Moon, Ascendant or Midheaven). */
@@ -239,7 +297,7 @@ public final class TransitEngine {
 
     /** Natal points: 13 entries (Sun..Node, ASC, MC); ASC/MC are NaN if no location. */
     public static double[] natalPoints(Settings s) {
-        double[] out = new double[Ephemeris.CHIRON + 1];
+        double[] out = new double[Ephemeris.BODIES];
         double[] p = skyPoints(s, s.birthUtcMillis);
         System.arraycopy(p, 0, out, 0, p.length);
         if (s.hasHouses()) {
@@ -251,6 +309,8 @@ public final class TransitEngine {
             out[Ephemeris.ASC] = Double.NaN;
             out[Ephemeris.MC] = Double.NaN;
         }
+        // Vedic aspects fall on signs and planets; the Midheaven isn't one of the points they use.
+        if (s.vedicAspects) out[Ephemeris.MC] = Double.NaN;
         return out;
     }
 
@@ -265,8 +325,8 @@ public final class TransitEngine {
     public static boolean[] retrograde(Settings s, long utcMillis) {
         double[] before = skyPoints(s, utcMillis - 12 * 3600_000L);
         double[] after = skyPoints(s, utcMillis + 12 * 3600_000L);
-        boolean[] r = new boolean[Ephemeris.CHIRON + 1];
-        for (int i = Ephemeris.MERCURY; i <= Ephemeris.CHIRON; i++) {
+        boolean[] r = new boolean[Ephemeris.BODIES];
+        for (int i = Ephemeris.MERCURY; i < Ephemeris.BODIES; i++) {
             if (i == Ephemeris.ASC || i == Ephemeris.MC || Double.isNaN(before[i]) || Double.isNaN(after[i])) continue;
             double d = ((after[i] - before[i]) % 360.0 + 540.0) % 360.0 - 180.0;
             r[i] = d < 0;
@@ -288,8 +348,7 @@ public final class TransitEngine {
         double[] before = skyPoints(s, nowUtc - RATE_H);
         double[] after = skyPoints(s, nowUtc + RATE_H);
         boolean[] retro = retrograde(s, nowUtc);
-        boolean[] natalRetro = s.hasBirth() ? retrograde(s, s.birthUtcMillis) : new boolean[Ephemeris.CHIRON + 1];
-        int aspects = s.minorAspects ? ASPECT_ANGLES.length : FIRST_MINOR;
+        boolean[] natalRetro = s.hasBirth() ? retrograde(s, s.birthUtcMillis) : new boolean[Ephemeris.BODIES];
         int[] movers = movers(s);
         double[] cusps = natalCusps(s);
 
@@ -302,12 +361,11 @@ public final class TransitEngine {
                 double limit = orbLimit(s, t);
                 for (int n = 0; n < natal.length; n++) {
                     if (Double.isNaN(natal[n])) continue;
-                    double sep = separation(now[t], natal[n]);
                     double d = Sky.wrap(now[t] - natal[n]);
                     double dRate = Sky.wrap(after[t] - before[t]) * 86_400_000.0 / (2 * RATE_H);
-                    for (int a = 0; a < aspects; a++) {
-                        double orb = Math.abs(sep - ASPECT_ANGLES[a]);
-                        double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
+                    for (int a : aspectsOf(s, t)) {
+                        double orb = Sky.orbFn(d, ASPECT_ANGLES[a]);
+                        double allowed = allowed(a, limit);
                         if (orb <= allowed) {
                             Transit tr = new Transit();
                             tr.maxOrb = allowed;
@@ -315,7 +373,7 @@ public final class TransitEngine {
                             tr.natal = n;
                             tr.aspect = a;
                             tr.orb = orb;
-                            tr.retro = retro[t];
+                            tr.retro = canRetro(t) && retro[t];
                             tr.otherRetro = canRetro(n) && natalRetro[n];
                             tr.transitLon = now[t];
                             tr.otherLon = natal[n];
@@ -342,31 +400,35 @@ public final class TransitEngine {
                     int p2 = movers[i2];
                     if (p2 == Ephemeris.MOON && !s.includeMoon) continue;
                     if (Double.isNaN(now[p2])) continue;
+                    if (p1 == Ephemeris.NODE && p2 == Ephemeris.KETU) continue;   // always opposite
                     double limit = Math.max(orbLimit(s, p1), orbLimit(s, p2));
                     if (p1 == Ephemeris.MOON || p2 == Ephemeris.MOON) limit = Math.min(limit, 1.0);
-                    double sep = separation(now[p1], now[p2]);
-                    double d = Sky.wrap(now[p1] - now[p2]);
-                    double dRate = Sky.wrap((after[p1] - after[p2]) - (before[p1] - before[p2]))
-                            * 86_400_000.0 / (2 * RATE_H);
-                    for (int a = 0; a < aspects; a++) {
-                        double orb = Math.abs(sep - ASPECT_ANGLES[a]);
-                        double allowed = a >= FIRST_MINOR ? limit / 2 : limit;
-                        if (orb <= allowed) {
+                    // Each way round: a two-way aspect once (p1 first), a one-way Vedic aspect from whichever casts it
+                    for (int dir = 0; dir < 2; dir++) {
+                        int x = dir == 0 ? p1 : p2, y = dir == 0 ? p2 : p1;
+                        double d = Sky.wrap(now[x] - now[y]);
+                        double dRate = Sky.wrap((after[x] - after[y]) - (before[x] - before[y]))
+                                * 86_400_000.0 / (2 * RATE_H);
+                        for (int a : aspectsOf(s, x)) {
+                            if (dir == 1 && !oneWay(a)) continue;
+                            double orb = Sky.orbFn(d, ASPECT_ANGLES[a]);
+                            double allowed = allowed(a, limit);
+                            if (orb > allowed) continue;
                             Transit tr = new Transit();
                             tr.maxOrb = allowed;
                             tr.sky = true;
-                            tr.transiting = p1;
-                            tr.natal = p2;
+                            tr.transiting = x;
+                            tr.natal = y;
                             tr.aspect = a;
                             tr.orb = orb;
-                            tr.retro = retro[p1];
-                            tr.otherRetro = retro[p2];
-                            tr.transitLon = now[p1];
-                            tr.otherLon = now[p2];
+                            tr.retro = canRetro(x) && retro[x];
+                            tr.otherRetro = canRetro(y) && retro[y];
+                            tr.transitLon = now[x];
+                            tr.otherLon = now[y];
                             timing(s, tr, nowUtc, d, dRate);
                             if (cusps != null) {
-                                tr.houseA = Ephemeris.houseOf(now[p1], cusps);
-                                tr.houseB = Ephemeris.houseOf(now[p2], cusps);
+                                tr.houseA = Ephemeris.houseOf(now[x], cusps);
+                                tr.houseB = Ephemeris.houseOf(now[y], cusps);
                             }
                             result.add(tr);
                         }
@@ -401,6 +463,7 @@ public final class TransitEngine {
 
     /** d(orb)/d(separation): which way the orb moves when the signed separation grows. */
     static double orbSlope(double d, double A) {
+        if (A < 0) return Math.signum(Sky.wrap(d - A));    // one-way aspect: like a conjunction with a point A ahead
         if (A == 0) return Math.signum(d);
         if (A == 180) return -Math.signum(d);
         return Math.signum(Math.abs(d) - A) * Math.signum(d);
