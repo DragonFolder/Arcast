@@ -98,6 +98,7 @@ swipe_up; shot transits-bottom
 tap_text "✎ add a note"; shot note-dialog
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
+tap_text "Wait"                  # the launcher's "isn't responding" dialog can come back here
 tap_text "Upcoming"; shot upcoming 10
 swipe_up; shot upcoming-lower
 swipe_down; swipe_down
@@ -148,6 +149,7 @@ shade_shots names
 adb shell am force-stop $PKG        # fresh start, so every settings section starts closed
 adb shell am start -n $PKG/.MainActivity; sleep 4
 tap_text "Settings"; sleep 1
+tap_text "Wait"
 tap_text "Notifications"; swipe_up; swipe_up
 tap_prefix "Show planet names"; shot settings-names-off 2
 tap_text "Save"; sleep 3
