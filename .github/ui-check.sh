@@ -99,7 +99,7 @@ tap_text "✎ add a note"; shot note-dialog
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 tap_text "Wait"                  # the launcher's "isn't responding" dialog can come back here
-tap_text "Upcoming"; shot upcoming 10              # bars across the calendar weeks: into orb, ◆ exact, out of orb
+tap_text "Upcoming"; shot upcoming 10              # Fast transits: bars across the calendar weeks: into orb, ◆ exact, out of orb
 swipe_up; shot upcoming-lower
 swipe_down; swipe_down
 tap_text "22"; shot upcoming-day-22 2           # tap a date: its events show under the calendar
@@ -110,11 +110,14 @@ tap_text "My transits"; shot upcoming-mine 2
 tap_text "All"
 tap_text "›"; shot upcoming-next-month 12
 tap_text "‹"; sleep 1
-tap_text "Day list bars"; shot upcoming-daylist 3   # plain calendar; the bars sit in the day's list
-tap_text "22"; shot upcoming-daylist-22 2
-swipe_up; shot upcoming-daylist-22-bars 2
+tap_text "Slow transits"; shot upcoming-slow 10     # twelve months, a row per slow transit
+adb shell input tap 540 1500; shot upcoming-slow-row 2   # tap a row: its dates show in a box
+tap_text "OK"; sleep 1
+swipe_up; shot upcoming-slow-list 2
 swipe_down; swipe_down
-tap_text "Calendar bars"; sleep 1
+tap_text "›"; shot upcoming-slow-next-year 10
+tap_text "‹"; sleep 1
+tap_text "Fast transits"; sleep 1
 
 tap_text "Chart"; shot chart-wheel 3
 tap_text "Grid"; shot chart-grid 2
@@ -156,9 +159,8 @@ tap_prefix "Show planet names"; shot settings-names-off 2
 tap_text "Save"; sleep 3
 shade_shots symbols
 tap_text "Upcoming"; sleep 8; shot upcoming-symbols 2
-tap_text "Day list bars"; tap_text "22"; swipe_up; shot upcoming-daylist-symbols 2
-swipe_down; swipe_down
-tap_text "Calendar bars"; sleep 1
+tap_text "Slow transits"; sleep 8; shot upcoming-slow-symbols 2
+tap_text "Fast transits"; sleep 1
 
 # ---- The widget on other days: set the phone's clock, open the app (which redraws the widget), look ----
 widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>

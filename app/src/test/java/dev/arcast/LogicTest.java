@@ -795,23 +795,55 @@ public class LogicTest {
         assertTrue(week.used <= 5);
     }
 
-    @Test public void dayListPutsSlowAspectsFirstAndFollowsNames() {
+    @Test public void lanesKeepRoomBesideABarForItsLabel() {
+        long D = 86_400_000L;
+        AspectSpans.Span one = span(Ephemeris.MERCURY, 1, Ephemeris.SUN, 0, D / 4, D / 8);
+        AspectSpans.Span two = span(Ephemeris.VENUS, 1, Ephemeris.MARS, D / 2, D, 3 * D / 4);
+        List<AspectSpans.Span> all = new ArrayList<>();
+        all.add(one); all.add(two);
+        AspectSpans.Lanes tight = AspectSpans.lanes(all, 0, 7 * D, 0, Integer.MAX_VALUE);
+        assertEquals(1, tight.used);                       // they don't touch: one lane
+        AspectSpans.Lanes roomy = AspectSpans.lanes(all, 0, 7 * D, 0, Integer.MAX_VALUE,
+                (sp, a, b) -> new long[]{0, D});           // a day for each label, after the bar
+        assertEquals(2, roomy.used);                       // the first label would run into the second bar
+        for (int l : roomy.lane) assertTrue(l >= 0);       // every bar shown
+    }
+
+    @Test public void slowScreenRowsAndLinesFollowNames() {
         AspectSpans.Span fast = span(Ephemeris.SUN, 4, Ephemeris.MC, 100, 300, 200);
         AspectSpans.Span slow = span(Ephemeris.PLUTO, 3, Ephemeris.MERCURY, 0, 5000, 4000);
-        AspectSpans.Span gone = span(Ephemeris.MARS, 1, Ephemeris.SUN, 0, 90, 50);
+        AspectSpans.Span back = span(Ephemeris.PLUTO, 3, Ephemeris.MERCURY, 9000, 12000, 10000);   // comes back into orb
+        AspectSpans.Span other = span(Ephemeris.SATURN, 1, Ephemeris.SUN, 50, 6000, 900);
         List<AspectSpans.Span> all = new ArrayList<>();
-        all.add(fast); all.add(gone); all.add(slow);
-        List<AspectSpans.Span> day = UpcomingTab.inOrb(all, 100, 200);
-        assertEquals(2, day.size());
-        assertTrue(day.get(0) == slow);
-        assertEquals(-1, slow.exactIn(100, 200));
-        assertEquals(200, fast.exactIn(100, 250));
-        assertEquals(-1, gone.nextExact(60));                       // separating
+        all.add(back); all.add(other); all.add(slow);
+        List<List<AspectSpans.Span>> rows = AspectSpans.rows(all);
+        assertEquals(2, rows.size());
+        assertTrue(rows.get(0).get(0) == slow && rows.get(0).get(1) == back);   // same transit, one row
+        assertTrue(rows.get(1).get(0) == other);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        assertEquals("In orb 1 Jan 1970 – 1 Jan 1970", UpcomingTab.inOrbLine(slow, f));
+        slow.openEnd = true;
+        assertEquals("In orb 1 Jan 1970 – …", UpcomingTab.inOrbLine(slow, f));
+        assertEquals("◆ 1 Jan 1970", UpcomingTab.exactLine(slow, f));
+        assertEquals("", UpcomingTab.exactLine(span(Ephemeris.PLUTO, 3, Ephemeris.SUN, 0, 10, 50), f));
         assertEquals(Ephemeris.GLYPHS[Ephemeris.PLUTO] + " △ natal " + Ephemeris.GLYPHS[Ephemeris.MERCURY],
                 UpcomingTab.spanTitle(slow, false));
         assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ natal MC", UpcomingTab.spanTitle(fast, true));
         assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + "☍MC", UpcomingTab.barLabel(fast, false));
         assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ MC", UpcomingTab.barLabel(fast, true));
+
+        Sky.Event sat = new Sky.Event();
+        sat.type = Sky.TRANSIT_EXACT; sat.body = Ephemeris.SATURN;
+        Sky.Event mars = new Sky.Event();
+        mars.type = Sky.TRANSIT_BEGIN; mars.body = Ephemeris.MARS;
+        Sky.Event station = new Sky.Event();
+        station.type = Sky.STATION_R; station.body = Ephemeris.SATURN;
+        List<Sky.Event> day = new ArrayList<>();
+        day.add(sat); day.add(mars); day.add(station);
+        List<Sky.Event> kept = UpcomingTab.fastOnly(day);
+        assertEquals(2, kept.size());                       // Saturn's transit goes to the slow screen; its station stays
+        assertTrue(kept.get(0) == mars && kept.get(1) == station);
     }
 
     private static AspectSpans.Span span(int body, int aspect, int natal, long start, long end, long exact) {

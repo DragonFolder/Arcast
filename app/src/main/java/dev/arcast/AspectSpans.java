@@ -46,13 +46,19 @@ final class AspectSpans {
     private AspectSpans() {}
 
     /** Every transit (not the Moon's) that is in orb at some time in [from, to), sorted by start. */
-    static List<Span> find(Settings s, long from, long to) {
+    static List<Span> find(Settings s, long from, long to) { return find(s, from, to, false); }
+
+    /**
+     * Like find, but with slowOnly only the slow planets' transits (Jupiter to Pluto, Chiron),
+     * sampled twice a day so a whole year stays quick to work out.
+     */
+    static List<Span> find(Settings s, long from, long to, boolean slowOnly) {
         List<Span> out = new ArrayList<>();
         if (!s.hasBirth() || to <= from) return out;
         double[] natal = TransitEngine.natalPoints(s);
         int aspects = s.minorAspects ? TransitEngine.ASPECT_ANGLES.length : TransitEngine.FIRST_MINOR;
         int[] movers = TransitEngine.movers(s);
-        long step = 6 * HOUR;
+        long step = slowOnly ? 12 * HOUR : 6 * HOUR;
         int n = (int) ((to - from + step - 1) / step) + 1;
         long[] times = new long[n];
         double[][] pos = new double[n][];
@@ -62,7 +68,7 @@ final class AspectSpans {
         }
         List<Span> openBefore = new ArrayList<>(), openAfter = new ArrayList<>();
         for (int body : movers) {
-            if (body == Ephemeris.MOON) continue;
+            if (body == Ephemeris.MOON || (slowOnly && !Sky.slow(body))) continue;
             double limit = TransitEngine.orbLimit(s, body);
             for (int pt = 0; pt < natal.length; pt++) {
                 if (Double.isNaN(natal[pt])) continue;
@@ -168,6 +174,26 @@ final class AspectSpans {
         }
     }
 
+    /**
+     * Slow transits grouped into rows, one per planet, aspect and natal point (a transit that
+     * leaves orb and comes back stays on its row), rows in the order they first came into orb.
+     */
+    static List<List<Span>> rows(List<Span> spans) {
+        List<List<Span>> out = new ArrayList<>();
+        List<Span> sorted = new ArrayList<>(spans);
+        Collections.sort(sorted, (x, y) -> Long.compare(x.start, y.start));
+        for (Span sp : sorted) {
+            List<Span> row = null;
+            for (List<Span> r : out) {
+                Span f = r.get(0);
+                if (f.body == sp.body && f.aspect == sp.aspect && f.natal == sp.natal) { row = r; break; }
+            }
+            if (row == null) { row = new ArrayList<>(); out.add(row); }
+            row.add(sp);
+        }
+        return out;
+    }
+
     /** A week's bars packed into lanes: lane[i] for spans.get(i), −1 when it didn't fit. */
     static final class Lanes {
         long from, to;
@@ -194,6 +220,14 @@ final class AspectSpans {
      * column, for counting what didn't fit per day.
      */
     static Lanes lanes(List<Span> all, long from, long to, long weekStart, int max) {
+        return lanes(all, from, to, weekStart, max, null);
+    }
+
+    /** Room a bar needs beside it in its lane, for a label drawn outside: {before, after}, in ms. */
+    interface Room { long[] around(Span sp, long a, long b); }
+
+    /** Like lanes above, with room kept beside each bar (by room, when not null) for its label. */
+    static Lanes lanes(List<Span> all, long from, long to, long weekStart, int max, Room room) {
         Lanes out = new Lanes();
         out.from = from;
         out.to = to;
@@ -208,14 +242,16 @@ final class AspectSpans {
         for (int i = 0; i < out.spans.size(); i++) {
             Span sp = out.spans.get(i);
             long a = Math.max(sp.start, from), b = Math.min(sp.end, to);
+            long[] extra = room == null ? new long[2] : room.around(sp, a, b);
+            long ra = a - extra[0], rb = b + extra[1];
             int pick = -1;
             for (int l = 0; l < taken.size() && pick < 0; l++) {
                 boolean free = true;
-                for (long[] iv : taken.get(l)) if (a < iv[1] + pad && b + pad > iv[0]) { free = false; break; }
+                for (long[] iv : taken.get(l)) if (ra < iv[1] + pad && rb + pad > iv[0]) { free = false; break; }
                 if (free) pick = l;
             }
             if (pick < 0) { taken.add(new ArrayList<>()); pick = taken.size() - 1; }
-            taken.get(pick).add(new long[]{a, b});
+            taken.get(pick).add(new long[]{ra, rb});
             if (pick >= max) {
                 out.lane[i] = -1;
                 for (int d = 0; d < 7; d++) {
