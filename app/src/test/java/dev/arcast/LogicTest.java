@@ -188,10 +188,11 @@ public class LogicTest {
         assertEquals(1797403260000L, ArcastWidget.roundMinute(h.end));     // 2:41 PM
         float done = Forecast.hourDone(h, t);
         assertTrue("done " + done, done > 0.85f && done < 0.89f);
-        // The ring moves on in eight steps; the last one lands on the hour's end, then Saturn's hour starts
+        // The ring moves on in eight steps (the 7th lands at 2:33:30 PM), the last one at the hour's end,
+        // then Saturn's hour starts
         long next = Forecast.nextTick(h, t);
-        assertTrue(next > t && next <= h.end);
-        assertEquals(h.end, next);
+        assertTrue(next > t && next - t < (h.end - h.start) / 8);
+        assertEquals(h.end, Forecast.nextTick(h, next));
         Sky.Hour after = Forecast.hourFor(s, h.end + 1000);
         assertEquals(Ephemeris.SATURN, after.ruler);
         long at = after.start, steps = 0;
