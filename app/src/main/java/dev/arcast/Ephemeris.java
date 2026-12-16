@@ -36,6 +36,51 @@ public final class Ephemeris {
             "Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"};
 
     /** e.g. "Rohini, pada 2 (lord: Moon)" for a sidereal longitude. */
+    // ---------- decans ----------
+
+    public static final int DECANS_OFF = 0, DECANS_CHALDEAN = 1, DECANS_TRIPLICITY = 2, DECANS_DREKKANA = 3;
+    public static final String[] DECAN_SYSTEMS = {
+            "Off", "Chaldean faces (traditional)", "Triplicity (modern rulers)", "Drekkana D3 (Vedic)"};
+    /** Chaldean order, slowest to fastest; Aries' first face is Mars, then the order repeats. */
+    private static final int[] CHALDEAN = {SATURN, JUPITER, MARS, SUN, VENUS, MERCURY, MOON};
+    private static final int[] RULER_MODERN = {MARS, VENUS, MERCURY, MOON, SUN, MERCURY, VENUS, PLUTO,
+            JUPITER, SATURN, URANUS, NEPTUNE};
+    private static final int[] RULER_TRADITIONAL = {MARS, VENUS, MERCURY, MOON, SUN, MERCURY, VENUS, MARS,
+            JUPITER, SATURN, SATURN, JUPITER};
+
+    /** Which decan (1-3) of its sign a longitude falls in. */
+    public static int decanNumber(double lon) {
+        return (int) Math.floor((rev(lon) % 30) / 10) + 1;
+    }
+
+    /**
+     * The sign a decan borrows, or -1 for Chaldean faces (which have no sign).
+     * Triplicity and drekkana decans are the sign itself, then the 5th and 9th signs from it.
+     */
+    public static int decanSign(double lon, int system) {
+        if (system != DECANS_TRIPLICITY && system != DECANS_DREKKANA) return -1;
+        return (signOf(lon) + 4 * (decanNumber(lon) - 1)) % 12;
+    }
+
+    /** The planet ruling the decan at this longitude. */
+    public static int decanRuler(double lon, int system) {
+        if (system == DECANS_CHALDEAN) {
+            int face = (int) Math.floor(rev(lon) / 10) % 36;
+            return CHALDEAN[(2 + face) % 7];
+        }
+        int sign = decanSign(lon, system);
+        if (sign < 0) return -1;
+        return system == DECANS_TRIPLICITY ? RULER_MODERN[sign] : RULER_TRADITIONAL[sign];
+    }
+
+    /** e.g. "decan 2 · ♃" (Chaldean) or "decan 2 · ♌ ☉" (triplicity / drekkana); "" when off. */
+    public static String decanLabel(double lon, int system) {
+        if (system == DECANS_OFF || Double.isNaN(lon)) return "";
+        int sign = decanSign(lon, system);
+        return "decan " + decanNumber(lon) + " · "
+                + (sign >= 0 ? SIGN_GLYPHS[sign] + " " : "") + GLYPHS[decanRuler(lon, system)];
+    }
+
     public static String nakshatra(double siderealLon) {
         double span = 360.0 / 27.0;
         double l = rev(siderealLon);

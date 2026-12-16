@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private Switch enabledSwitch;
     private CheckBox housesBox, chironBox, minorBox;
     private TextView nakNow, nakNatal;
-    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
     private Section secBirth, secStyle, secTrack, secNotif;
     private boolean housesTouched;
 
@@ -170,6 +170,12 @@ public class MainActivity extends Activity {
     private static String cell(int body, double lon, boolean retro) {
         return Ephemeris.GLYPHS[body].replace("︎", "") + " " + Ephemeris.format(lon).trim()
                 + (retro ? " " + TransitEngine.RETRO : "");
+    }
+
+    /** A position cell, with its decan on a second line when decans are on. */
+    private String cellD(int body, double lon, boolean retro) {
+        String d = Ephemeris.decanLabel(lon, s.decans);
+        return cell(body, lon, retro) + (d.isEmpty() ? "" : "\n  " + d);
     }
 
     // ---------- layout ----------
@@ -398,6 +404,9 @@ public class MainActivity extends Activity {
         caption(cs, "Lunar node");
         nodeSpin = spinner(new String[]{"Mean node", "True node"});
         cs.addView(nodeSpin);
+        caption(cs, "Decans (shown in the app only)");
+        decanSpin = spinner(Ephemeris.DECAN_SYSTEMS);
+        cs.addView(decanSpin);
         zodiacSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
                 updateAyanamsaEnabled();
@@ -408,6 +417,7 @@ public class MainActivity extends Activity {
             zodiacSpin.setSelection(Settings.TROPICAL);
             houseSpin.setSelection(Ephemeris.PLACIDUS);
             nodeSpin.setSelection(0);
+            if (decanSpin.getSelectedItemPosition() != Ephemeris.DECANS_OFF) decanSpin.setSelection(Ephemeris.DECANS_CHALDEAN);
             Toast.makeText(this, "Tropical, Placidus, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
         vedic.setOnClickListener(v -> {
@@ -415,6 +425,7 @@ public class MainActivity extends Activity {
             ayanamsaSpin.setSelection(0);
             houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
             nodeSpin.setSelection(0);
+            if (decanSpin.getSelectedItemPosition() != Ephemeris.DECANS_OFF) decanSpin.setSelection(Ephemeris.DECANS_DREKKANA);
             Toast.makeText(this, "Sidereal (Lahiri), Whole Sign, mean node – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
 
@@ -615,6 +626,7 @@ public class MainActivity extends Activity {
         zodiacSpin.setSelection(s.zodiac);
         ayanamsaSpin.setSelection(s.ayanamsa);
         houseSpin.setSelection(s.houseSystem);
+        decanSpin.setSelection(s.decans);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
         notifySpin.setSelection(s.notifyOrb);
         updateAyanamsaEnabled();
@@ -653,6 +665,7 @@ public class MainActivity extends Activity {
         s.zodiac = zodiacSpin.getSelectedItemPosition();
         s.ayanamsa = ayanamsaSpin.getSelectedItemPosition();
         s.houseSystem = houseSpin.getSelectedItemPosition();
+        s.decans = decanSpin.getSelectedItemPosition();
         s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
         s.notifyOrb = notifySpin.getSelectedItemPosition();
         s.save(this);
@@ -700,7 +713,7 @@ public class MainActivity extends Activity {
         double[] pos = TransitEngine.skyPoints(s, now);
         boolean[] retro = TransitEngine.retrograde(s, now);
         List<String> cells = new ArrayList<>();
-        for (int i : TransitEngine.movers(s)) cells.add(cell(i, pos[i], retro[i]));
+        for (int i : TransitEngine.movers(s)) cells.add(cellD(i, pos[i], retro[i]));
         boolean sidereal = s.zodiac == Settings.SIDEREAL;
         nakNow.setVisibility(sidereal ? View.VISIBLE : View.GONE);
         if (sidereal) nakNow.setText("☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]));
@@ -720,11 +733,13 @@ public class MainActivity extends Activity {
             s.aspectMode = mode;
             s.includeMoon = moon;
         }
+        chartView.setDecans(s.decans);
         chartView.setData(natalPts, natalRetroNow, cusps, pos, retro, chartAspects);
         String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
         chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
                 + "Outer ring: the planets now, as of " + time + " (purple)\n"
                 + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
+                + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers (" + Ephemeris.DECAN_SYSTEMS[s.decans] + ")\n" : "")
                 + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
                 + s.chartStyle());
 
@@ -736,7 +751,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < natal.length; i++) {
                 if (Double.isNaN(natal[i])) continue;
                 boolean r = TransitEngine.canRetro(i) && natalRetro[i];
-                nc.add(cell(i, natal[i], r));
+                nc.add(cellD(i, natal[i], r));
             }
             fillGrid(natalGrid, nc);
             nakNatal.setVisibility(sidereal ? View.VISIBLE : View.GONE);
@@ -762,7 +777,8 @@ public class MainActivity extends Activity {
         name.setTypeface(Typeface.DEFAULT_BOLD);
         r.addView(name);
         TextView where = text("  " + pos.substring(pos.indexOf(' ') + 1).replace(" " + TransitEngine.RETRO, "")
-                + (top.houseA > 0 ? " · " + Ephemeris.ordinal(top.houseA) + " house" : ""), 13);
+                + (top.houseA > 0 ? " · " + Ephemeris.ordinal(top.houseA) + " house" : "")
+                + (s.decans == Ephemeris.DECANS_OFF ? "" : " · " + Ephemeris.decanLabel(top.transitLon, s.decans)), 13);
         where.setAlpha(0.65f);
         r.addView(where, weight1());
         TextView badge = text(Notifier.balanceSymbol(g) + " " + g.size(), 15);

@@ -49,6 +49,9 @@ public class ChartView extends View {
 
     public void setForeground(int color) { fg = color; invalidate(); }
 
+    private int decans = Ephemeris.DECANS_OFF;
+    public void setDecans(int system) { decans = system; invalidate(); }
+
     public void setData(double[] natal, boolean[] natalRetro, double[] cusps,
                         double[] sky, boolean[] skyRetro, List<TransitEngine.Transit> aspects) {
         this.natal = natal;
@@ -151,6 +154,8 @@ public class ChartView extends View {
         cx = getWidth() / 2f;
         cy = getHeight() / 2f;
         float R = size / 2f - dp(4);
+        float rOuter = R;
+        if (decans != Ephemeris.DECANS_OFF) R *= 0.91f;   // leave an outer band for the decans
         float rSign = R * 0.86f;     // inner edge of the sign band
         float rTrans = R * 0.69f;    // inner edge of the transit ring
         float rNatal = R * 0.50f;    // inner edge of the natal ring
@@ -163,6 +168,23 @@ public class ChartView extends View {
         line.setStrokeWidth(dp(1));
         line.setColor(dim);
         for (float r : new float[]{R, rSign, rTrans, rNatal, rHouse}) cv.drawCircle(cx, cy, r, line);
+
+        // Decan band: 36 segments, each labeled with its ruling planet
+        if (decans != Ephemeris.DECANS_OFF) {
+            cv.drawCircle(cx, cy, rOuter, line);
+            float rMid = (R + rOuter) / 2;
+            for (int k = 0; k < 36; k++) {
+                double a = k * 10;
+                line.setColor(k % 3 == 0 ? dim : alpha(fg, 0x30));
+                cv.drawLine(px(a, R), py(a, R), px(a, rOuter), py(a, rOuter), line);
+                int ruler = Ephemeris.decanRuler(a + 5, decans);
+                if (ruler < 0) continue;
+                text.setColor(alpha(fg, 0xB0));
+                text.setTextSize((rOuter - R) * 0.66f);
+                drawText(cv, Ephemeris.GLYPHS[ruler], px(a + 5, rMid), py(a + 5, rMid));
+            }
+            line.setColor(dim);
+        }
 
         // Sign band: boundaries, 5° ticks, glyphs in element colors
         for (int s = 0; s < 12; s++) {

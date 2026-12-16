@@ -33,6 +33,7 @@ public final class Settings {
     public boolean trueNode = false;               // false = mean node
     public boolean includeChiron = true;
     public boolean minorAspects = false;           // quincunx, semi-sextile, semi-square, sesquiquadrate
+    public int decans = Ephemeris.DECANS_OFF;      // shown in the app only (positions and the chart ring)
 
     /** Notifications only for aspects within this share of their orb (the app still lists all). */
     public static final double[] NOTIFY_FRACTIONS = {1.0, 0.75, 0.5, 0.25};
@@ -49,7 +50,8 @@ public final class Settings {
     public String chartStyle() {
         String z = zodiac == SIDEREAL
                 ? "Sidereal (" + Ephemeris.AYANAMSA_NAMES[ayanamsa].replaceAll(" \\(.*\\)", "") + ")" : "Tropical";
-        return z + " · " + Ephemeris.HOUSE_SYSTEMS[houseSystem] + " · " + (trueNode ? "true" : "mean") + " node";
+        return z + " · " + Ephemeris.HOUSE_SYSTEMS[houseSystem] + " · " + (trueNode ? "true" : "mean") + " node"
+                + (decans == Ephemeris.DECANS_OFF ? "" : " · decans: " + Ephemeris.DECAN_SYSTEMS[decans].replaceAll(" \\(.*\\)", ""));
     }
 
     /** Houses in notifications: -1 = not chosen yet (on, except in sky-only mode), 0 = off, 1 = on. */
@@ -97,6 +99,7 @@ public final class Settings {
         s.includeChiron = p.getBoolean("chiron", true);
         s.minorAspects = p.getBoolean("minorAspects", false);
         s.notifyOrb = p.getInt("notifyOrb", 0);
+        s.decans = p.getInt("decans", Ephemeris.DECANS_OFF);
         return s;
     }
 
@@ -123,6 +126,7 @@ public final class Settings {
                 .putBoolean("chiron", includeChiron)
                 .putBoolean("minorAspects", minorAspects)
                 .putInt("notifyOrb", notifyOrb)
+                .putInt("decans", decans)
                 .apply();
     }
 }
