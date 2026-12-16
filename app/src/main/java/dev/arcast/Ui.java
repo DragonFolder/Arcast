@@ -133,8 +133,11 @@ abstract class Ui {
     }
 
     /** A position cell, with its decan on a second line when decans are on. */
-    String cellD(int body, double lon, boolean retro) {
-        String d = Ephemeris.decanLabel(lon, s.decans);
+    String cellD(int body, double lon, boolean retro) { return cellD(s, body, lon, retro); }
+
+    /** The same for given settings (safe off the main thread). */
+    static String cellD(Settings x, int body, double lon, boolean retro) {
+        String d = Ephemeris.decanLabel(lon, x.decans);
         return cell(body, lon, retro) + (d.isEmpty() ? "" : "\n  " + d);
     }
 

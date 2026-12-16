@@ -33,6 +33,15 @@ public final class Settings {
     public boolean trueNode = false;               // false = mean node
     public boolean includeChiron = true;
     public boolean minorAspects = false;           // quincunx, semi-sextile, semi-square, sesquiquadrate
+    /**
+     * Vedic aspects (graha drishti) instead of Western ones: every planet aspects the 7th sign from
+     * it, Mars also the 4th and 8th, Jupiter (and the nodes) the 5th and 9th, Saturn the 3rd and
+     * 10th, counted forward, one way. Adds the South Node (Ketu) and moves both nodes as transiting
+     * planets. Part of the Vedic preset.
+     */
+    public boolean vedicAspects = false;
+    /** Uranus, Neptune and Pluto. Traditional Vedic astrology doesn't use them, so the Vedic preset turns them off. */
+    public boolean outerPlanets = true;
     /** How aspects are grouped, in notifications and the Transits tab. */
     public static final int GROUP_TRANSITING = 0, GROUP_NATAL = 1;
     public int groupBy = GROUP_NATAL;
@@ -51,19 +60,28 @@ public final class Settings {
             zodiac = SIDEREAL;
             ayanamsa = 0;
             houseSystem = Ephemeris.WHOLE_SIGN;
+            vedicAspects = true;
+            includeChiron = false;
+            outerPlanets = false;
+            minorAspects = false;
         } else if (style == STYLE_WESTERN) {
             zodiac = TROPICAL;
             houseSystem = Ephemeris.PLACIDUS;
+            if (vedicAspects) {          // coming from Vedic: bring back what it turned off
+                includeChiron = true;
+                outerPlanets = true;
+            }
+            vedicAspects = false;
         }
     }
 
     /** Which preset the current chart style matches, or STYLE_CUSTOM if it was changed in Advanced. */
-    public static int styleOf(int zodiac, int ayanamsa, int houseSystem) {
-        if (zodiac == TROPICAL && houseSystem == Ephemeris.PLACIDUS) return STYLE_WESTERN;
-        if (zodiac == SIDEREAL && ayanamsa == 0 && houseSystem == Ephemeris.WHOLE_SIGN) return STYLE_VEDIC;
+    public static int styleOf(int zodiac, int ayanamsa, int houseSystem, boolean vedicAspects) {
+        if (zodiac == TROPICAL && houseSystem == Ephemeris.PLACIDUS && !vedicAspects) return STYLE_WESTERN;
+        if (zodiac == SIDEREAL && ayanamsa == 0 && houseSystem == Ephemeris.WHOLE_SIGN && vedicAspects) return STYLE_VEDIC;
         return STYLE_CUSTOM;
     }
-    public int style() { return styleOf(zodiac, ayanamsa, houseSystem); }
+    public int style() { return styleOf(zodiac, ayanamsa, houseSystem, vedicAspects); }
 
     /** How much to notify, as picked in the setup and in Simple settings. */
     public static final int NOTIFY_QUIET = 0, NOTIFY_BALANCED = 1, NOTIFY_NONE = 2, NOTIFY_CUSTOM = 3;
@@ -145,8 +163,9 @@ public final class Settings {
 
     /** e.g. "Tropical · Placidus · mean node" or "Sidereal (Lahiri) · Whole Sign · true node" */
     public String chartStyle() {
-        String z = zodiac == SIDEREAL
+        String z0 = zodiac == SIDEREAL
                 ? "Sidereal (" + Ephemeris.AYANAMSA_NAMES[ayanamsa].replaceAll(" \\(.*\\)", "") + ")" : "Tropical";
+        String z = z0 + (vedicAspects ? " · Vedic aspects" : "");
         return z + " · " + Ephemeris.HOUSE_SYSTEMS[houseSystem] + " · " + (trueNode ? "true" : "mean") + " node"
                 + (decans == Ephemeris.DECANS_OFF ? "" : " · decans: " + Ephemeris.DECAN_SYSTEMS[decans].replaceAll(" \\(.*\\)", ""));
     }
@@ -195,6 +214,18 @@ public final class Settings {
         s.trueNode = p.getBoolean("trueNode", false);
         s.includeChiron = p.getBoolean("chiron", true);
         s.minorAspects = p.getBoolean("minorAspects", false);
+        s.outerPlanets = p.getBoolean("outers", true);
+        if (p.contains("vedicAspects")) {
+            s.vedicAspects = p.getBoolean("vedicAspects", false);
+        } else if (s.zodiac == SIDEREAL && s.ayanamsa == 0 && s.houseSystem == Ephemeris.WHOLE_SIGN) {
+            // Before 0.40 the Vedic preset only changed the zodiac and houses, so it still used Western
+            // aspects, Chiron and the outer planets. People on it get the real Vedic set now.
+            s.vedicAspects = true;
+            s.includeChiron = false;
+            s.outerPlanets = false;
+            s.minorAspects = false;
+            s.migratedToVedic = true;
+        }
         s.notifyOrb = p.getInt("notifyOrb", 0);
         s.decans = p.getInt("decans", Ephemeris.DECANS_OFF);
         s.groupBy = p.getInt("groupBy", GROUP_NATAL);
@@ -221,8 +252,15 @@ public final class Settings {
         s.hereLat = Double.longBitsToDouble(p.getLong("hereLat", Double.doubleToLongBits(Double.NaN)));
         s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
         s.herePlace = p.getString("herePlace", "");
+        if (s.migratedToVedic) {
+            s.save(c);
+            Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
+        }
         return s;
     }
+
+    /** Set by load when an older Vedic setup was just moved to Vedic aspects (save it and start quietly). */
+    public transient boolean migratedToVedic;
 
     /** Remembers the widget's planetary-hour switch right away (it isn't part of the Save form). */
     public static void saveWidgetHour(Context c, boolean on) {
@@ -261,6 +299,8 @@ public final class Settings {
                 .putBoolean("trueNode", trueNode)
                 .putBoolean("chiron", includeChiron)
                 .putBoolean("minorAspects", minorAspects)
+                .putBoolean("vedicAspects", vedicAspects)
+                .putBoolean("outers", outerPlanets)
                 .putInt("notifyOrb", notifyOrb)
                 .putInt("decans", decans)
                 .putInt("groupBy", groupBy)

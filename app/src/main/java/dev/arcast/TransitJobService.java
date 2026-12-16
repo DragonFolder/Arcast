@@ -14,7 +14,7 @@ public class TransitJobService extends JobService {
     private static final int JOB_ID = 4201;
     private static final long PERIOD_MS = 30 * 60 * 1000L;
 
-    public static List<TransitEngine.Transit> runCheck(Context c) {
+    public static synchronized List<TransitEngine.Transit> runCheck(Context c) {
         Settings s = Settings.load(c);
         List<TransitEngine.Transit> list = TransitEngine.find(s, System.currentTimeMillis());
         if (s.enabled && s.canRun()) Notifier.update(c, list);

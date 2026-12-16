@@ -169,8 +169,29 @@ public class MainActivity extends Activity {
             t.setBackgroundResource(tv.resourceId);
         }
         if (normalTextColors == null) normalTextColors = t.getTextColors();
-        t.setOnClickListener(v -> showTab(which));
+        t.setOnClickListener(v -> { if (which == tab) showTab(which); else leaveSettingsThen(() -> showTab(which)); });
         return t;
+    }
+
+    /** Leaving Settings with changes that aren't saved yet asks first: save them, throw them away, or stay. */
+    private void leaveSettingsThen(Runnable go) {
+        if (tab != TAB_SETTINGS || settingsTab == null || !settingsTab.hasUnsavedChanges()) { go.run(); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Save your changes?")
+                .setMessage("You changed some settings but haven't saved them yet.")
+                .setPositiveButton("Save", (d, w) -> { if (settingsTab.save()) go.run(); })
+                .setNegativeButton("Discard", (d, w) -> { settingsTab.discardChanges(); go.run(); })
+                .setNeutralButton("Keep editing", null)
+                .show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settingsTab != null && tab == TAB_SETTINGS && settingsTab.hasUnsavedChanges()) {
+            leaveSettingsThen(super::onBackPressed);
+            return;
+        }
+        super.onBackPressed();
     }
 
     void showTab(int which) {
@@ -272,14 +293,48 @@ public class MainActivity extends Activity {
         notifBanner.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
+    /** Works out the tabs off the main thread, one refresh at a time, so opening the app doesn't stall. */
+    private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Counts refreshes, so an older one that finishes late never draws over a newer one. */
+    private volatile int refreshGen;
+
     /** Re-reads everything and redraws the tabs (this also refreshes the notifications). */
     void refresh() {
         maybeExplainNotifications();
         updateNotifBanner();
         long now = System.currentTimeMillis();
-        transitsTab.refresh(now);
         if (tab == TAB_UPCOMING) upcomingTab.load(false);
-        chartTab.refresh(now);
-        settingsTab.refresh(now);
+        settingsTab.refreshQuick();
+        final int gen = ++refreshGen;
+        try {
+            worker.execute(() -> {
+                if (gen != refreshGen) return;      // a newer refresh is already queued
+                final TransitsTab.Data td;
+                final ChartTab.Data cd;
+                final SettingsTab.Natal nd;
+                try {
+                    td = TransitsTab.compute(this, now);
+                    cd = ChartTab.compute(this, now);
+                    nd = SettingsTab.computeNatal(this);
+                } catch (RuntimeException e) {
+                    runOnUiThread(() -> { throw e; });   // keep a bug visible, as it was on the main thread
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (gen != refreshGen || isFinishing() || isDestroyed()) return;
+                    transitsTab.show(td);
+                    chartTab.show(cd);
+                    settingsTab.showNatal(nd);
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // the activity is closing
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        worker.shutdownNow();
+        super.onDestroy();
     }
 }

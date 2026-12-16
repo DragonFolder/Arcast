@@ -60,6 +60,9 @@ final class TransitsTab extends Ui {
         aspectsHeader = section(root, "Active aspects");
         aspectList = column();
         root.addView(aspectList);
+        TextView working = text("Working out today's sky…", 15);
+        working.setAlpha(0.6f);
+        aspectList.addView(working);
 
         section(root, "Planets now");
         skyGrid = column();
@@ -74,45 +77,63 @@ final class TransitsTab extends Ui {
         return scroll;
     }
 
-    /** Sky now, the active aspects (grouped like the notifications) and the planets now. */
-    void refresh(long now) {
+    /** What the tab shows, worked out off the main thread by {@link #compute}. */
+    static final class Data {
+        Settings s;
+        String skyNow;
+        List<TransitEngine.Transit> list;   // null when there's no chart to check yet
+        final List<String> cells = new ArrayList<>();
+        String nak;                          // null outside the sidereal zodiac
+    }
+
+    /**
+     * The slow part of a refresh, for a background thread: finds the aspects (which also updates
+     * the notifications and the widget), the "Sky now" lines and where the planets are.
+     */
+    static Data compute(MainActivity a, long now) {
+        Data d = new Data();
+        Settings s = Settings.load(a);
+        d.s = s;
+        d.skyNow = skyNowText(s, now);
+        if (s.canRun()) d.list = TransitJobService.runCheck(a);
+        double[] pos = TransitEngine.skyPoints(s, now);
+        boolean[] retro = TransitEngine.retrograde(s, now);
+        for (int i : TransitEngine.movers(s)) d.cells.add(cellD(s, i, pos[i], TransitEngine.canRetro(i) && retro[i]));
+        if (s.zodiac == Settings.SIDEREAL) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
+        return d;
+    }
+
+    /** Shows what compute found: sky now, the active aspects (grouped like the notifications), the planets now. */
+    void show(Data d) {
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
-        refreshSkyNow(now);
+        skyNow.setText(d.skyNow);
         aspectList.removeAllViews();
-        aspectsHeader.setText(s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
-                : s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
-        if (!s.canRun()) {
+        aspectsHeader.setText(d.s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
+                : d.s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
+        if (d.list == null) {
             TextView t = text("Set your birth date and time in Settings to see your transits.", 15);
             t.setAlpha(0.8f);
             aspectList.addView(t);
         } else {
-            List<TransitEngine.Transit> list = TransitJobService.runCheck(a);
-            if (list.isEmpty()) {
+            if (d.list.isEmpty()) {
                 TextView t = text("Nothing within orb right now.", 15);
                 t.setAlpha(0.8f);
                 aspectList.addView(t);
             }
             // Same grouping and order as the notifications: most aspects first, then tightest orb
             boolean byNatal = s.groupBy == Settings.GROUP_NATAL;
-            for (List<TransitEngine.Transit> g : TransitEngine.group(list, byNatal)) {
+            for (List<TransitEngine.Transit> g : TransitEngine.group(d.list, byNatal)) {
                 aspectList.addView(groupHeader(g, byNatal));
                 for (TransitEngine.Transit t : g) aspectList.addView(aspectRow(t, byNatal));
             }
         }
-
-        // Planets now
-        double[] pos = TransitEngine.skyPoints(s, now);
-        boolean[] retro = TransitEngine.retrograde(s, now);
-        List<String> cells = new ArrayList<>();
-        for (int i : TransitEngine.movers(s)) cells.add(cellD(i, pos[i], retro[i]));
-        boolean sidereal = s.zodiac == Settings.SIDEREAL;
-        nakNow.setVisibility(sidereal ? View.VISIBLE : View.GONE);
-        if (sidereal) nakNow.setText("☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]));
-        fillGrid(skyGrid, cells);
+        nakNow.setVisibility(d.nak != null ? View.VISIBLE : View.GONE);
+        if (d.nak != null) nakNow.setText(d.nak);
+        fillGrid(skyGrid, d.cells);
     }
 
     /** The "Sky now" lines: lunar phase, void-of-course Moon, planetary day and hour. */
-    private void refreshSkyNow(long now) {
+    private static String skyNowText(Settings s, long now) {
         java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
         java.text.DateFormat wd = new java.text.SimpleDateFormat("EEE ", Locale.getDefault());
         java.util.function.LongFunction<String> dayTime = t -> wd.format(new java.util.Date(t)) + tm.format(new java.util.Date(t));
@@ -147,14 +168,19 @@ final class TransitsTab extends Ui {
         } else {
             b.append("\nAdd your birthplace or current location in Settings for planetary hours.");
         }
-        skyNow.setText(b.toString());
+        return b.toString();
     }
 
-    /** Meaning keywords and your own note for one transit. */
+    /** What a transit means, in plain words and keywords, and your own note for it. */
     private void openNote(TransitEngine.Transit t) {
         LinearLayout box = column();
         box.setPadding(dp(20), dp(8), dp(20), 0);
-        TextView meaning = text(Meanings.of(t), 14);
+        TextView reading = text(Meanings.explain(t), 15);
+        reading.setLineSpacing(dp(3), 1f);
+        box.addView(reading);
+        caption(box, "Keywords");
+        TextView meaning = text(Meanings.of(t), 13);
+        meaning.setAlpha(0.8f);
         meaning.setLineSpacing(dp(3), 1f);
         box.addView(meaning);
         caption(box, "Your note (comes back whenever this transit returns)");
@@ -166,10 +192,17 @@ final class TransitsTab extends Ui {
         box.addView(note);
         new AlertDialog.Builder(a)
                 .setTitle(t.symbolTitle(false))
-                .setView(box)
+                .setView(scrolling(box))
                 .setPositiveButton("Save", (d, w) -> { Meanings.setNote(a, t, note.getText().toString()); a.refresh(); })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    /** The dialog's content in a scroll view, so the note box stays reachable on small screens. */
+    private View scrolling(View content) {
+        ScrollView sv = new ScrollView(a);
+        sv.addView(content);
+        return sv;
     }
 
     /**

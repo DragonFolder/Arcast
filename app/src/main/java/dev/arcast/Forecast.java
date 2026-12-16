@@ -273,9 +273,13 @@ final class Forecast {
     static int faster(int a, int b) {
         // Lower index = faster, except Chiron (13) which is slow; the Moon (1) is the fastest of all
         if (a == Ephemeris.MOON || b == Ephemeris.MOON) return Ephemeris.MOON;
-        int ka = a == Ephemeris.CHIRON ? Ephemeris.SATURN : a;
-        int kb = b == Ephemeris.CHIRON ? Ephemeris.SATURN : b;
+        int ka = slowRank(a), kb = slowRank(b);
         return ka <= kb ? a : b;
+    }
+
+    /** Chiron and the nodes (Rahu and Ketu) move about as slowly as Saturn. */
+    private static int slowRank(int body) {
+        return body == Ephemeris.CHIRON || body == Ephemeris.NODE || body == Ephemeris.KETU ? Ephemeris.SATURN : body;
     }
 
     /** Fills in when the aspect goes exact (if it does before leaving orb) and when it leaves orb. */

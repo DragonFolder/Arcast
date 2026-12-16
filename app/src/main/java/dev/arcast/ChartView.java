@@ -114,8 +114,8 @@ public class ChartView extends View {
         return out;
     }
 
-    /** Bodies drawn on each ring: Sun..Node and Chiron (Ascendant/Midheaven are house lines). */
-    private static final int[] BODIES = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.CHIRON};
+    /** Bodies drawn on each ring: Sun..Node, the South Node (Vedic aspects) and Chiron (Ascendant/Midheaven are house lines). */
+    private static final int[] BODIES = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.KETU, Ephemeris.CHIRON};
 
     private void drawPlanets(Canvas cv, double[] lons, boolean[] retro, float rEdge,
                              float rGlyph, float glyphSize, int color, boolean tickOutward) {
