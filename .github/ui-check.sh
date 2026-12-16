@@ -27,8 +27,11 @@ swipe_up() { adb shell input swipe 540 1700 540 600 400; }
 swipe_down() { adb shell input swipe 540 600 540 1900 300; }
 
 # Phone in Manila time, like the sample chart
-adb root > /dev/null 2>&1; sleep 2
-adb shell cmd alarm set-timezone Asia/Manila || adb shell setprop persist.sys.timezone Asia/Manila
+adb shell cmd alarm set-timezone Asia/Manila
+# Let the freshly booted emulator settle, and dismiss any "isn't responding" dialog it shows
+sleep 20
+tap_text "Wait"
+adb shell input keyevent KEYCODE_HOME
 
 adb install -r Arcast.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
@@ -61,7 +64,9 @@ adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/arcast
 
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity
-shot transits 6
+sleep 4
+tap_text "Wait"
+shot transits 4
 swipe_up; shot transits-lower
 swipe_up; shot transits-bottom
 
