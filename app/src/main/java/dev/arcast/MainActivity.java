@@ -48,6 +48,10 @@ public class MainActivity extends Activity {
     private SettingsTab settingsTab;
     private View transitsPage, upcomingPage, chartPage, settingsPage;
     private TextView tabTransits, tabUpcoming, tabChart, tabSettings;
+    private LinearLayout notifBanner;
+    private boolean explaining;
+    private static final String PERM = "android.permission.POST_NOTIFICATIONS";
+    private static final String UI_STATE = "ui_state";
     private ColorStateList normalTextColors;
 
     @Override
@@ -65,10 +69,6 @@ public class MainActivity extends Activity {
     private void startApp(Bundle state) {
         buildUi();
         settingsTab.fillFields();
-        if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
-        }
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
         if (state != null) tab = state.getInt("tab", TAB_TRANSITS);
         else tab = s.canRun() ? TAB_TRANSITS : TAB_SETTINGS;
@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout outer = column();
         outer.setFitsSystemWindows(true);
+        outer.addView(buildNotifBanner());
 
         FrameLayout pages = new FrameLayout(this);
         transitsTab = new TransitsTab(this, s);
@@ -194,8 +195,87 @@ public class MainActivity extends Activity {
     /** Settings changed in a way that affects the Upcoming timeline. */
     void upcomingChanged() { upcomingTab.invalidate(); }
 
+    // ---------- notification permission ----------
+
+    /** Android 13 and later ask before an app can post notifications. */
+    private boolean permissionMissing() {
+        return Build.VERSION.SDK_INT >= 33 && checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Blocked by Android: permission not given, or notifications turned off for Arcast. */
+    private boolean notificationsBlocked() {
+        return !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+    }
+
+    /** Says what notifications are for before Android asks, once (after setup, or when they're turned on). */
+    private void maybeExplainNotifications() {
+        if (!s.enabled || !s.canRun() || !permissionMissing() || explaining) return;
+        android.content.SharedPreferences ui = getSharedPreferences(UI_STATE, MODE_PRIVATE);
+        if (ui.getBoolean("notifExplained", false)) return;
+        ui.edit().putBoolean("notifExplained", true).apply();
+        explaining = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Allow notifications?")
+                .setMessage("Arcast shows each planet that's aspecting your chart as a small icon in your "
+                        + "status bar, and tells you when an aspect goes exact.\n\n"
+                        + "Android will ask you next. You can change how much Arcast notifies in Settings.")
+                .setPositiveButton("Continue", (d, w) -> askPermission())
+                .setNegativeButton("Not now", null)
+                .setOnDismissListener(d -> { explaining = false; updateNotifBanner(); })
+                .show();
+    }
+
+    private void askPermission() {
+        getSharedPreferences(UI_STATE, MODE_PRIVATE).edit().putBoolean("permRequested", true).apply();
+        requestPermissions(new String[]{PERM}, 1);
+    }
+
+    /** The banner's button: Android's own question while it can still ask, otherwise Arcast's notification settings. */
+    private void turnOnNotifications() {
+        boolean requested = getSharedPreferences(UI_STATE, MODE_PRIVATE).getBoolean("permRequested", false);
+        if (permissionMissing() && (!requested || shouldShowRequestPermissionRationale(PERM))) {
+            askPermission();
+            return;
+        }
+        try {
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (Exception e) {
+            Toast.makeText(this, "Open your phone's Settings → Apps → Arcast → Notifications.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (transitsTab != null) refresh();   // posts the notifications now that they're allowed (quietly, the first time)
+    }
+
+    private View buildNotifBanner() {
+        notifBanner = row();
+        notifBanner.setPadding(dp(16), dp(10), dp(8), dp(10));
+        notifBanner.setBackgroundColor(Color.argb(0x33, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        TextView msg = text("Notifications are off for Arcast, so your transits won't show in the status bar.", 14);
+        notifBanner.addView(msg, weight1());
+        Button on = new Button(this);
+        on.setText("Turn on");
+        on.setOnClickListener(v -> turnOnNotifications());
+        notifBanner.addView(on);
+        notifBanner.setVisibility(View.GONE);
+        return notifBanner;
+    }
+
+    /** Shows the banner while notifications are wanted (not None) but Android blocks them. */
+    private void updateNotifBanner() {
+        if (notifBanner == null) return;
+        boolean show = s.enabled && s.canRun() && notificationsBlocked() && !explaining;
+        notifBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
     /** Re-reads everything and redraws the tabs (this also refreshes the notifications). */
     void refresh() {
+        maybeExplainNotifications();
+        updateNotifBanner();
         long now = System.currentTimeMillis();
         transitsTab.refresh(now);
         if (tab == TAB_UPCOMING) upcomingTab.load(false);

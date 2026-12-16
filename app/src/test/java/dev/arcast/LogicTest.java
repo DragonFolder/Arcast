@@ -370,4 +370,79 @@ public class LogicTest {
         Sky.Event sky = ev(Sky.INGRESS, 1);
         assertEquals("", UpcomingTab.sub(sky, true));
     }
+
+    // ---------- alerts (0.30) ----------
+
+    private static TransitEngine.Transit moving(int planet) {
+        TransitEngine.Transit t = tr(planet, Ephemeris.MARS, 0.01);
+        t.aspect = 2;
+        return t;
+    }
+
+    @Test public void firstCheckIsSilent() {
+        Settings s = sampleChart();
+        s.applyNotifyLevel(Settings.NOTIFY_BALANCED);
+        assertFalse(Alerts.newAspectSounds(s, true));
+        assertFalse(Alerts.exactSounds(s, moving(Ephemeris.SATURN), true));
+        assertTrue(Alerts.newAspectSounds(s, false));
+        assertTrue(Alerts.exactSounds(s, moving(Ephemeris.SUN), false));
+    }
+
+    @Test public void quietSoundsOnlyForSlowExacts() {
+        Settings s = sampleChart();
+        s.applyNotifyLevel(Settings.NOTIFY_QUIET);
+        assertTrue(s.quietAlerts);
+        assertEquals(Settings.NOTIFY_QUIET, s.notifyLevel());
+        assertFalse(Alerts.newAspectSounds(s, false));
+        for (int p : new int[]{Ephemeris.SUN, Ephemeris.MOON, Ephemeris.MERCURY, Ephemeris.VENUS}) {
+            assertFalse(Alerts.exactSounds(s, moving(p), false));
+        }
+        for (int p : new int[]{Ephemeris.MARS, Ephemeris.JUPITER, Ephemeris.SATURN, Ephemeris.PLUTO, Ephemeris.CHIRON}) {
+            assertTrue(Alerts.exactSounds(s, moving(p), false));
+        }
+        // A sky aspect between Venus and Saturn goes exact at Venus's speed
+        TransitEngine.Transit sky = tr(Ephemeris.SATURN, Ephemeris.VENUS, 0.01);
+        sky.sky = true;
+        assertFalse(Alerts.exactSounds(s, sky, false));
+
+        s.applyNotifyLevel(Settings.NOTIFY_BALANCED);
+        assertFalse(s.quietAlerts);
+        assertEquals(Settings.NOTIFY_BALANCED, s.notifyLevel());
+        s.quietAlerts = true;   // changed in Advanced
+        assertEquals(Settings.NOTIFY_CUSTOM, s.notifyLevel());
+    }
+
+    /** Sounds over 60 days of half-hourly checks, the way Notifier counts them (Moon off, as by default). */
+    private static int soundsIn60Days(int level) {
+        Settings s = sampleChart();
+        s.applyNotifyLevel(level);
+        double fraction = s.notifyFraction();
+        java.util.Set<String> grouped = new java.util.HashSet<>(), exactDone = new java.util.HashSet<>();
+        int sounds = 0;
+        boolean first = true;
+        long t0 = java.time.Instant.parse("2026-12-16T00:00:00Z").toEpochMilli();
+        for (long t = t0; t < t0 + 60L * 86_400_000L; t += 1_800_000L) {
+            java.util.Set<String> all = new java.util.HashSet<>(), now = new java.util.HashSet<>();
+            for (TransitEngine.Transit x : TransitEngine.find(s, t)) {
+                all.add(x.key());
+                if (x.isExact() && exactDone.add(x.key()) && Alerts.exactSounds(s, x, first)) sounds++;
+                if (x.transiting == Ephemeris.MOON) continue;
+                if (x.orb > x.maxOrb * fraction && !x.isExact()) continue;
+                now.add(x.key());
+                if (!grouped.contains(x.key()) && Alerts.newAspectSounds(s, first)) sounds++;
+            }
+            exactDone.retainAll(all);
+            grouped = now;
+            first = false;
+        }
+        return sounds;
+    }
+
+    @Test public void quietIsMuchQuieterThanBalanced() {
+        int balanced = soundsIn60Days(Settings.NOTIFY_BALANCED);
+        int quiet = soundsIn60Days(Settings.NOTIFY_QUIET);
+        assertTrue("balanced " + balanced, balanced > 60);          // about 15 a week
+        assertTrue("quiet " + quiet + " vs balanced " + balanced, quiet * 5 < balanced);
+        assertTrue("quiet " + quiet, quiet > 0);                    // Quiet isn't silent
+    }
 }
