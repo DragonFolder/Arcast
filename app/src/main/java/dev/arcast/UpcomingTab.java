@@ -28,7 +28,7 @@ import java.util.TimeZone;
  * Upcoming tab: a month calendar of sky events and your transits. Each day shows its main sky
  * event as a glyph and a dot for each other event; tapping a day lists that day's sky events and
  * its aspects. Aspects show as bars from coming into orb to leaving it, either across the calendar
- * weeks or in the day list, by a switch under the month.
+ * weeks (slow transits in a band above the month) or in the day list, by a switch under the month.
  */
 final class UpcomingTab extends Ui {
     private TextView[] seg, viewSeg;
@@ -201,6 +201,24 @@ final class UpcomingTab extends Ui {
         monthTitle.setText(new SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(first.getTime()));
         int firstDow = Calendar.getInstance().getFirstDayOfWeek();
 
+        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
+        boolean bars = calBars && filter != 1 && spans != null;
+        List<AspectSpans.Span> fast = spans;
+        if (bars) {
+            Calendar end = new GregorianCalendar(year, month, 1);
+            end.add(Calendar.MONTH, 1);
+            long mFrom = first.getTimeInMillis(), mTo = end.getTimeInMillis();
+            List<AspectSpans.Span> slow = AspectSpans.pick(spans, mFrom, mTo, true);
+            fast = AspectSpans.pick(spans, mFrom, mTo, false);
+            if (!slow.isEmpty()) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(2), 0, dp(8));
+                grid.addView(new SpanViews.SeasonBand(a, slow, mFrom, mTo, System.currentTimeMillis(),
+                        s.showNames, fg(), d -> { selDay = d; drawMonth(); showDay(); }), lp);
+            }
+        }
+
         LinearLayout head = row();
         SimpleDateFormat narrow = new SimpleDateFormat("EEEEE", Locale.getDefault());
         Calendar wd = Calendar.getInstance();
@@ -224,8 +242,6 @@ final class UpcomingTab extends Ui {
         int[] cells = monthCells(year, month, firstDow);
         int lead = 0;
         while (cells[lead] == 0) lead++;
-        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
-        boolean bars = calBars && filter != 1 && spans != null;
         long nowMs = System.currentTimeMillis();
         for (int i = 0; i < cells.length; i += 7) {
             LinearLayout r = row();
@@ -251,7 +267,7 @@ final class UpcomingTab extends Ui {
             Calendar f = new GregorianCalendar(year, month, days[firstCol]);
             Calendar t = new GregorianCalendar(year, month, days[lastCol]);
             t.add(Calendar.DAY_OF_MONTH, 1);
-            AspectSpans.Lanes lanes = AspectSpans.lanes(spans, f.getTimeInMillis(), t.getTimeInMillis(),
+            AspectSpans.Lanes lanes = AspectSpans.lanes(fast, f.getTimeInMillis(), t.getTimeInMillis(),
                     weekStart, SpanViews.WeekBars.MAX_LANES);
             if (lanes.spans.isEmpty()) continue;
             grid.addView(new SpanViews.WeekBars(a, lanes, days, weekStart, nowMs, s.showNames, fg(), d -> {
