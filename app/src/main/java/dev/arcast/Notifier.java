@@ -75,7 +75,9 @@ public final class Notifier {
 
         Settings s = Settings.load(c);
         boolean houses = s.showHousesInNotif();
+        boolean names = s.showNames;
         double fraction = s.notifyFraction();
+        java.util.function.Predicate<String> fitsTitle = fits(c, true), fitsText = fits(c, false);
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -116,9 +118,11 @@ public final class Notifier {
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
                             java.util.Collections.singletonList(t))))
                     .setLargeIcon(largeIcon(t, byNatal))
-                    .setContentTitle((hot ? "Exact · " : "Was exact · ") + t.symbolTitle(houses, byNatal))
-                    .setContentText(t.sentence(byNatal))
-                    .setStyle(new Notification.BigTextStyle().bigText(t.sentence(byNatal) + "\n" + t.positions(byNatal)))
+                    // "Exact" goes in the header (next to the app name), so the title keeps its room.
+                    .setSubText(hot ? "Exact" : "Was exact")
+                    .setContentTitle(NotifText.title(t, names, houses, byNatal, fitsTitle))
+                    .setContentText(NotifText.text(t, names, houses, byNatal, fitsText))
+                    .setStyle(new Notification.BigTextStyle().bigText(NotifText.big(t, names, byNatal)))
                     .setColor(aspectColor(t.aspect))
                     .setAutoCancel(true)
                     .setGroup("x" + key)   // own group: keeps Android from bundling it (see below)
@@ -168,16 +172,15 @@ public final class Notifier {
             String title, text;
             StringBuilder more = new StringBuilder();
             if (list.size() == 1) {
-                title = top.symbolTitle(houses, byNatal);
-                text = (top.isExact() ? "Exact now · " : "") + top.sentence(byNatal);
-                more.append(text).append("\n").append(top.positions(byNatal));
+                title = NotifText.title(top, names, houses, byNatal, fitsTitle);
+                text = NotifText.text(top, names, houses, byNatal, fitsText);
+                more.append(NotifText.big(top, names, byNatal));
             } else {
-                title = (byNatal ? (top.sky ? "" : "natal ") + top.otherPoint(houses) : top.movingPoint(houses))
-                        + " · " + list.size() + " aspects";
-                text = top.sentence(byNatal) + ", +" + (list.size() - 1) + " more";
+                title = NotifText.groupTitle(top, list.size(), names, houses, byNatal, fitsTitle);
+                text = NotifText.groupText(list, names, houses, byNatal, fitsText);
                 for (TransitEngine.Transit t : list) {
                     if (more.length() > 0) more.append("\n");
-                    more.append(byNatal ? t.lineFromMover(houses) : t.line(houses));
+                    more.append(NotifText.groupLine(t, names, houses, byNatal));
                 }
             }
 
@@ -218,6 +221,23 @@ public final class Notifier {
         exactDone.retainAll(allKeys);
         st.edit().putStringSet("active", nowActive).putStringSet("grouped", nowGrouped)
                 .putStringSet("exact", exactDone).apply();
+    }
+
+    /**
+     * Whether a line fits on one line of a collapsed notification on this phone. Android 12+ lays a
+     * collapsed notification out as: app icon (left), title over text, large icon and expand
+     * button (right). That leaves the screen width minus about 180dp, at the notification's
+     * 14sp text size (scaled with the phone's font size). Measured, not counted, so glyphs and
+     * wide letters are taken into account.
+     */
+    static java.util.function.Predicate<String> fits(Context c, boolean title) {
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        float widthDp = Math.min(dm.widthPixels, dm.heightPixels) / dm.density;
+        float budgetPx = Math.max(120f, widthDp - 180f) * dm.density;
+        android.text.TextPaint p = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14, dm));
+        if (title) p.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        return s -> p.measureText(s) <= budgetPx;
     }
 
     public static void clearAll(Context c) {

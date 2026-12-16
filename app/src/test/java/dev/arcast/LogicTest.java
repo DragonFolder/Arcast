@@ -114,4 +114,101 @@ public class LogicTest {
         assertEquals(1, small.rows);
         assertEquals(ArcastWidget.MAX_ROWS, ArcastWidget.fit(800).rows);
     }
+
+    // ---------- notification text ----------
+
+    private static TransitEngine.Transit tr(int mover, int aspect, int natal, boolean sky, boolean retro, boolean otherRetro) {
+        TransitEngine.Transit t = new TransitEngine.Transit();
+        t.transiting = mover; t.aspect = aspect; t.natal = natal; t.sky = sky;
+        t.retro = retro; t.otherRetro = otherRetro;
+        t.transitLon = 355.5; t.otherLon = 311.2;   // late Pisces, Aquarius
+        t.houseA = 12; t.houseB = 11;
+        t.orb = 0.9; t.maxOrb = 1.5; t.applying = false;
+        return t;
+    }
+
+    /** One collapsed line on a 411dp phone (Pixel 6 class), counted in characters. */
+    private static final int TITLE_CHARS = 28, TEXT_CHARS = 34;
+
+    @Test public void namesTitlesFitOneLineWithoutFallingBackToSymbols() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TITLE_CHARS);
+        int[] movers = {Ephemeris.SUN, Ephemeris.MERCURY, Ephemeris.JUPITER, Ephemeris.NEPTUNE, Ephemeris.CHIRON};
+        int[] points = {Ephemeris.MERCURY, Ephemeris.NODE, Ephemeris.ASC, Ephemeris.MC, Ephemeris.CHIRON};
+        for (int m : movers) for (int p : points) for (int asp = 0; asp < 9; asp++) for (boolean natalFirst : new boolean[]{false, true}) {
+            TransitEngine.Transit t = tr(m, asp, p, false, true, true);   // both retrograde: the longest case
+            String title = NotifText.title(t, true, true, natalFirst, fits);
+            assertTrue(title, fits.test(title));
+            assertTrue("names kept: " + title, title.contains(NotifText.shortName(p)) && title.contains("natal")
+                    || title.contains("Natal"));
+            assertTrue(title, title.contains(NotifText.shortName(m)));
+        }
+        assertEquals("Saturn ℞ □ natal Mars", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, true, false),
+                true, true, false, fits));
+        assertEquals("Natal Mars □ Saturn ℞", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, true, false),
+                true, true, true, fits));
+        assertEquals("Saturn □ Mars", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, true, false, false),
+                true, true, false, fits));
+    }
+
+    @Test public void symbolTitlesStaySymbolsOnly() {
+        TransitEngine.Transit t = tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false);
+        String title = NotifText.title(t, false, true, false, NotifText.chars(TITLE_CHARS));
+        assertEquals(t.symbolTitle(true, false), title);
+        assertFalse(title, title.contains("Saturn"));
+        String text = NotifText.text(t, false, true, false, NotifText.chars(TEXT_CHARS));
+        assertEquals("Square · separating", text);
+    }
+
+    @Test public void notificationTextFitsOneLine() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TEXT_CHARS);
+        for (int asp = 0; asp < 9; asp++) for (boolean names : new boolean[]{false, true}) {
+            TransitEngine.Transit t = tr(Ephemeris.NEPTUNE, asp, Ephemeris.NODE, false, true, true);
+            String text = NotifText.text(t, names, true, true, fits);
+            assertTrue(text, fits.test(text));
+        }
+        // Short aspects keep the symbols, so the glyphs are there to learn from.
+        assertEquals("Square · separating · ♄12" + Ephemeris.SIGN_GLYPHS[11] + " ♂︎11" + Ephemeris.SIGN_GLYPHS[10],
+                NotifText.text(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false), true, true, false, fits));
+        TransitEngine.Transit exact = tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false);
+        exact.orb = 0.0;
+        assertTrue(NotifText.text(exact, true, true, false, fits).startsWith("Exact now · square"));
+    }
+
+    @Test public void groupTextListsWhatFitsThenCounts() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TEXT_CHARS);
+        List<TransitEngine.Transit> list = new ArrayList<>();
+        int[] movers = {Ephemeris.SATURN, Ephemeris.JUPITER, Ephemeris.NEPTUNE, Ephemeris.MERCURY, Ephemeris.VENUS};
+        for (int i = 0; i < movers.length; i++) list.add(tr(movers[i], i % 5, Ephemeris.MARS, false, i == 2, false));
+        for (boolean names : new boolean[]{false, true}) {
+            String text = NotifText.groupText(list, names, true, true, fits);
+            assertTrue(text, fits.test(text));
+            assertTrue(text, text.matches(".*\\+\\d more$"));
+            String title = NotifText.groupTitle(list.get(0), list.size(), names, true, true, NotifText.chars(TITLE_CHARS));
+            assertTrue(title, NotifText.chars(TITLE_CHARS).test(title));
+        }
+        assertTrue(NotifText.groupText(list, true, true, true, fits).startsWith("☌ Saturn, ⚹ Jupiter"));
+        assertEquals("Natal Mars · 5 aspects", NotifText.groupTitle(list.get(0), 5, true, true, true, NotifText.chars(TITLE_CHARS)));
+        // Two short ones fit whole.
+        assertEquals("☌ Saturn, ⚹ Jupiter", NotifText.groupText(list.subList(0, 2), true, true, true, fits));
+    }
+
+    @Test public void presetsRoundTrip() {
+        Settings s = new Settings();
+        s.applyStyle(Settings.STYLE_VEDIC);
+        assertEquals(Settings.STYLE_VEDIC, s.style());
+        s.applyStyle(Settings.STYLE_WESTERN);
+        assertEquals(Settings.STYLE_WESTERN, s.style());
+        s.houseSystem = Ephemeris.KOCH;
+        assertEquals(Settings.STYLE_CUSTOM, s.style());
+        for (int level : new int[]{Settings.NOTIFY_QUIET, Settings.NOTIFY_BALANCED, Settings.NOTIFY_NONE}) {
+            s.applyNotifyLevel(level);
+            assertEquals(level, s.notifyLevel());
+        }
+        s.applyNotifyLevel(Settings.NOTIFY_BALANCED);
+        s.notifVoid = true;
+        assertEquals(Settings.NOTIFY_CUSTOM, s.notifyLevel());
+        assertEquals(Settings.NOTIFY_BALANCED, new Settings().notifyLevel());   // a new install starts Balanced
+        assertTrue(new Settings().showNames);
+        assertFalse(new Settings().advanced);
+    }
 }

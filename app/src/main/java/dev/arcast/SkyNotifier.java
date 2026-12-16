@@ -130,7 +130,7 @@ public final class SkyNotifier {
                 String when = time(c, e.time);
                 Notification n = new Notification.Builder(c, CH_EVENTS)
                         .setSmallIcon(Icon.createWithBitmap(textIcon(iconText(e))))
-                        .setContentTitle(e.symbols())
+                        .setContentTitle(e.title(s.showNames))
                         .setContentText(e.text())
                         .setStyle(new Notification.BigTextStyle().bigText(e.text() + "\nAt " + when))
                         .setWhen(e.time)

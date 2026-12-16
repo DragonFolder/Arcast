@@ -38,6 +38,59 @@ public final class Settings {
     public int groupBy = GROUP_NATAL;
     public boolean chartGrid = false;
 
+    /** Settings tab: false = Simple (birth details, kind of astrology, how much to notify), true = Advanced. */
+    public boolean advanced = false;
+    /** Planet names in notification titles ("Saturn □ natal Mars"); off = symbols only ("♄4♈ □ ♂11♑"). */
+    public boolean showNames = true;
+
+    /** The two chart-style presets, as picked in the setup and in Simple settings. */
+    public static final int STYLE_WESTERN = 0, STYLE_VEDIC = 1, STYLE_CUSTOM = 2;
+
+    public void applyStyle(int style) {
+        if (style == STYLE_VEDIC) {
+            zodiac = SIDEREAL;
+            ayanamsa = 0;
+            houseSystem = Ephemeris.WHOLE_SIGN;
+        } else if (style == STYLE_WESTERN) {
+            zodiac = TROPICAL;
+            houseSystem = Ephemeris.PLACIDUS;
+        }
+    }
+
+    /** Which preset the current chart style matches, or STYLE_CUSTOM if it was changed in Advanced. */
+    public static int styleOf(int zodiac, int ayanamsa, int houseSystem) {
+        if (zodiac == TROPICAL && houseSystem == Ephemeris.PLACIDUS) return STYLE_WESTERN;
+        if (zodiac == SIDEREAL && ayanamsa == 0 && houseSystem == Ephemeris.WHOLE_SIGN) return STYLE_VEDIC;
+        return STYLE_CUSTOM;
+    }
+    public int style() { return styleOf(zodiac, ayanamsa, houseSystem); }
+
+    /** How much to notify, as picked in the setup and in Simple settings. */
+    public static final int NOTIFY_QUIET = 0, NOTIFY_BALANCED = 1, NOTIFY_NONE = 2, NOTIFY_CUSTOM = 3;
+
+    public void applyNotifyLevel(int level) {
+        if (level == NOTIFY_CUSTOM) return;
+        enabled = level != NOTIFY_NONE;
+        if (level == NOTIFY_NONE) return;                  // keep the rest for when they turn it back on
+        notifyOrb = level == NOTIFY_QUIET ? 2 : 0;         // quiet: within ½ the orb
+        notifLunations = level == NOTIFY_BALANCED;
+        notifSlowIngress = level == NOTIFY_BALANCED;
+        notifStations = true;
+        notifEclipses = true;
+        notifQuarters = notifFastIngress = notifMoonIngress = notifVoid = notifHour = false;
+    }
+
+    /** Which level the current notification settings match, or NOTIFY_CUSTOM if changed in Advanced. */
+    public int notifyLevel() {
+        if (!enabled) return NOTIFY_NONE;
+        boolean frequentOff = !notifQuarters && !notifFastIngress && !notifMoonIngress && !notifVoid && !notifHour;
+        if (frequentOff && notifStations && notifEclipses) {
+            if (notifyOrb == 2 && !notifLunations && !notifSlowIngress) return NOTIFY_QUIET;
+            if (notifyOrb == 0 && notifLunations && notifSlowIngress) return NOTIFY_BALANCED;
+        }
+        return NOTIFY_CUSTOM;
+    }
+
     /** Birth time not known: the chart uses noon and leaves out houses, Ascendant and Midheaven. */
     public boolean timeUnknown = false;
     /** The first-run setup has been finished (or skipped). */
@@ -136,6 +189,8 @@ public final class Settings {
         s.groupBy = p.getInt("groupBy", GROUP_NATAL);
         s.chartGrid = p.getBoolean("chartGrid", false);
         s.timeUnknown = p.getBoolean("timeUnknown", false);
+        s.advanced = p.getBoolean("advanced", false);
+        s.showNames = p.getBoolean("showNames", true);
         s.setupDone = p.getBoolean("setupDone", s.birthSet);   // people who already set a chart skip the setup
         s.notifStations = p.getBoolean("nStations", true);
         s.notifEclipses = p.getBoolean("nEclipses", true);
@@ -151,6 +206,11 @@ public final class Settings {
         s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
         s.herePlace = p.getString("herePlace", "");
         return s;
+    }
+
+    /** Remembers Simple or Advanced right away, without saving anything else that's being edited. */
+    public static void saveAdvanced(Context c, boolean on) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("advanced", on).apply();
     }
 
     public void save(Context c) {
@@ -180,6 +240,8 @@ public final class Settings {
                 .putInt("groupBy", groupBy)
                 .putBoolean("chartGrid", chartGrid)
                 .putBoolean("timeUnknown", timeUnknown)
+                .putBoolean("advanced", advanced)
+                .putBoolean("showNames", showNames)
                 .putBoolean("setupDone", setupDone)
                 .putBoolean("nStations", notifStations)
                 .putBoolean("nEclipses", notifEclipses)
