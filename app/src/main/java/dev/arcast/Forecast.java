@@ -292,7 +292,8 @@ final class Forecast {
         Sky.F g = x -> Sky.exactFn(sep(s, t, x), A);
         Sky.F h = x -> Sky.orbFn(sep(s, t, x), A) - allowed;
         double gPrev = g.at(now);
-        // While it's exact now, skip the crossing just ahead: the widget already says "exact now"
+        // While it's exact now, skip a crossing in the next few minutes: the widget already says "exact now".
+        // (Exact now usually means just past exact, so there's no crossing ahead to skip.)
         boolean skipFirst = r.exactNow;
         // Step to the end itself too, so a crossing in the last part step (before midnight) isn't missed
         for (long prev = now; prev < end; ) {
@@ -304,8 +305,9 @@ final class Forecast {
                 return;
             }
             if ((gPrev < 0) != (gCur < 0) && orb < 10) {
-                if (skipFirst) skipFirst = false;
-                else if (r.exactAt < 0) r.exactAt = Sky.bisect(g, prev, x);
+                long at = Sky.bisect(g, prev, x);
+                if (skipFirst && at - now <= TransitEngine.EXACT_EARLY + MIN) skipFirst = false;
+                else if (r.exactAt < 0) r.exactAt = at;
             }
             gPrev = gCur;
             prev = x;

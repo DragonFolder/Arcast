@@ -204,4 +204,26 @@ shade_shots first-check
 tap_text "Settings"; shot settings-after-setup 2
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d -s AndroidRuntime:E > shots/errors.txt
-exit 0
+adb logcat -d -b main,system > shots/logcat.txt
+
+# ---- Fail the run if Arcast crashed, froze, or its widget couldn't be drawn ----
+# (The screenshots are still kept: the workflow saves them even when this step fails.)
+set +x
+problems=0
+if grep -q "Process: $PKG" shots/crash.txt; then
+  echo "::error::Arcast crashed during the UI check (see crash.txt on the screens branch)"
+  grep -A 12 "Process: $PKG" shots/crash.txt | head -40
+  problems=1
+fi
+if grep -q "ANR in $PKG" shots/logcat.txt; then
+  echo "::error::Arcast stopped responding (ANR) during the UI check"
+  grep -A 6 "ANR in $PKG" shots/logcat.txt | head -20
+  problems=1
+fi
+if grep -q "Error inflating AppWidget.*$PKG" shots/logcat.txt; then
+  echo "::error::The home-screen widget failed to draw (\"Can't load widget\")"
+  grep -A 6 "Error inflating AppWidget.*$PKG" shots/logcat.txt | head -20
+  problems=1
+fi
+[ "$problems" = 0 ] && echo "No crashes, freezes or widget errors."
+exit $problems

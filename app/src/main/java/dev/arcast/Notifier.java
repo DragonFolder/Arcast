@@ -82,6 +82,10 @@ public final class Notifier {
         boolean names = s.showNames;
         double fraction = s.notifyFraction();
         java.util.function.Predicate<String> fitsTitle = fits(c, true), fitsText = fits(c, false);
+        // Clock times in the phone's own 12/24-hour style
+        java.text.DateFormat timeFormat = android.text.format.DateFormat.getTimeFormat(c);
+        long clockNow = System.currentTimeMillis();
+        java.util.function.LongFunction<String> clock = t -> NotifText.clockTime(t, clockNow, timeFormat);
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -128,8 +132,8 @@ public final class Notifier {
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
                             java.util.Collections.singletonList(t))))
                     .setLargeIcon(largeIcon(t, byNatal))
-                    // "Exact" goes in the header (next to the app name), so the title keeps its room.
-                    .setSubText(hot ? "Exact" : "Was exact")
+                    // "Exact" and its real moment go in the header (next to the app name), so the title keeps its room.
+                    .setSubText((hot ? "Exact" : "Was exact") + (t.exactAt >= 0 ? " · " + clock.apply(t.exactAt) : ""))
                     .setContentTitle(NotifText.title(t, names, houses, byNatal, fitsTitle))
                     .setContentText(NotifText.text(t, names, houses, byNatal, fitsText))
                     .setStyle(new Notification.BigTextStyle().bigText(NotifText.big(t, names, byNatal)))
@@ -149,6 +153,11 @@ public final class Notifier {
             nm.cancel(hot ? idDone : idHot);
             nm.notify(id, b.build());
             keepExact.add(id);
+        }
+        // Wake up at the next exact moment, so its alert comes on time instead of at the next periodic
+        // check (which can come up to half an hour late, and miss a Moon aspect's exact window entirely).
+        for (TransitEngine.Transit t : transits) {
+            if (t.exactAt > nowMs && !exactDone.contains(t.key())) wake = wake <= 0 ? t.exactAt : Math.min(wake, t.exactAt);
         }
         for (Map.Entry<Integer, String> e : shownGroup.entrySet()) {
             String grp = e.getValue();
@@ -184,14 +193,14 @@ public final class Notifier {
             StringBuilder more = new StringBuilder();
             if (list.size() == 1) {
                 title = NotifText.title(top, names, houses, byNatal, fitsTitle);
-                text = NotifText.text(top, names, houses, byNatal, fitsText);
-                more.append(NotifText.big(top, names, byNatal));
+                text = NotifText.text(top, names, houses, byNatal, fitsText, clock);
+                more.append(NotifText.big(top, names, byNatal, clock));
             } else {
                 title = NotifText.groupTitle(top, list.size(), names, houses, byNatal, fitsTitle);
                 text = NotifText.groupText(list, names, houses, byNatal, fitsText);
                 for (TransitEngine.Transit t : list) {
                     if (more.length() > 0) more.append("\n");
-                    more.append(NotifText.groupLine(t, names, houses, byNatal));
+                    more.append(NotifText.groupLine(t, names, houses, byNatal, clock));
                 }
             }
 
