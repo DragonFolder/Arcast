@@ -470,14 +470,18 @@ public class LogicTest {
         assertEquals(2, sat.exacts.size());
         assertTrue(sat.exacts.get(0) < from && sat.exacts.get(1) > from);   // exact in November and in December
         assertEquals(sat.exacts.get(1).longValue(), sat.nextExact(from));
-        // timeline rows: the long ones first
-        List<AspectSpans.Span> rows = AspectSpans.rows(spans, from, to);
-        assertTrue(rows.get(0).end - rows.get(0).start > 7 * 86_400_000L);
-        assertTrue(rows.get(rows.size() - 1).end - rows.get(rows.size() - 1).start <= 7 * 86_400_000L);
-        // tapping Saturn's row opens the day it's exact
-        java.util.Calendar k = java.util.Calendar.getInstance();
-        k.setTimeInMillis(sat.exacts.get(1));
-        assertEquals(k.get(java.util.Calendar.DAY_OF_MONTH), AspectSpans.dayToShow(sat, from, to, from));
+        // a calendar week (Sun 20 to Sat 26 Dec): the longest on top, at most four lanes, the rest counted per day
+        long wk = from + 19 * 86_400_000L;
+        AspectSpans.Lanes lanes = AspectSpans.lanes(spans, wk, wk + 7 * 86_400_000L, wk, 4);
+        assertTrue(lanes.spans.get(0).end - lanes.spans.get(0).start > 30 * 86_400_000L);
+        assertEquals(0, lanes.lane[0]);
+        assertTrue(lanes.used <= 4);
+        int hidden = 0, shown = 0;
+        for (int l : lanes.lane) if (l < 0) hidden++; else shown++;
+        int perDay = 0;
+        for (int h : lanes.hidden) perDay += h;
+        assertTrue(hidden == 0 ? perDay == 0 : perDay >= hidden);
+        assertEquals(lanes.spans.size(), hidden + shown);
     }
 
     @Test public void dayListPutsSlowAspectsFirstAndFollowsNames() {
@@ -495,7 +499,8 @@ public class LogicTest {
         assertEquals(Ephemeris.GLYPHS[Ephemeris.PLUTO] + " △ natal " + Ephemeris.GLYPHS[Ephemeris.MERCURY],
                 UpcomingTab.spanTitle(slow, false));
         assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ natal MC", UpcomingTab.spanTitle(fast, true));
-        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " ☍ MC", UpcomingTab.rowLabel(fast, false));
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + "☍MC", UpcomingTab.barLabel(fast, false));
+        assertEquals(Ephemeris.GLYPHS[Ephemeris.SUN] + " Sun ☍ MC", UpcomingTab.barLabel(fast, true));
     }
 
     private static AspectSpans.Span span(int body, int aspect, int natal, long start, long end, long exact) {

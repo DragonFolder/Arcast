@@ -168,33 +168,54 @@ final class AspectSpans {
         }
     }
 
-    /** Spans in orb at some time in [from, to): long ones (over a week) first, then by start. */
-    static List<Span> rows(List<Span> spans, long from, long to) {
-        List<Span> out = new ArrayList<>();
-        for (Span sp : spans) if (sp.covers(from, to)) out.add(sp);
-        Collections.sort(out, (x, y) -> {
-            boolean lx = x.end - x.start > 7 * DAY, ly = y.end - y.start > 7 * DAY;
-            if (lx != ly) return lx ? -1 : 1;
-            return Long.compare(x.start, y.start);
-        });
-        return out;
+    /** A week's bars packed into lanes: lane[i] for spans.get(i), −1 when it didn't fit. */
+    static final class Lanes {
+        long from, to;
+        final List<Span> spans = new ArrayList<>();
+        int[] lane = new int[0];
+        int used;
+        final int[] hidden = new int[7];   // per day of the week: bars that didn't fit
     }
 
     /**
-     * The day of the month to open for a timeline row: its next exact day in the month, else its
-     * last exact day, else today if it's in orb today, else its first day in the month.
+     * Packs the spans in orb during [from, to) into at most max lanes, longest first so slow
+     * transits keep their place from week to week. weekStart is the start of the week's first
+     * column, for counting what didn't fit per day.
      */
-    static int dayToShow(AspectSpans.Span sp, long from, long to, long now) {
-        long pick = -1, lastExact = -1;
-        for (long e : sp.exacts) {
-            if (e < from || e >= to) continue;
-            if (e >= now && pick < 0) pick = e;
-            lastExact = e;
+    static Lanes lanes(List<Span> all, long from, long to, long weekStart, int max) {
+        Lanes out = new Lanes();
+        out.from = from;
+        out.to = to;
+        for (Span sp : all) if (sp.covers(from, to)) out.spans.add(sp);
+        Collections.sort(out.spans, (x, y) -> {
+            long dx = x.end - x.start, dy = y.end - y.start;
+            return dx != dy ? Long.compare(dy, dx) : Long.compare(x.start, y.start);
+        });
+        out.lane = new int[out.spans.size()];
+        List<List<long[]>> taken = new ArrayList<>();
+        long pad = DAY / 8;                 // a little room between bars that share a lane
+        for (int i = 0; i < out.spans.size(); i++) {
+            Span sp = out.spans.get(i);
+            long a = Math.max(sp.start, from), b = Math.min(sp.end, to);
+            int pick = -1;
+            for (int l = 0; l < taken.size() && pick < 0; l++) {
+                boolean free = true;
+                for (long[] iv : taken.get(l)) if (a < iv[1] + pad && b + pad > iv[0]) { free = false; break; }
+                if (free) pick = l;
+            }
+            if (pick < 0) { taken.add(new ArrayList<>()); pick = taken.size() - 1; }
+            taken.get(pick).add(new long[]{a, b});
+            if (pick >= max) {
+                out.lane[i] = -1;
+                for (int d = 0; d < 7; d++) {
+                    long ds = weekStart + d * DAY, de = ds + DAY;
+                    if (a < de && b > ds) out.hidden[d]++;
+                }
+            } else {
+                out.lane[i] = pick;
+                out.used = Math.max(out.used, pick + 1);
+            }
         }
-        if (pick < 0) pick = lastExact;
-        if (pick < 0) pick = now >= sp.start && now < sp.end && now >= from && now < to ? now : Math.max(sp.start, from);
-        java.util.Calendar k = java.util.Calendar.getInstance();
-        k.setTimeInMillis(pick);
-        return k.get(java.util.Calendar.DAY_OF_MONTH);
+        return out;
     }
 }

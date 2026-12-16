@@ -27,13 +27,13 @@ import java.util.TimeZone;
 /**
  * Upcoming tab: a month calendar of sky events and your transits. Each day shows its main sky
  * event as a glyph and a dot for each other event; tapping a day lists that day's sky events and
- * a bar for each aspect in orb, from coming into orb to leaving it. The Timeline view shows the
- * month's aspects as bars, one row each.
+ * its aspects. Aspects show as bars from coming into orb to leaving it, either across the calendar
+ * weeks or in the day list, by a switch under the month.
  */
 final class UpcomingTab extends Ui {
     private TextView[] seg, viewSeg;
-    /** Timeline instead of the calendar; kept while the app runs. */
-    private static boolean timeline;
+    /** Bars across the calendar (true) or in the day list (false); saved on the device. */
+    private boolean calBars = true;
     private int filter = 0;              // 0 all, 1 sky, 2 your transits
     private TextView monthTitle;
     private LinearLayout grid, dayList;
@@ -87,14 +87,16 @@ final class UpcomingTab extends Ui {
         bar.addView(next);
         root.addView(bar);
 
-        viewSeg = segmented(root, "Calendar", "Timeline", which -> {
-            timeline = which == 1;
+        calBars = a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("upcomingCalendarBars", true);
+        viewSeg = segmented(root, "Calendar bars", "Day list bars", which -> {
+            calBars = which == 0;
+            a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("upcomingCalendarBars", calBars).apply();
             styleSegments(viewSeg, which);
             drawMonth();
             showDay();
         });
         View box = (View) viewSeg[0].getParent();
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.gravity = Gravity.CENTER_HORIZONTAL;
         blp.setMargins(0, 0, 0, dp(6));
         box.setLayoutParams(blp);
@@ -121,7 +123,7 @@ final class UpcomingTab extends Ui {
     void load(boolean force) {
         if (grid == null) return;
         styleSegments(seg, filter);
-        styleSegments(viewSeg, timeline ? 1 : 0);
+        styleSegments(viewSeg, calBars ? 0 : 1);
         if (force || System.currentTimeMillis() - cachedAt > 15 * 60_000L) drop();
         if (!started) { goToday(); return; }
         refresh();
@@ -197,7 +199,6 @@ final class UpcomingTab extends Ui {
         grid.removeAllViews();
         Calendar first = new GregorianCalendar(year, month, 1);
         monthTitle.setText(new SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(first.getTime()));
-        if (timeline) { drawTimeline(); return; }
         int firstDow = Calendar.getInstance().getFirstDayOfWeek();
 
         LinearLayout head = row();
@@ -221,59 +222,53 @@ final class UpcomingTab extends Ui {
         boolean pastMonth = year * 12 + month < now.get(Calendar.YEAR) * 12 + now.get(Calendar.MONTH);
 
         int[] cells = monthCells(year, month, firstDow);
+        int lead = 0;
+        while (cells[lead] == 0) lead++;
+        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
+        boolean bars = calBars && filter != 1 && spans != null;
+        long nowMs = System.currentTimeMillis();
         for (int i = 0; i < cells.length; i += 7) {
             LinearLayout r = row();
             r.setGravity(Gravity.TOP);
             for (int j = i; j < i + 7; j++) {
                 int d = cells[j];
+                List<Sky.Event> dayEv = eventsOf(byDay, d);
+                if (calBars) dayEv = skyOnly(dayEv);    // transits are the bars
                 View cell = d == 0 ? new View(a)
-                        : dayCell(d, eventsOf(byDay, d), d == today, pastMonth || (today > 0 && d < today));
-                r.addView(cell, new LinearLayout.LayoutParams(0, dp(60), 1f));
+                        : dayCell(d, dayEv, d == today, pastMonth || (today > 0 && d < today));
+                r.addView(cell, new LinearLayout.LayoutParams(0, dp(calBars ? 50 : 60), 1f));
             }
             grid.addView(r);
+            if (!bars) continue;
+            int[] days = new int[7];
+            System.arraycopy(cells, i, days, 0, 7);
+            Calendar k = new GregorianCalendar(year, month, 1);
+            k.add(Calendar.DAY_OF_MONTH, i - lead);
+            long weekStart = k.getTimeInMillis();
+            int firstCol = 0, lastCol = 6;
+            while (days[firstCol] == 0) firstCol++;
+            while (days[lastCol] == 0) lastCol--;
+            Calendar f = new GregorianCalendar(year, month, days[firstCol]);
+            Calendar t = new GregorianCalendar(year, month, days[lastCol]);
+            t.add(Calendar.DAY_OF_MONTH, 1);
+            AspectSpans.Lanes lanes = AspectSpans.lanes(spans, f.getTimeInMillis(), t.getTimeInMillis(),
+                    weekStart, SpanViews.WeekBars.MAX_LANES);
+            if (lanes.spans.isEmpty()) continue;
+            grid.addView(new SpanViews.WeekBars(a, lanes, days, weekStart, nowMs, s.showNames, fg(), d -> {
+                selDay = d;
+                drawMonth();
+                showDay();
+            }));
         }
+    }
+
+    private static List<Sky.Event> skyOnly(List<Sky.Event> list) {
+        List<Sky.Event> out = new ArrayList<>();
+        for (Sky.Event e : list) if (e.isSky()) out.add(e);
+        return out;
     }
 
     private int fg() { return new TextView(a).getCurrentTextColor(); }
-
-    /** The month as a timeline: one bar per aspect in orb; tapping one opens its day in the calendar. */
-    private void drawTimeline() {
-        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
-        if (filter == 1 || !s.hasBirth() || spans == null) {
-            TextView t = text(spans == null && s.hasBirth() && filter != 1 ? "Working out " + monthTitle.getText() + "…"
-                    : !s.hasBirth() ? "Set your birth date in Settings to see your transits."
-                    : "The timeline shows aspects to your chart.", 14);
-            t.setAlpha(0.6f);
-            t.setPadding(0, dp(12), 0, 0);
-            grid.addView(t);
-            return;
-        }
-        Calendar c = new GregorianCalendar(year, month, 1);
-        long from = c.getTimeInMillis();
-        c.add(Calendar.MONTH, 1);
-        List<AspectSpans.Span> rows = AspectSpans.rows(spans, from, c.getTimeInMillis());
-        if (rows.isEmpty()) {
-            TextView t = text("No aspects in orb this month", 14);
-            t.setAlpha(0.6f);
-            t.setPadding(0, dp(12), 0, 0);
-            grid.addView(t);
-            return;
-        }
-        List<String> labels = new ArrayList<>();
-        for (AspectSpans.Span sp : rows) labels.add(rowLabel(sp, s.showNames));
-        SpanViews.Timeline tl = new SpanViews.Timeline(a, rows, labels, year, month,
-                System.currentTimeMillis(), s.showNames, fg(), d -> {
-                    selDay = d;
-                    timeline = false;
-                    styleSegments(viewSeg, 0);
-                    drawMonth();
-                    showDay();
-                });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, dp(8), 0, 0);
-        grid.addView(tl, lp);
-    }
 
     private View dayCell(int d, List<Sky.Event> events, boolean isToday, boolean past) {
         LinearLayout c = column();
@@ -325,7 +320,6 @@ final class UpcomingTab extends Ui {
     private void showDay() {
         if (dayList == null || !started) return;
         dayList.removeAllViews();
-        if (timeline) return;
         Calendar day = new GregorianCalendar(year, month, selDay);
         TextView h = section(dayList, new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(day.getTime()));
         h.setPadding(0, dp(14), 0, dp(6));
@@ -336,13 +330,14 @@ final class UpcomingTab extends Ui {
             dayList.addView(wait);
             return;
         }
-        List<Sky.Event> list = new ArrayList<>();
-        for (Sky.Event e : eventsOf(byDay(ev, year, month, TimeZone.getDefault()), selDay)) if (e.isSky()) list.add(e);
+        // with bars in the calendar, the day lists every event as a line; with bars here, sky events then bars
+        List<Sky.Event> list = eventsOf(byDay(ev, year, month, TimeZone.getDefault()), selDay);
+        if (!calBars) list = skyOnly(list);
         long dayStart = day.getTimeInMillis();
         day.add(Calendar.DAY_OF_MONTH, 1);
         long dayEnd = day.getTimeInMillis();
         List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
-        List<AspectSpans.Span> inOrb = filter == 1 || spans == null ? new ArrayList<>() : inOrb(spans, dayStart, dayEnd);
+        List<AspectSpans.Span> inOrb = calBars || filter == 1 || spans == null ? new ArrayList<>() : inOrb(spans, dayStart, dayEnd);
         boolean names = s.showNames;
         java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
         long now = System.currentTimeMillis();
@@ -436,10 +431,11 @@ final class UpcomingTab extends Ui {
                 : Ephemeris.GLYPHS[sp.body] + " " + g + " natal " + Ephemeris.GLYPHS[sp.natal];
     }
 
-    /** A timeline row's label: "♄ □ ♅", or the full title with names on. */
-    static String rowLabel(AspectSpans.Span sp, boolean names) {
-        if (names) return spanTitle(sp, true);
-        return Ephemeris.GLYPHS[sp.body] + " " + TransitEngine.ASPECT_GLYPHS[sp.aspect] + " " + Ephemeris.GLYPHS[sp.natal];
+    /** A bar's label in the calendar: "♄□♅", or "♄ Saturn □ ♅ Uranus" with names on (when it fits). */
+    static String barLabel(AspectSpans.Span sp, boolean names) {
+        String g = TransitEngine.ASPECT_GLYPHS[sp.aspect];
+        if (names) return point(sp.body) + " " + g + " " + point(sp.natal);
+        return Ephemeris.GLYPHS[sp.body] + g + Ephemeris.GLYPHS[sp.natal];
     }
 
     /** The month's grid: day numbers in week rows starting on firstDow, 0 for the blanks around them. */
