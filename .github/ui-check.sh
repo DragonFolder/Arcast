@@ -124,9 +124,10 @@ tap_text "Sky timing"
 tap_text "Notifications"; swipe_up; shot settings-notifications 2
 
 # Home-screen widget: its preview in Settings, then pin it and look at the home screen
+tap_text "Wait"              # the emulator's launcher sometimes shows "isn't responding" here
 swipe_up; swipe_up
 tap_text "Home-screen widget"; swipe_up; shot settings-widget 4
-tap_text "Add Arcast widget"; shot widget-pin-dialog 3
+tap_text "Add Arcast widget"; sleep 2; tap_text "Wait"; shot widget-pin-dialog 3
 tap_text "Add to home screen"; tap_text "ADD TO HOME SCREEN"; tap_text "Add"
 sleep 2
 adb shell input keyevent KEYCODE_HOME
@@ -155,6 +156,7 @@ widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
 }
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time 0
+widget_on hour-night 121621052026.00       # 9:05 PM on 16 Dec: the Moon's night hour, until 9:44
 widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
 widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
 widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)

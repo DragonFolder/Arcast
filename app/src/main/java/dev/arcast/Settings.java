@@ -110,6 +110,8 @@ public final class Settings {
     public boolean notifVoid = false;        // void-of-course Moon: every 2–3 days, ongoing while void
     public boolean notifHour = false;        // planetary hour: changes every hour
     public boolean vocModern = true;         // void of course counts Uranus–Pluto too
+    /** The home-screen widget shows the planetary hour next to a live clock (needs a location). */
+    public boolean widgetHour = true;
 
     /** Where you are now, for sunrise, sunset and planetary hours (NaN = use the birthplace). */
     public double hereLat = Double.NaN, hereLon = Double.NaN;
@@ -202,10 +204,16 @@ public final class Settings {
         s.notifVoid = p.getBoolean("nVoid", false);
         s.notifHour = p.getBoolean("nHour", false);
         s.vocModern = p.getBoolean("vocModern", true);
+        s.widgetHour = p.getBoolean("widgetHour", true);
         s.hereLat = Double.longBitsToDouble(p.getLong("hereLat", Double.doubleToLongBits(Double.NaN)));
         s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
         s.herePlace = p.getString("herePlace", "");
         return s;
+    }
+
+    /** Remembers the widget's planetary-hour switch right away (it isn't part of the Save form). */
+    public static void saveWidgetHour(Context c, boolean on) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("widgetHour", on).apply();
     }
 
     /** Remembers Simple or Advanced right away, without saving anything else that's being edited. */
@@ -253,6 +261,7 @@ public final class Settings {
                 .putBoolean("nVoid", notifVoid)
                 .putBoolean("nHour", notifHour)
                 .putBoolean("vocModern", vocModern)
+                .putBoolean("widgetHour", widgetHour)
                 .putLong("hereLat", Double.doubleToLongBits(hereLat))
                 .putLong("hereLon", Double.doubleToLongBits(hereLon))
                 .putString("herePlace", herePlace)

@@ -1,5 +1,6 @@
 package dev.arcast;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -27,17 +28,22 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Home-screen widget, "Today's sky": an astrological weather forecast in a glance. The date and the
- * Moon; the aspect acting most strongly now, big, with when it goes exact; the busiest natal point;
- * and the next rarer sky events (full and new Moons, eclipses, stations, sign changes). Tapping it
- * opens the app.
+ * Home-screen widget, "Today's sky": an astrological weather forecast in a glance. A live clock
+ * with the planetary hour beside it (or just the date, with the hour off) and the Moon; the aspect
+ * acting most strongly now, big, with when it goes exact; the busiest natal point; and the next
+ * rarer sky events (full and new Moons, eclipses, stations, sign changes). Tapping it opens the app.
  *
  * It redraws every ~30 min (updatePeriodMillis), and whenever the app or its background check runs.
+ * The planetary hour moves on by itself: a light alarm redraws just the hour's ring eight times an
+ * hour and at the hour's end. It doesn't wake the phone; it goes off once the screen is on.
  */
 public class ArcastWidget extends AppWidgetProvider {
 
     // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
-    private static final int BASE = 20 + 22 + 55, EVENTS = 26, BUSIEST = 17;
+    private static final int BASE = 20 + 24 + 55, EVENTS = 26, BUSIEST = 17, HOUR_LINE = 14;
+
+    /** Redraws only the planetary hour (the ring and the line under the clock). */
+    static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
 
     /** What fits in a widget of a given size. */
     static final class Fit {
@@ -45,10 +51,15 @@ public class ArcastWidget extends AppWidgetProvider {
         int maxEvents;
     }
 
-    /** The event row comes first (it's the rarer news), then the busiest-point line. */
-    static Fit fit(int widthDp, int heightDp) {
+    static Fit fit(int widthDp, int heightDp) { return fit(widthDp, heightDp, false); }
+
+    /**
+     * The event row comes first (it's the rarer news), then the busiest-point line. With the
+     * planetary hour on, the line under the clock (date and when the hour ends) always stays.
+     */
+    static Fit fit(int widthDp, int heightDp, boolean hour) {
         Fit f = new Fit();
-        int avail = heightDp - BASE;
+        int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
         f.busiest = avail >= BUSIEST;
@@ -56,12 +67,12 @@ public class ArcastWidget extends AppWidgetProvider {
         return f;
     }
 
-    private static Fit fitFor(AppWidgetManager m, int id) {
+    private static Fit fitFor(AppWidgetManager m, int id, boolean hour) {
         Bundle o = m.getAppWidgetOptions(id);
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, hour);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -73,6 +84,30 @@ public class ArcastWidget extends AppWidgetProvider {
         c.sendBroadcast(new Intent(c, ArcastWidget.class)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids));
+    }
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        if (ACTION_HOUR_TICK.equals(i.getAction())) {
+            final PendingResult pending = goAsync();
+            final Context app = c.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    hourTick(app);
+                } catch (RuntimeException e) {
+                    android.util.Log.e("ArcastWidget", "hour tick failed", e);
+                } finally {
+                    pending.finish();
+                }
+            }).start();
+            return;
+        }
+        super.onReceive(c, i);
+    }
+
+    @Override
+    public void onDisabled(Context c) {
+        scheduleTick(c, 0);
     }
 
     @Override
@@ -103,7 +138,82 @@ public class ArcastWidget extends AppWidgetProvider {
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
-        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id)));
+        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f.hour != null)));
+        scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
+    }
+
+    // ---------- the planetary hour, between full redraws ----------
+
+    /** Moves the hour's ring on (or to the next hour) without redoing the forecast. */
+    private static void hourTick(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, ArcastWidget.class));
+        if (ids == null || ids.length == 0) { scheduleTick(c, 0); return; }
+        long now = System.currentTimeMillis();
+        Sky.Hour h = Forecast.hourFor(Settings.load(c), now);
+        if (h == null) {             // switched off, or no sunrise here: redraw it all as the plain date
+            draw(c, ids);
+            return;
+        }
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
+        hour(c, v, h, now);
+        m.partiallyUpdateAppWidget(ids, v);
+        scheduleTick(c, Forecast.nextTick(h, now));
+    }
+
+    /**
+     * A light alarm for the next step of the ring (at = 0 cancels it). Not a wake-up alarm: while
+     * the screen is off it waits, and goes off as soon as the phone is in use again.
+     */
+    static void scheduleTick(Context c, long at) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 11,
+                new Intent(c, ArcastWidget.class).setAction(ACTION_HOUR_TICK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0) { am.cancel(pi); return; }
+        long now = System.currentTimeMillis();
+        am.setWindow(AlarmManager.RTC, Math.max(now + 5_000L, at + 2_000L), 30_000L, pi);
+    }
+
+    /** The planetary hour beside the clock: its glyph in a ring, and "Wed 16 · until 2:41" under it. */
+    static void hour(Context c, RemoteViews v, Sky.Hour h, long now) {
+        int px = Math.round(20 * c.getResources().getDisplayMetrics().density);
+        v.setImageViewBitmap(R.id.hour_ring, hourRing(c, h.ruler, Forecast.hourDone(h, now), px));
+        boolean h24 = android.text.format.DateFormat.is24HourFormat(c);
+        String until = new SimpleDateFormat(h24 ? "H:mm" : "h:mm", Locale.getDefault()).format(new Date(roundMinute(h.end)));
+        v.setTextViewText(R.id.hour_line,
+                new SimpleDateFormat("EEE d", Locale.getDefault()).format(new Date(now)) + " · until " + until);
+        v.setContentDescription(R.id.hour_ring, Ephemeris.NAMES[h.ruler] + " hour, until "
+                + android.text.format.DateFormat.getTimeFormat(c).format(new Date(roundMinute(h.end))));
+    }
+
+    static long roundMinute(long t) { return (t + 30_000L) / 60_000L * 60_000L; }
+
+    /** The hour's glyph in a thin ring; the lilac arc grows clockwise from the top as the hour goes by. */
+    static Bitmap hourRing(Context c, int ruler, float done, int px) {
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas k = new Canvas(b);
+        int accent = c.getColor(R.color.widget_accent);
+        float stroke = Math.max(2f, px * 0.08f), r = px / 2f;
+        RectF box = new RectF(stroke / 2, stroke / 2, px - stroke / 2, px - stroke / 2);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(stroke);
+        p.setColor(c.getColor(R.color.widget_ring_track));
+        k.drawOval(box, p);
+        p.setColor(accent);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        if (done > 0.01f) k.drawArc(box, -90, 360 * done, false, p);
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(accent);
+        t.setTextAlign(Paint.Align.CENTER);
+        t.setTextSize(px * 0.6f);
+        String g = Ephemeris.GLYPHS[ruler];
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        t.getTextBounds(g, 0, g.length(), bounds);
+        k.drawText(g, r, r - bounds.exactCenterY(), t);
+        return b;
     }
 
     // ---------- drawing ----------
@@ -114,6 +224,15 @@ public class ArcastWidget extends AppWidgetProvider {
                 dim = c.getColor(R.color.widget_text_dim);
 
         v.setTextViewText(R.id.date, new SimpleDateFormat("EEE d", Locale.getDefault()).format(new Date(f.now)));
+        // A live clock with the planetary hour, or just the date
+        boolean hr = f.hour != null;
+        v.setViewVisibility(R.id.date, hr ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.clock_box, hr ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.hour_line, hr ? View.VISIBLE : View.GONE);
+        if (hr) {
+            v.setViewVisibility(R.id.ampm, android.text.format.DateFormat.is24HourFormat(c) ? View.GONE : View.VISIBLE);
+            hour(c, v, f.hour, f.now);
+        }
         int moonPx = Math.round(14 * c.getResources().getDisplayMetrics().density);
         v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));
         v.setContentDescription(R.id.moon, "Moon " + f.litPercent + "% lit, in " + Sky.SIGN_NAMES[f.moonSign]);

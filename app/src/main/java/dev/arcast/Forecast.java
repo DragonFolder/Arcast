@@ -46,6 +46,11 @@ final class Forecast {
     int phase, litPercent, moonSign;
     /** Moon–Sun elongation, 0–360: under 180 the Moon is waxing. */
     double elongation;
+    /** The planetary hour now, for the widget's clock; null when it's switched off, there's no location, or no sunrise. */
+    Sky.Hour hour;
+
+    /** The ring around the hour's glyph moves on in this many steps per planetary hour. */
+    static final int HOUR_STEPS = 8;
 
     static Forecast make(Settings s, long now) {
         Forecast f = new Forecast();
@@ -54,6 +59,7 @@ final class Forecast {
         f.phase = Sky.phaseIndex(now);
         f.litPercent = (int) Math.round(Sky.illumination(now) * 100);
         f.moonSign = Ephemeris.signOf(TransitEngine.skyPoints(s, now)[Ephemeris.MOON]);
+        f.hour = hourFor(s, now);
         f.ready = s.canRun();
         f.events.addAll(events(s, now));
         if (!f.ready) return f;
@@ -73,6 +79,29 @@ final class Forecast {
         }
         busiest(f, all);
         return f;
+    }
+
+    // ---------- the planetary hour ----------
+
+    /** The planetary hour where you are now (or at the birthplace), or null if the widget shouldn't show one. */
+    static Sky.Hour hourFor(Settings s, long now) {
+        if (!s.widgetHour || !s.hasTimingLocation()) return null;
+        return Sky.planetaryHour(now, s.timingLat(), s.timingLon());
+    }
+
+    /** How much of the hour has gone by, 0–1. */
+    static float hourDone(Sky.Hour h, long now) {
+        long len = Math.max(1, h.end - h.start);
+        return Math.max(0f, Math.min(1f, (now - h.start) / (float) len));
+    }
+
+    /** When the ring should next move on: the next of the hour's {@link #HOUR_STEPS} steps, or the hour's end. */
+    static long nextTick(Sky.Hour h, long now) {
+        long len = Math.max(1, h.end - h.start);
+        long k = (now - h.start) * HOUR_STEPS / len + 1;
+        long t = h.start + k * len / HOUR_STEPS;
+        while (t <= now && t < h.end) t = h.start + ++k * len / HOUR_STEPS;   // integer rounding
+        return Math.min(h.end, t);
     }
 
     // ---------- ranking ----------
