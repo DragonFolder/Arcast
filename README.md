@@ -37,3 +37,9 @@ builds the APK. Go to *Actions → Build APK → latest run → Artifacts*, down
 
 Tip: Android's status bar shows only a few icons before it collapses the rest into a dot. If you have lots of
 apps posting notifications, tighten the orbs so that only the most important transits show up.
+
+## Development
+
+- **Code layout:** `MainActivity` is a thin shell with four tabs, each in its own class (`TransitsTab`, `UpcomingTab`, `ChartTab`, `SettingsTab`), sharing view helpers from `Ui`. The astronomy lives in `Ephemeris` (positions, houses, ayanamsas), `TransitEngine` (aspects) and `Sky` (events, void Moon, planetary hours); notifications in `Notifier` and `SkyNotifier`.
+- **Tests:** `./gradlew testDebugUnitTest` checks positions, houses, ayanamsas, New/Full Moons, eclipses, stations and sunrise/sunset against Swiss Ephemeris reference data (`app/src/test/resources`), plus app logic. The build workflow runs them before every APK.
+- **Screenshots:** after each build, the *UI screenshots* workflow boots an Android emulator, installs the APK with a sample chart, and saves screenshots of every tab and the notification shade to the `screens` branch.

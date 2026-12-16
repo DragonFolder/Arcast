@@ -114,7 +114,8 @@ final class TransitsTab extends Ui {
     /** The "Sky now" lines: lunar phase, void-of-course Moon, planetary day and hour. */
     private void refreshSkyNow(long now) {
         java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
-        java.text.DateFormat dt = new java.text.SimpleDateFormat("EEE HH:mm", Locale.getDefault());
+        java.text.DateFormat wd = new java.text.SimpleDateFormat("EEE ", Locale.getDefault());
+        java.util.function.LongFunction<String> dayTime = t -> wd.format(new java.util.Date(t)) + tm.format(new java.util.Date(t));
         StringBuilder b = new StringBuilder();
         int ph = Sky.phaseIndex(now);
         b.append(Sky.PHASE_GLYPHS[ph]).append(" ").append(Sky.PHASES[ph]).append(" · ")
@@ -123,7 +124,7 @@ final class TransitsTab extends Ui {
         for (Sky.Event e : Sky.lunations(s, now, now + 16L * 86_400_000L, false)) {
             boolean isNew = e.type == Sky.NEW_MOON || e.type == Sky.SOLAR_ECLIPSE;
             b.append("\nNext ").append(isNew ? "● New" : "○ Full").append(" Moon ")
-                    .append(dt.format(new java.util.Date(e.time)))
+                    .append(dayTime.apply(e.time))
                     .append(e.type == Sky.SOLAR_ECLIPSE || e.type == Sky.LUNAR_ECLIPSE ? " (eclipse)" : "");
             break;
         }
@@ -132,7 +133,7 @@ final class TransitsTab extends Ui {
             String sign = Sky.SIGN_NAMES[(int) v[2]];
             if (now >= v[0]) b.append("\n☽ Void of course until ").append(tm.format(new java.util.Date(v[1])))
                     .append(", then enters ").append(sign);
-            else b.append("\n☽ Goes void ").append(dt.format(new java.util.Date(v[0])))
+            else b.append("\n☽ Goes void ").append(dayTime.apply(v[0]))
                     .append(" until ").append(tm.format(new java.util.Date(v[1]))).append(" (enters ").append(sign).append(")");
         }
         if (s.hasTimingLocation()) {

@@ -24,6 +24,11 @@ for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[
 EOF
 }
 swipe_up() { adb shell input swipe 540 1700 540 600 400; }
+swipe_down() { adb shell input swipe 540 600 540 1900 300; }
+
+# Phone in Manila time, like the sample chart
+adb root > /dev/null 2>&1; sleep 2
+adb shell cmd alarm set-timezone Asia/Manila || adb shell setprop persist.sys.timezone Asia/Manila
 
 adb install -r Arcast.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
@@ -66,8 +71,10 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 
 tap_text "Upcoming"; shot upcoming 10
 swipe_up; shot upcoming-lower
+swipe_down; swipe_down
 tap_text "Sky"; shot upcoming-sky 2
 tap_text "My transits"; shot upcoming-mine 2
+tap_text "All"
 
 tap_text "Chart"; shot chart-wheel 3
 tap_text "Grid"; shot chart-grid 2
@@ -80,7 +87,6 @@ tap_text "Your birth chart"
 tap_text "Sky timing"; shot settings-timing 2
 tap_text "Sky timing"
 tap_text "Notifications"; swipe_up; shot settings-notifications 2
-swipe_up; shot settings-notifications-lower 2
 
 adb shell cmd statusbar expand-notifications
 shot shade 3

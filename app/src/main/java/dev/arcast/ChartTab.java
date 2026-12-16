@@ -113,7 +113,7 @@ final class ChartTab extends Ui {
             chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
                     + "Outer ring: the planets now, as of " + time + " (purple)\n"
                     + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
-                    + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers (" + Ephemeris.DECAN_SYSTEMS[s.decans] + ")\n" : "")
+                    + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers, " + Ephemeris.DECAN_SYSTEMS[s.decans] + "\n" : "")
                     + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
                     + s.chartStyle());
         }

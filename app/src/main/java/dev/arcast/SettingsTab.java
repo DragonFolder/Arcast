@@ -252,7 +252,7 @@ final class SettingsTab extends Ui {
         LinearLayout tm = secTiming.body;
         caption(tm, "Where you are now (for sunrise, sunset and planetary hours)");
         LinearLayout hereRow = row();
-        hereField = edit("City or town (blank = your birthplace)", InputType.TYPE_CLASS_TEXT);
+        hereField = edit("City or town", InputType.TYPE_CLASS_TEXT);
         hereRow.addView(hereField, weight1());
         hereFind = new Button(a);
         hereFind.setText("Find");
