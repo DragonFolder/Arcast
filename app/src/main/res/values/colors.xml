@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_bg">#1B1640</color>
     <!-- Home-screen widget -->
     <color name="widget_bg">#F01B1640</color>
     <color name="widget_text">#FFFFFFFF</color>
