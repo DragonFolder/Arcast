@@ -1,6 +1,9 @@
 package dev.arcast;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,5 +67,203 @@ public class LogicTest {
             for (int i = 0; i < 7; i++) if (Sky.CHALDEAN[i] == Sky.DAY_RULERS[day]) first = i;
             assertEquals(Sky.DAY_RULERS[(day + 1) % 7], Sky.CHALDEAN[(first + 24) % 7]);
         }
+    }
+
+    private static Settings sampleChart() {
+        Settings s = new Settings();
+        s.year = 1990; s.month = 6; s.day = 15; s.hour = 12; s.minute = 0;
+        s.zoneId = "Asia/Manila";
+        s.recomputeUtc();
+        s.latitude = 14.5995;
+        s.longitude = 120.9842;
+        return s;
+    }
+
+    /**
+     * The widget's top slot: the strongest live aspect, with slow planets and personal points
+     * outranking a slightly tighter orb; its "exact …" time agrees with the Upcoming timeline.
+     */
+    @Test public void widgetShowsTheStrongestLiveAspect() {
+        Settings s = sampleChart();
+        long now = java.time.Instant.parse("2026-12-16T05:30:00Z").toEpochMilli();
+        Forecast f = Forecast.make(s, now);
+        assertNotNull(f.top);
+        TransitEngine.Transit t = f.top.t;
+        // Saturn square natal Uranus, 0.21° and applying, beats Pluto square natal Mercury (1.14°)
+        // and Venus sextile the Ascendant (0.79°)
+        assertEquals(Ephemeris.SATURN, t.transiting);
+        assertEquals(Ephemeris.URANUS, t.natal);
+        assertTrue(Forecast.live(t));
+        for (TransitEngine.Transit o : TransitEngine.find(s, now)) {
+            if (Forecast.live(o)) assertTrue(o.title(), Forecast.score(t) <= Forecast.score(o));
+        }
+        assertTrue(f.top.exactAt > now);
+        List<Sky.Event> timeline = Sky.transits(s, now, now + 600 * Forecast.DAY);
+        assertTrue(hasEvent(timeline, f.top, Sky.TRANSIT_EXACT, f.top.exactAt));
+        // Natal Uranus is in two aspects (Saturn's square and Venus's sextile), more than any other point
+        assertEquals(Ephemeris.URANUS, f.busiest);
+        assertEquals(2, f.busiestCount);
+        assertTrue(f.busiestNatal);
+    }
+
+    /** Slow planets weigh more than fast ones, and personal points more than the rest. */
+    @Test public void widgetRankingWeights() {
+        assertTrue(Forecast.weight(Ephemeris.PLUTO) > Forecast.weight(Ephemeris.SATURN));
+        assertTrue(Forecast.weight(Ephemeris.SATURN) > Forecast.weight(Ephemeris.MARS));
+        assertTrue(Forecast.weight(Ephemeris.MARS) > Forecast.weight(Ephemeris.VENUS));
+        assertTrue(Forecast.weight(Ephemeris.VENUS) > Forecast.weight(Ephemeris.MOON));
+        assertTrue(Forecast.personal(Ephemeris.SUN) && Forecast.personal(Ephemeris.ASC) && Forecast.personal(Ephemeris.MC));
+        assertFalse(Forecast.personal(Ephemeris.URANUS) || Forecast.personal(Ephemeris.NODE));
+    }
+
+    /** The event row: full and new Moons, eclipses, stations and sign changes, never the Moon's. */
+    @Test public void widgetEventsAreTheRarerOnes() {
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
+        try {
+            Settings s = sampleChart();
+            long now = java.time.Instant.parse("2026-12-16T05:30:00Z").toEpochMilli();
+            Forecast f = Forecast.make(s, now);
+            assertEquals(Forecast.MAX_EVENTS, f.events.size());
+            // The Sun enters Capricorn on the 22nd (Manila), then the Full Moon on the 24th
+            assertEquals(Sky.INGRESS, f.events.get(0).type);
+            assertEquals(Ephemeris.SUN, f.events.get(0).body);
+            assertEquals(Sky.FULL_MOON, f.events.get(1).type);
+            for (long t = now; t < now + 120 * Forecast.DAY; t += 3 * Forecast.DAY) {
+                for (Sky.Event e : Forecast.events(s, t)) {
+                    assertTrue(e.time >= Forecast.startOfDay(t) && e.time <= t + Forecast.EVENT_WINDOW);
+                    assertTrue(e.type != Sky.MOON_INGRESS && e.type != Sky.FIRST_QUARTER && e.type != Sky.LAST_QUARTER);
+                }
+            }
+            // On the day of the 6 Feb 2027 solar eclipse, it's first in the row, even late in the day
+            long eclipse = -1;
+            for (Sky.Event e : Sky.lunations(s, now, now + 80 * Forecast.DAY, false)) {
+                if (e.type == Sky.SOLAR_ECLIPSE) { eclipse = e.time; break; }
+            }
+            assertTrue(eclipse > 0);
+            long sameDay = Forecast.startOfDay(eclipse) + 23 * Forecast.HOUR + 59 * Forecast.MIN;
+            Sky.Event first = Forecast.events(s, Math.max(sameDay, eclipse + Forecast.MIN)).get(0);
+            assertEquals(Sky.SOLAR_ECLIPSE, first.type);
+        } finally {
+            java.util.TimeZone.setDefault(was);
+        }
+    }
+
+    private static boolean hasEvent(List<Sky.Event> timeline, Forecast.Row r, int type, long at) {
+        for (Sky.Event e : timeline) {
+            if (e.type == type && e.body == r.t.transiting && e.aspect == r.t.aspect && e.natal == r.t.natal
+                    && Math.abs(e.time - at) < 5 * 60_000L) return true;
+        }
+        return false;
+    }
+
+    /** What fits: the event row before the busiest-point line, and one event when narrow. */
+    @Test public void widgetFitsItsSize() {
+        ArcastWidget.Fit big = ArcastWidget.fit(170, 170);
+        assertTrue(big.events && big.busiest);
+        assertEquals(Forecast.MAX_EVENTS, big.maxEvents);
+        ArcastWidget.Fit mid = ArcastWidget.fit(120, 130);
+        assertTrue(mid.events);
+        assertFalse(mid.busiest);
+        assertEquals(1, mid.maxEvents);
+        ArcastWidget.Fit small = ArcastWidget.fit(110, 90);
+        assertFalse(small.events || small.busiest);
+    }
+
+    // ---------- notification text ----------
+
+    private static TransitEngine.Transit tr(int mover, int aspect, int natal, boolean sky, boolean retro, boolean otherRetro) {
+        TransitEngine.Transit t = new TransitEngine.Transit();
+        t.transiting = mover; t.aspect = aspect; t.natal = natal; t.sky = sky;
+        t.retro = retro; t.otherRetro = otherRetro;
+        t.transitLon = 355.5; t.otherLon = 311.2;   // late Pisces, Aquarius
+        t.houseA = 12; t.houseB = 11;
+        t.orb = 0.9; t.maxOrb = 1.5; t.applying = false;
+        return t;
+    }
+
+    /** One collapsed line on a 411dp phone (Pixel 6 class), counted in characters. */
+    private static final int TITLE_CHARS = 28, TEXT_CHARS = 34;
+
+    @Test public void namesTitlesFitOneLineWithoutFallingBackToSymbols() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TITLE_CHARS);
+        int[] movers = {Ephemeris.SUN, Ephemeris.MERCURY, Ephemeris.JUPITER, Ephemeris.NEPTUNE, Ephemeris.CHIRON};
+        int[] points = {Ephemeris.MERCURY, Ephemeris.NODE, Ephemeris.ASC, Ephemeris.MC, Ephemeris.CHIRON};
+        for (int m : movers) for (int p : points) for (int asp = 0; asp < 9; asp++) for (boolean natalFirst : new boolean[]{false, true}) {
+            TransitEngine.Transit t = tr(m, asp, p, false, true, true);   // both retrograde: the longest case
+            String title = NotifText.title(t, true, true, natalFirst, fits);
+            assertTrue(title, fits.test(title));
+            assertTrue("names kept: " + title, title.contains(NotifText.shortName(p)) && title.contains("natal")
+                    || title.contains("Natal"));
+            assertTrue(title, title.contains(NotifText.shortName(m)));
+        }
+        assertEquals("Saturn ℞ □ natal Mars", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, true, false),
+                true, true, false, fits));
+        assertEquals("Natal Mars □ Saturn ℞", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, true, false),
+                true, true, true, fits));
+        assertEquals("Saturn □ Mars", NotifText.title(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, true, false, false),
+                true, true, false, fits));
+    }
+
+    @Test public void symbolTitlesStaySymbolsOnly() {
+        TransitEngine.Transit t = tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false);
+        String title = NotifText.title(t, false, true, false, NotifText.chars(TITLE_CHARS));
+        assertEquals(t.symbolTitle(true, false), title);
+        assertFalse(title, title.contains("Saturn"));
+        String text = NotifText.text(t, false, true, false, NotifText.chars(TEXT_CHARS));
+        assertEquals("Square · separating", text);
+    }
+
+    @Test public void notificationTextFitsOneLine() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TEXT_CHARS);
+        for (int asp = 0; asp < 9; asp++) for (boolean names : new boolean[]{false, true}) {
+            TransitEngine.Transit t = tr(Ephemeris.NEPTUNE, asp, Ephemeris.NODE, false, true, true);
+            String text = NotifText.text(t, names, true, true, fits);
+            assertTrue(text, fits.test(text));
+        }
+        // Short aspects keep the symbols, so the glyphs are there to learn from.
+        assertEquals("Square · separating · ♄12" + Ephemeris.SIGN_GLYPHS[11] + " ♂︎11" + Ephemeris.SIGN_GLYPHS[10],
+                NotifText.text(tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false), true, true, false, fits));
+        TransitEngine.Transit exact = tr(Ephemeris.SATURN, 2, Ephemeris.MARS, false, false, false);
+        exact.orb = 0.0;
+        assertTrue(NotifText.text(exact, true, true, false, fits).startsWith("Exact now · square"));
+    }
+
+    @Test public void groupTextListsWhatFitsThenCounts() {
+        java.util.function.Predicate<String> fits = NotifText.chars(TEXT_CHARS);
+        List<TransitEngine.Transit> list = new ArrayList<>();
+        int[] movers = {Ephemeris.SATURN, Ephemeris.JUPITER, Ephemeris.NEPTUNE, Ephemeris.MERCURY, Ephemeris.VENUS};
+        for (int i = 0; i < movers.length; i++) list.add(tr(movers[i], i % 5, Ephemeris.MARS, false, i == 2, false));
+        for (boolean names : new boolean[]{false, true}) {
+            String text = NotifText.groupText(list, names, true, true, fits);
+            assertTrue(text, fits.test(text));
+            assertTrue(text, text.matches(".*\\+\\d more$"));
+            String title = NotifText.groupTitle(list.get(0), list.size(), names, true, true, NotifText.chars(TITLE_CHARS));
+            assertTrue(title, NotifText.chars(TITLE_CHARS).test(title));
+        }
+        assertTrue(NotifText.groupText(list, true, true, true, fits).startsWith("☌ Saturn, ⚹ Jupiter"));
+        assertEquals("Natal Mars · 5 aspects", NotifText.groupTitle(list.get(0), 5, true, true, true, NotifText.chars(TITLE_CHARS)));
+        // Two short ones fit whole.
+        assertEquals("☌ Saturn, ⚹ Jupiter", NotifText.groupText(list.subList(0, 2), true, true, true, fits));
+    }
+
+    @Test public void presetsRoundTrip() {
+        Settings s = new Settings();
+        s.applyStyle(Settings.STYLE_VEDIC);
+        assertEquals(Settings.STYLE_VEDIC, s.style());
+        s.applyStyle(Settings.STYLE_WESTERN);
+        assertEquals(Settings.STYLE_WESTERN, s.style());
+        s.houseSystem = Ephemeris.KOCH;
+        assertEquals(Settings.STYLE_CUSTOM, s.style());
+        for (int level : new int[]{Settings.NOTIFY_QUIET, Settings.NOTIFY_BALANCED, Settings.NOTIFY_NONE}) {
+            s.applyNotifyLevel(level);
+            assertEquals(level, s.notifyLevel());
+        }
+        s.applyNotifyLevel(Settings.NOTIFY_BALANCED);
+        s.notifVoid = true;
+        assertEquals(Settings.NOTIFY_CUSTOM, s.notifyLevel());
+        assertEquals(Settings.NOTIFY_BALANCED, new Settings().notifyLevel());   // a new install starts Balanced
+        assertTrue(new Settings().showNames);
+        assertFalse(new Settings().advanced);
     }
 }

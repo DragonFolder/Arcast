@@ -237,7 +237,7 @@ final class SetupFlow extends Ui {
 
     private void chartStyle() {
         title("Which kind of astrology?");
-        para("This sets the zodiac and house system. You can fine-tune it later in Settings → Chart style.");
+        para("This sets the zodiac and house system. You can fine-tune it later in Settings → Advanced → Chart style.");
         LinearLayout[] cards = new LinearLayout[2];
         cards[0] = card("Western", "Tropical zodiac and Placidus houses. The usual choice in Western astrology.",
                 () -> { style = STYLE_WESTERN; highlight(cards, 0); });
@@ -261,7 +261,7 @@ final class SetupFlow extends Ui {
                 () -> { notify = NOTIFY_NONE; highlight(cards, 2); });
         highlight(cards, notify);
         TextView more = text("More options (void-of-course Moon, planetary hours, quarter Moons, sign changes of "
-                + "fast planets) are in Settings → Notifications.", 12);
+                + "fast planets) are in Settings → Advanced → Notifications.", 12);
         more.setAlpha(0.6f);
         more.setPadding(0, dp(12), 0, 0);
         body.addView(more);
@@ -308,20 +308,9 @@ final class SetupFlow extends Ui {
 
     private void finish(boolean apply) {
         if (apply) {
-            if (style == STYLE_VEDIC) {
-                s.zodiac = Settings.SIDEREAL;
-                s.ayanamsa = 0;
-                s.houseSystem = Ephemeris.WHOLE_SIGN;
-            } else {
-                s.zodiac = Settings.TROPICAL;
-                s.houseSystem = Ephemeris.PLACIDUS;
-            }
-            s.enabled = notify != NOTIFY_NONE;
-            s.notifyOrb = notify == NOTIFY_QUIET ? 2 : 0;          // quiet: within ½ the orb
-            s.notifLunations = notify == NOTIFY_BALANCED;
-            s.notifSlowIngress = notify == NOTIFY_BALANCED;
-            s.notifStations = true;
-            s.notifEclipses = true;
+            s.applyStyle(style == STYLE_VEDIC ? Settings.STYLE_VEDIC : Settings.STYLE_WESTERN);
+            s.applyNotifyLevel(notify == NOTIFY_QUIET ? Settings.NOTIFY_QUIET
+                    : notify == NOTIFY_NONE ? Settings.NOTIFY_NONE : Settings.NOTIFY_BALANCED);
         }
         s.setupDone = true;
         s.save(a);

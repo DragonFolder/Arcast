@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Arcast</string>
+    <string name="widget_label">Arcast forecast</string>
+    <string name="widget_description">Today\'s sky: the aspect acting most strongly on your chart, your busiest natal point, and the next full and new Moons, eclipses, stations and sign changes.</string>
 </resources>
