@@ -178,6 +178,17 @@ final class AspectSpans {
     }
 
     /**
+     * The spans in orb some time in [from, to) whose transiting planet is slow (Jupiter to Pluto,
+     * Chiron) or, with slow false, fast; slow ones in the order they came into orb.
+     */
+    static List<Span> pick(List<Span> all, long from, long to, boolean slow) {
+        List<Span> out = new ArrayList<>();
+        for (Span sp : all) if (sp.covers(from, to) && Sky.slow(sp.body) == slow) out.add(sp);
+        if (slow) Collections.sort(out, (x, y) -> Long.compare(x.start, y.start));
+        return out;
+    }
+
+    /**
      * Packs the spans in orb during [from, to) into at most max lanes, longest first so slow
      * transits keep their place from week to week. weekStart is the start of the week's first
      * column, for counting what didn't fit per day.
