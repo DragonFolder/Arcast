@@ -10,7 +10,8 @@
     android:paddingStart="14dp"
     android:paddingTop="10dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="10dp"
+    android:clipChildren="false">
 
     <!-- The top: a live clock with the planetary hour beside it (its glyph in a ring that fills as the
          hour runs), the date and when the hour ends under it, and the Moon. With the hour off, or no
@@ -18,6 +19,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="24dp"
+        android:clipChildren="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -37,6 +39,8 @@
             android:id="@+id/clock_box"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -53,11 +57,18 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <!-- The same clock, glowing, shown instead during an angel-number minute (1:11, 2:22 …) -->
+            <!-- The same clock, glowing, shown instead during an angel-number minute (1:11, 2:22 …).
+                 The padding gives the glow room so it isn't cut off in a box; the negative
+                 margins keep the time exactly where the plain clock puts it. -->
             <TextClock
                 android:id="@+id/clock_glow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="-6dp"
+                android:layout_marginTop="-6dp"
+                android:layout_marginEnd="-6dp"
+                android:layout_marginBottom="-6dp"
+                android:padding="6dp"
                 android:format12Hour="h:mm"
                 android:format24Hour="H:mm"
                 android:includeFontPadding="false"
