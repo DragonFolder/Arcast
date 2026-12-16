@@ -67,7 +67,6 @@ public class MainActivity extends Activity {
     private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
     private TextView[] groupSeg, chartSeg;
     private AspectGridView gridView;
-    private android.widget.HorizontalScrollView gridScroll;
     private Section secBirth, secStyle, secTrack, secNotif;
     private boolean housesTouched;
 
@@ -326,16 +325,10 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         gridView = new AspectGridView(this);
         gridView.setForeground(new TextView(this).getCurrentTextColor());
-        gridScroll = new android.widget.HorizontalScrollView(this);
-        gridScroll.addView(gridView);
-        // Tell the grid how wide the screen area is, so it fills it and only scrolls when it must.
-        gridScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol) gridView.setAvailableWidth(r - l);
-        });
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         glp.setMargins(0, dp(8), 0, 0);
-        root.addView(gridScroll, glp);
+        root.addView(gridView, glp);
         chartCaption = text("", 13);
         chartCaption.setAlpha(0.75f);
         chartCaption.setPadding(dp(8), dp(10), dp(8), 0);
@@ -800,7 +793,7 @@ public class MainActivity extends Activity {
         String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
         styleSegments(chartSeg, s.chartGrid ? 1 : 0);
         chartView.setVisibility(s.chartGrid ? View.GONE : View.VISIBLE);
-        gridScroll.setVisibility(s.chartGrid && s.hasBirth() ? View.VISIBLE : View.GONE);
+        gridView.setVisibility(s.chartGrid && s.hasBirth() ? View.VISIBLE : View.GONE);
         if (s.chartGrid) {
             List<Integer> cols = new ArrayList<>();
             if (natalPts != null) {
@@ -814,7 +807,7 @@ public class MainActivity extends Activity {
             chartCaption.setText(s.hasBirth()
                     ? "Rows: the planets now, as of " + time + " · Columns: your natal points\n"
                     + "Each cell: the aspect and its orb (a = applying, s = separating). "
-                    + "Red hard, blue soft; a stronger tint means exact.\n" + s.chartStyle()
+                    + "Red hard, blue soft; a stronger tint means exact. Swipe sideways for more columns.\n" + s.chartStyle()
                     : "Set your birth date in Settings to see the aspect grid.");
         } else {
             chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
