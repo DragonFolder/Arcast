@@ -125,7 +125,6 @@ public final class Notifier {
             if (!hot) {
                 // Moving channels means a new notification; keep it from making a sound.
                 b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
-                if (android.os.Build.VERSION.SDK_INT >= 31) b.setSilent(true);
             }
             int id = hot ? idHot : idDone;
             nm.cancel(hot ? idDone : idHot);
