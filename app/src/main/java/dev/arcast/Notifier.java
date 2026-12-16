@@ -98,6 +98,7 @@ public final class Notifier {
                         .setStyle(new Notification.BigTextStyle().bigText(t.sentence(byNatal) + "\n" + t.positions(byNatal)))
                         .setColor(aspectColor(t.aspect))
                         .setAutoCancel(true)
+                        .setGroup("x" + key)   // own group: keeps Android from bundling it (see below)
                         .setTimeoutAfter(24 * 3600_000L)
                         .setContentIntent(open)
                         .build();
@@ -157,6 +158,10 @@ public final class Notifier {
                     // Alert when this planet first appears or picks up a new aspect; otherwise stay quiet.
                     .setOnlyAlertOnce(!newcomer)
                     .setShowWhen(false)
+                    // Each notification is its own group. Without one, Android bundles 4+ notifications
+                    // from an app under a summary whose status-bar icon is frozen at the first child's
+                    // icon, so the status bar would stop showing each group's own planet.
+                    .setGroup(gkey)
                     // Android ranks same-importance notifications by this time, newest on top,
                     // so give the first group the latest time to keep our order in the shade.
                     .setWhen(now - rank * 1000L)
