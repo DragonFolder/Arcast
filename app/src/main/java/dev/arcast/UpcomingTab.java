@@ -26,10 +26,14 @@ import java.util.TimeZone;
 
 /**
  * Upcoming tab: a month calendar of sky events and your transits. Each day shows its main sky
- * event as a glyph and a dot for each other event; tapping a day lists that day's events below.
+ * event as a glyph and a dot for each other event; tapping a day lists that day's sky events and
+ * a bar for each aspect in orb, from coming into orb to leaving it. The Timeline view shows the
+ * month's aspects as bars, one row each.
  */
 final class UpcomingTab extends Ui {
-    private TextView[] seg;
+    private TextView[] seg, viewSeg;
+    /** Timeline instead of the calendar; kept while the app runs. */
+    private static boolean timeline;
     private int filter = 0;              // 0 all, 1 sky, 2 your transits
     private TextView monthTitle;
     private LinearLayout grid, dayList;
@@ -38,6 +42,8 @@ final class UpcomingTab extends Ui {
 
     /** Events per month (key year * 12 + month), worked out in the background. */
     private final Map<Integer, List<Sky.Event>> cache = new HashMap<>();
+    /** Aspect spans per month, worked out with the events. */
+    private final Map<Integer, List<AspectSpans.Span>> spanCache = new HashMap<>();
     private final Set<Integer> loading = new HashSet<>();
     private int gen;                     // bumped when the cache is dropped, so stale results are ignored
     private long cachedAt;
@@ -49,6 +55,7 @@ final class UpcomingTab extends Ui {
 
     private void drop() {
         cache.clear();
+        spanCache.clear();
         loading.clear();
         gen++;
         cachedAt = System.currentTimeMillis();
@@ -80,6 +87,19 @@ final class UpcomingTab extends Ui {
         bar.addView(next);
         root.addView(bar);
 
+        viewSeg = segmented(root, "Calendar", "Timeline", which -> {
+            timeline = which == 1;
+            styleSegments(viewSeg, which);
+            drawMonth();
+            showDay();
+        });
+        View box = (View) viewSeg[0].getParent();
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.gravity = Gravity.CENTER_HORIZONTAL;
+        blp.setMargins(0, 0, 0, dp(6));
+        box.setLayoutParams(blp);
+        for (TextView t : viewSeg) { t.setTextSize(13); t.setPadding(dp(6), dp(5), dp(6), dp(5)); }
+
         grid = column();
         root.addView(grid);
         dayList = column();
@@ -101,6 +121,7 @@ final class UpcomingTab extends Ui {
     void load(boolean force) {
         if (grid == null) return;
         styleSegments(seg, filter);
+        styleSegments(viewSeg, timeline ? 1 : 0);
         if (force || System.currentTimeMillis() - cachedAt > 15 * 60_000L) drop();
         if (!started) { goToday(); return; }
         refresh();
@@ -143,9 +164,11 @@ final class UpcomingTab extends Ui {
         final int myGen = gen;
         new Thread(() -> {
             List<Sky.Event> list = Sky.upcoming(snap, from, to);
+            List<AspectSpans.Span> spans = AspectSpans.find(snap, from, to);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed() || myGen != gen) return;
                 loading.remove(key);
+                spanCache.put(key, spans);
                 cache.put(key, list);
                 if (key == year * 12 + month) {
                     drawMonth();
@@ -174,6 +197,7 @@ final class UpcomingTab extends Ui {
         grid.removeAllViews();
         Calendar first = new GregorianCalendar(year, month, 1);
         monthTitle.setText(new SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(first.getTime()));
+        if (timeline) { drawTimeline(); return; }
         int firstDow = Calendar.getInstance().getFirstDayOfWeek();
 
         LinearLayout head = row();
@@ -208,6 +232,47 @@ final class UpcomingTab extends Ui {
             }
             grid.addView(r);
         }
+    }
+
+    private int fg() { return new TextView(a).getCurrentTextColor(); }
+
+    /** The month as a timeline: one bar per aspect in orb; tapping one opens its day in the calendar. */
+    private void drawTimeline() {
+        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
+        if (filter == 1 || !s.hasBirth() || spans == null) {
+            TextView t = text(spans == null && s.hasBirth() && filter != 1 ? "Working out " + monthTitle.getText() + "…"
+                    : !s.hasBirth() ? "Set your birth date in Settings to see your transits."
+                    : "The timeline shows aspects to your chart.", 14);
+            t.setAlpha(0.6f);
+            t.setPadding(0, dp(12), 0, 0);
+            grid.addView(t);
+            return;
+        }
+        Calendar c = new GregorianCalendar(year, month, 1);
+        long from = c.getTimeInMillis();
+        c.add(Calendar.MONTH, 1);
+        List<AspectSpans.Span> rows = AspectSpans.rows(spans, from, c.getTimeInMillis());
+        if (rows.isEmpty()) {
+            TextView t = text("No aspects in orb this month", 14);
+            t.setAlpha(0.6f);
+            t.setPadding(0, dp(12), 0, 0);
+            grid.addView(t);
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        for (AspectSpans.Span sp : rows) labels.add(rowLabel(sp, s.showNames));
+        SpanViews.Timeline tl = new SpanViews.Timeline(a, rows, labels, year, month,
+                System.currentTimeMillis(), s.showNames, fg(), d -> {
+                    selDay = d;
+                    timeline = false;
+                    styleSegments(viewSeg, 0);
+                    drawMonth();
+                    showDay();
+                });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(8), 0, 0);
+        grid.addView(tl, lp);
     }
 
     private View dayCell(int d, List<Sky.Event> events, boolean isToday, boolean past) {
@@ -260,6 +325,7 @@ final class UpcomingTab extends Ui {
     private void showDay() {
         if (dayList == null || !started) return;
         dayList.removeAllViews();
+        if (timeline) return;
         Calendar day = new GregorianCalendar(year, month, selDay);
         TextView h = section(dayList, new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(day.getTime()));
         h.setPadding(0, dp(14), 0, dp(6));
@@ -270,7 +336,13 @@ final class UpcomingTab extends Ui {
             dayList.addView(wait);
             return;
         }
-        List<Sky.Event> list = eventsOf(byDay(ev, year, month, TimeZone.getDefault()), selDay);
+        List<Sky.Event> list = new ArrayList<>();
+        for (Sky.Event e : eventsOf(byDay(ev, year, month, TimeZone.getDefault()), selDay)) if (e.isSky()) list.add(e);
+        long dayStart = day.getTimeInMillis();
+        day.add(Calendar.DAY_OF_MONTH, 1);
+        long dayEnd = day.getTimeInMillis();
+        List<AspectSpans.Span> spans = spanCache.get(year * 12 + month);
+        List<AspectSpans.Span> inOrb = filter == 1 || spans == null ? new ArrayList<>() : inOrb(spans, dayStart, dayEnd);
         boolean names = s.showNames;
         java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
         long now = System.currentTimeMillis();
@@ -296,7 +368,17 @@ final class UpcomingTab extends Ui {
             r.addView(col, weight1());
             dayList.addView(r);
         }
-        if (list.isEmpty()) {
+        if (!inOrb.isEmpty()) {
+            if (!list.isEmpty()) {
+                TextView h2 = text("In orb", 12);
+                h2.setAlpha(0.6f);
+                h2.setPadding(0, dp(10), 0, dp(2));
+                dayList.addView(h2);
+            }
+            int fg = fg();
+            for (AspectSpans.Span sp : inOrb) dayList.addView(barRow(sp, names, dayStart, dayEnd, now, fg, tm));
+        }
+        if (list.isEmpty() && inOrb.isEmpty()) {
             TextView t = text(filter == 2 && !s.hasBirth()
                     ? "Set your birth date in Settings to see your transits." : "Quiet day", 14);
             t.setAlpha(0.6f);
@@ -304,7 +386,61 @@ final class UpcomingTab extends Ui {
         }
     }
 
+    /** One aspect in orb: its title, when it's exact (or that it's separating), and its bar. */
+    private View barRow(AspectSpans.Span sp, boolean names, long dayStart, long dayEnd, long now, int fg,
+                        java.text.DateFormat tm) {
+        LinearLayout col = column();
+        col.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout top = row();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(spanTitle(sp, names), 16);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(title, weight1());
+        long ex = sp.exactIn(dayStart, dayEnd);
+        long next = sp.nextExact(dayStart);
+        String right = ex >= 0 ? "exact " + tm.format(new Date(ex))
+                : next >= 0 ? "exact " + new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(next))
+                : sp.exacts.isEmpty() ? "no exact" : "separating";
+        TextView r = text(right, 13);
+        r.setTextColor(SpanViews.color(sp.aspect));
+        r.setPadding(dp(8), 0, 0, 0);
+        top.addView(r);
+        col.addView(top);
+        col.addView(new SpanViews.Bar(a, sp, now, fg));
+        col.setContentDescription(spanTitle(sp, true) + ", " + right);
+        return col;
+    }
+
     // ---------- pure helpers (tested in LogicTest) ----------
+
+    /** Aspects in orb at some time in [from, to), slow ones first, then by when they're exact. */
+    static List<AspectSpans.Span> inOrb(List<AspectSpans.Span> spans, long from, long to) {
+        List<AspectSpans.Span> out = new ArrayList<>();
+        for (AspectSpans.Span sp : spans) if (sp.covers(from, to)) out.add(sp);
+        Collections.sort(out, (x, y) -> {
+            boolean sx = Sky.slow(x.body), sy = Sky.slow(y.body);
+            if (sx != sy) return sx ? -1 : 1;
+            long ex = x.nextExact(from), ey = y.nextExact(from);
+            if (ex < 0) ex = Long.MAX_VALUE;
+            if (ey < 0) ey = Long.MAX_VALUE;
+            return ex != ey ? Long.compare(ex, ey) : Long.compare(x.start, y.start);
+        });
+        return out;
+    }
+
+    /** A span's title in the day list: "♄ □ natal ♅", or "♄ Saturn □ natal ♅ Uranus" with names on. */
+    static String spanTitle(AspectSpans.Span sp, boolean names) {
+        String g = TransitEngine.ASPECT_GLYPHS[sp.aspect];
+        return names ? point(sp.body) + " " + g + " natal " + point(sp.natal)
+                : Ephemeris.GLYPHS[sp.body] + " " + g + " natal " + Ephemeris.GLYPHS[sp.natal];
+    }
+
+    /** A timeline row's label: "♄ □ ♅", or the full title with names on. */
+    static String rowLabel(AspectSpans.Span sp, boolean names) {
+        if (names) return spanTitle(sp, true);
+        return Ephemeris.GLYPHS[sp.body] + " " + TransitEngine.ASPECT_GLYPHS[sp.aspect] + " " + Ephemeris.GLYPHS[sp.natal];
+    }
 
     /** The month's grid: day numbers in week rows starting on firstDow, 0 for the blanks around them. */
     static int[] monthCells(int year, int month, int firstDow) {
