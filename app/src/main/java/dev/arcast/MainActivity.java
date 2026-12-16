@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (transitsTab != null) refresh();
+        ArcastWidget.requestUpdate(this);   // the home-screen widget catches up whenever the app opens
     }
 
 

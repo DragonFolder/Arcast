@@ -48,6 +48,15 @@ final class SettingsTab extends Ui {
     private TextView nakNatal;
     private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
     private Section secBirth, secStyle, secTrack, secNotif, secTiming, secWidget;
+    // Simple / Advanced
+    private TextView[] modeSeg;
+    private TextView modeHint;
+    private Section secSimpleStyle, secSimpleNotif;
+    private RadioButton simpleWestern, simpleVedic, simpleStyleCustom;
+    private RadioButton simpleQuiet, simpleBalanced, simpleNone, simpleNotifCustom;
+    private RadioGroup simpleStyleGroup, simpleNotifGroup;
+    private CheckBox namesSimple, namesAdvanced;
+    private boolean syncing;   // true while code (not a tap) is setting the Simple controls
     private FrameLayout widgetPreview;
     private boolean housesTouched;
     // Sky timing
@@ -63,6 +72,7 @@ final class SettingsTab extends Ui {
 
     /** A collapsible settings section: tappable title with a one-line summary, and a body. */
     private static final class Section {
+        LinearLayout wrap;   // header, body and divider, so the whole section can be hidden
         LinearLayout body;
         TextView summary;
     }
@@ -102,9 +112,11 @@ final class SettingsTab extends Ui {
         });
         View divider = new View(a);
         divider.setBackgroundColor(Color.argb(0x30, 0x88, 0x88, 0x88));
-        root.addView(header);
-        root.addView(sec.body);
-        root.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        sec.wrap = column();
+        sec.wrap.addView(header);
+        sec.wrap.addView(sec.body);
+        sec.wrap.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        root.addView(sec.wrap);
         return sec;
     }
 
@@ -115,6 +127,13 @@ final class SettingsTab extends Ui {
         root.setPadding(dp(20), dp(4), dp(20), dp(12));
         scroll.addView(root);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // ===== Simple or Advanced =====
+        modeSeg = segmented(root, "Simple", "Advanced", i -> setAdvanced(i == 1));
+        modeHint = text("", 12);
+        modeHint.setAlpha(0.65f);
+        modeHint.setPadding(0, 0, 0, dp(4));
+        root.addView(modeHint);
 
         // ===== 1. Your birth chart (open until birth data is saved) =====
         secBirth = collapsible(root, "Your birth chart", !s.hasBirth());
@@ -177,6 +196,29 @@ final class SettingsTab extends Ui {
         nakNatal.setPadding(0, dp(4), 0, 0);
         b.addView(nakNatal);
         b.addView(rerun);
+
+        // ===== Simple: kind of astrology =====
+        secSimpleStyle = collapsible(root, "Kind of astrology", true);
+        simpleStyleGroup = new RadioGroup(a);
+        simpleWestern = radio(simpleStyleGroup, "Western: tropical zodiac, Placidus houses");
+        simpleVedic = radio(simpleStyleGroup, "Vedic (Jyotish): sidereal zodiac (Lahiri), whole-sign houses");
+        simpleStyleCustom = radio(simpleStyleGroup, "Custom (changed in Advanced → Chart style)");
+        simpleStyleCustom.setEnabled(false);
+        secSimpleStyle.body.addView(simpleStyleGroup);
+
+        // ===== Simple: notifications =====
+        secSimpleNotif = collapsible(root, "Notifications", true);
+        LinearLayout sn = secSimpleNotif.body;
+        caption(sn, "How much should it tell you?");
+        simpleNotifGroup = new RadioGroup(a);
+        simpleQuiet = radio(simpleNotifGroup, "Quiet: aspects close to exact, eclipses and stations");
+        simpleBalanced = radio(simpleNotifGroup, "Balanced: all your active aspects, plus eclipses, stations, "
+                + "New and Full Moons and slow planets changing sign");
+        simpleNone = radio(simpleNotifGroup, "None: just use the app");
+        simpleNotifCustom = radio(simpleNotifGroup, "Custom (changed in Advanced → Notifications)");
+        simpleNotifCustom.setEnabled(false);
+        sn.addView(simpleNotifGroup);
+        namesSimple = namesBox(sn);
 
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
@@ -312,6 +354,9 @@ final class SettingsTab extends Ui {
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
         nt.addView(housesBox);
+        namesAdvanced = namesBox(nt);
+        namesSimple.setOnCheckedChangeListener((v, on) -> { if (namesAdvanced.isChecked() != on) namesAdvanced.setChecked(on); });
+        namesAdvanced.setOnCheckedChangeListener((v, on) -> { if (namesSimple.isChecked() != on) namesSimple.setChecked(on); });
         caption(nt, "Also notify about (frequent ones start off)");
         nStations = check(nt, "Stations: planets turning retrograde or direct (about 15 a year)");
         nEclipses = check(nt, "Eclipses (4–6 a year)");
@@ -333,13 +378,14 @@ final class SettingsTab extends Ui {
         // ===== 6. Home-screen widget =====
         secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
         LinearLayout wg = secWidget.body;
-        TextView widgetHint = text("Your transits in effect now, when each goes exact or ends, and what's coming "
-                + "this week, like a weather forecast. It refreshes about every 30 minutes, and whenever you open the app.", 13);
+        TextView widgetHint = text("Today's sky, like a weather forecast: the aspect acting most strongly on your chart "
+                + "and when it goes exact, your busiest natal point, and the next full and new Moons, eclipses, "
+                + "stations and sign changes. It refreshes about every 30 minutes, and whenever you open the app.", 13);
         widgetHint.setAlpha(0.75f);
         widgetHint.setPadding(0, dp(4), 0, dp(10));
         wg.addView(widgetHint);
         widgetPreview = new FrameLayout(a);
-        wg.addView(widgetPreview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)));
+        wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
         Button addWidget = new Button(a);
         addWidget.setText("Add Arcast widget");
         addWidget.setOnClickListener(v -> pinWidget());
@@ -347,6 +393,28 @@ final class SettingsTab extends Ui {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wlp.topMargin = dp(10);
         wg.addView(addWidget, wlp);
+
+        // Picking in Simple sets the Advanced controls underneath, so Save has one place to read from.
+        simpleStyleGroup.setOnCheckedChangeListener((g, id) -> {
+            if (syncing) return;
+            if (id == simpleWestern.getId()) {
+                zodiacSpin.setSelection(Settings.TROPICAL);
+                houseSpin.setSelection(Ephemeris.PLACIDUS);
+            } else if (id == simpleVedic.getId()) {
+                zodiacSpin.setSelection(Settings.SIDEREAL);
+                ayanamsaSpin.setSelection(0);
+                houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
+            }
+        });
+        simpleNotifGroup.setOnCheckedChangeListener((g, id) -> {
+            if (syncing) return;
+            int level = id == simpleQuiet.getId() ? Settings.NOTIFY_QUIET
+                    : id == simpleNone.getId() ? Settings.NOTIFY_NONE
+                    : id == simpleBalanced.getId() ? Settings.NOTIFY_BALANCED : Settings.NOTIFY_CUSTOM;
+            Settings t = fromNotifControls();
+            t.applyNotifyLevel(level);
+            toNotifControls(t);
+        });
 
         // Save stays pinned under the scrolling settings.
         Button save = new Button(a);
@@ -358,6 +426,87 @@ final class SettingsTab extends Ui {
         page.addView(save, lp);
         return page;
     }
+
+    private CheckBox namesBox(LinearLayout root) {
+        CheckBox b = check(root, "Show planet names (\u201cSaturn \u25A1 natal Mars\u201d)");
+        TextView hint = text("Off: symbols only (\u201c\u2644 \u25A1 \u2642\uFE0E\u201d)", 12);
+        hint.setAlpha(0.65f);
+        hint.setPadding(dp(32), 0, 0, 0);
+        root.addView(hint);
+        return b;
+    }
+
+    /** Simple shows birth details, Western or Vedic, and how much to notify; Advanced shows everything. */
+    private void setAdvanced(boolean on) {
+        if (on != s.advanced) {
+            s.advanced = on;
+            Settings.saveAdvanced(a, on);
+        }
+        if (!on) syncSimple();
+        applyMode();
+    }
+
+    private void applyMode() {
+        boolean adv = s.advanced;
+        styleSegments(modeSeg, adv ? 1 : 0);
+        modeHint.setText(adv ? "Every option: chart style, what to track, sky timing and each kind of notification."
+                : "Just the essentials. Chart style, orbs, decans, minor aspects and more are in Advanced.");
+        int simple = adv ? View.GONE : View.VISIBLE, advanced = adv ? View.VISIBLE : View.GONE;
+        secSimpleStyle.wrap.setVisibility(simple);
+        secSimpleNotif.wrap.setVisibility(simple);
+        secStyle.wrap.setVisibility(advanced);
+        secTrack.wrap.setVisibility(advanced);
+        secTiming.wrap.setVisibility(advanced);
+        secNotif.wrap.setVisibility(advanced);
+    }
+
+    /** Sets the Simple choices from what the Advanced controls hold now (saved or not). */
+    private void syncSimple() {
+        syncing = true;
+        int style = Settings.styleOf(zodiacSpin.getSelectedItemPosition(), ayanamsaSpin.getSelectedItemPosition(),
+                houseSpin.getSelectedItemPosition());
+        simpleStyleCustom.setVisibility(style == Settings.STYLE_CUSTOM ? View.VISIBLE : View.GONE);
+        (style == Settings.STYLE_WESTERN ? simpleWestern : style == Settings.STYLE_VEDIC ? simpleVedic
+                : simpleStyleCustom).setChecked(true);
+        int level = fromNotifControls().notifyLevel();
+        simpleNotifCustom.setVisibility(level == Settings.NOTIFY_CUSTOM ? View.VISIBLE : View.GONE);
+        (level == Settings.NOTIFY_QUIET ? simpleQuiet : level == Settings.NOTIFY_BALANCED ? simpleBalanced
+                : level == Settings.NOTIFY_NONE ? simpleNone : simpleNotifCustom).setChecked(true);
+        syncing = false;
+    }
+
+    /** The notification controls as a scratch Settings (only the notification fields are meaningful). */
+    private Settings fromNotifControls() {
+        Settings t = new Settings();
+        t.enabled = enabledSwitch.isChecked();
+        t.notifyOrb = notifySpin.getSelectedItemPosition();
+        t.notifStations = nStations.isChecked();
+        t.notifEclipses = nEclipses.isChecked();
+        t.notifLunations = nLunations.isChecked();
+        t.notifSlowIngress = nSlowIngress.isChecked();
+        t.notifQuarters = nQuarters.isChecked();
+        t.notifFastIngress = nFastIngress.isChecked();
+        t.notifMoonIngress = nMoonIngress.isChecked();
+        t.notifVoid = nVoid.isChecked();
+        t.notifHour = nHour.isChecked();
+        return t;
+    }
+
+    private void toNotifControls(Settings t) {
+        enabledSwitch.setChecked(t.enabled);
+        notifySpin.setSelection(t.notifyOrb);
+        nStations.setChecked(t.notifStations);
+        nEclipses.setChecked(t.notifEclipses);
+        nLunations.setChecked(t.notifLunations);
+        nSlowIngress.setChecked(t.notifSlowIngress);
+        nQuarters.setChecked(t.notifQuarters);
+        nFastIngress.setChecked(t.notifFastIngress);
+        nMoonIngress.setChecked(t.notifMoonIngress);
+        nVoid.setChecked(t.notifVoid);
+        nHour.setChecked(t.notifHour);
+    }
+
+    private static final String[] LEVELS = {"Quiet", "Balanced", "None", "Custom"};
 
     /** One-line summaries under each settings section title. */
     void updateSummaries() {
@@ -378,7 +527,11 @@ final class SettingsTab extends Ui {
         secNotif.summary.setText(!s.enabled ? "Off"
                 : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb]
                 + (s.groupBy == Settings.GROUP_NATAL ? " · by natal point" : " · by transiting planet")
-                + (s.showHousesInNotif() ? " · houses" : ""));
+                + (s.showHousesInNotif() ? " · houses" : "") + (s.showNames ? " · names" : " · symbols"));
+        int style = s.style();
+        secSimpleStyle.summary.setText(style == Settings.STYLE_WESTERN ? "Western" : style == Settings.STYLE_VEDIC
+                ? "Vedic" : "Custom · " + s.chartStyle());
+        secSimpleNotif.summary.setText(LEVELS[s.notifyLevel()] + (s.enabled ? s.showNames ? " · planet names" : " · symbols only" : ""));
         int widgets = widgetCount();
         secWidget.summary.setText(widgets == 0 ? "Not on your home screen yet"
                 : widgets == 1 ? "On your home screen" : widgets + " on your home screen");
@@ -395,9 +548,9 @@ final class SettingsTab extends Ui {
     private void showWidgetPreview() {
         if (widgetPreview == null) return;
         final Settings snap = Settings.load(a);
-        final ArcastWidget.Fit fit = ArcastWidget.fit(196);
+        final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170);
         new Thread(() -> {
-            Forecast f = Forecast.make(snap, System.currentTimeMillis(), fit.rows);
+            Forecast f = Forecast.make(snap, System.currentTimeMillis());
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();
@@ -570,9 +723,13 @@ final class SettingsTab extends Ui {
         nVoid.setChecked(s.notifVoid);
         nHour.setChecked(s.notifHour);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
+        namesSimple.setChecked(s.showNames);
+        namesAdvanced.setChecked(s.showNames);
         hereField.setText(s.herePlace);
         hereStatus.setText(s.hasHere() ? "📍 " + s.herePlace : "Using your birthplace");
         updateAyanamsaEnabled();
+        syncSimple();
+        applyMode();
         updateSummaries();
     }
 
@@ -623,6 +780,7 @@ final class SettingsTab extends Ui {
         s.notifVoid = nVoid.isChecked();
         s.notifHour = nHour.isChecked();
         s.vocModern = vocSpin.getSelectedItemPosition() == 0;
+        s.showNames = namesAdvanced.isChecked();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;

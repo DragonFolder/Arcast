@@ -6,55 +6,62 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
 /**
- * Home-screen widget: an "astrological weather forecast". The date and the Moon, a line on the
- * conditions (hard/soft balance), the aspects in effect now with when each goes exact or ends, and
- * what's coming in the next week. Tapping it opens the app.
+ * Home-screen widget, "Today's sky": an astrological weather forecast in a glance. The date and the
+ * Moon; the aspect acting most strongly now, big, with when it goes exact; the busiest natal point;
+ * and the next rarer sky events (full and new Moons, eclipses, stations, sign changes). Tapping it
+ * opens the app.
  *
  * It redraws every ~30 min (updatePeriodMillis), and whenever the app or its background check runs.
  */
 public class ArcastWidget extends AppWidgetProvider {
 
-    static final int MAX_ROWS = 6;
-    private static final int[] ROW = {R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5, R.id.row6};
-    private static final int[] SYM = {R.id.sym1, R.id.sym2, R.id.sym3, R.id.sym4, R.id.sym5, R.id.sym6};
-    private static final int[] WORDS = {R.id.words1, R.id.words2, R.id.words3, R.id.words4, R.id.words5, R.id.words6};
-    private static final int[] WHEN = {R.id.when1, R.id.when2, R.id.when3, R.id.when4, R.id.when5, R.id.when6};
+    // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
+    private static final int BASE = 20 + 22 + 55, EVENTS = 26, BUSIEST = 17;
 
-    // Heights in dp, matching widget_forecast.xml
-    private static final int PADDING = 20, HEADER = 22, CONDITIONS = 18, ROW_H = 22, COMING = 22;
-
-    /** How much fits in a widget of the given height. */
+    /** What fits in a widget of a given size. */
     static final class Fit {
-        int rows;
-        boolean extras;   // the conditions line and the "Next" line
+        boolean events, busiest;
+        int maxEvents;
     }
 
-    static Fit fit(int heightDp) {
+    /** The event row comes first (it's the rarer news), then the busiest-point line. */
+    static Fit fit(int widthDp, int heightDp) {
         Fit f = new Fit();
-        int avail = heightDp - PADDING - HEADER;
-        f.extras = avail >= CONDITIONS + COMING + ROW_H;
-        if (f.extras) avail -= CONDITIONS + COMING;
-        f.rows = Math.max(0, Math.min(MAX_ROWS, avail / ROW_H));
+        int avail = heightDp - BASE;
+        f.events = avail >= EVENTS;
+        if (f.events) avail -= EVENTS;
+        f.busiest = avail >= BUSIEST;
+        f.maxEvents = widthDp >= 150 ? Forecast.MAX_EVENTS : 1;
         return f;
     }
 
     private static Fit fitFor(AppWidgetManager m, int id) {
         Bundle o = m.getAppWidgetOptions(id);
         // In portrait the widget is minWidth × maxHeight
+        int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(h > 0 ? h : 110);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -78,7 +85,7 @@ public class ArcastWidget extends AppWidgetProvider {
         redraw(c, new int[]{id});
     }
 
-    /** The work (timing searches, the week ahead) takes a moment, so it runs off the main thread. */
+    /** The work (timing searches, the month ahead) takes a moment, so it runs off the main thread. */
     private void redraw(Context c, int[] ids) {
         final PendingResult pending = goAsync();
         final Context app = c.getApplicationContext();
@@ -95,55 +102,66 @@ public class ArcastWidget extends AppWidgetProvider {
 
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        Settings s = Settings.load(c);
-        Fit[] fits = new Fit[ids.length];
-        int most = 0;
-        for (int i = 0; i < ids.length; i++) {
-            fits[i] = fitFor(m, ids[i]);
-            most = Math.max(most, fits[i].rows);
-        }
-        Forecast f = Forecast.make(s, System.currentTimeMillis(), most);
-        for (int i = 0; i < ids.length; i++) m.updateAppWidget(ids[i], views(c, f, fits[i]));
+        Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
+        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id)));
     }
 
     // ---------- drawing ----------
 
     static RemoteViews views(Context c, Forecast f, Fit fit) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
-        int accent = c.getColor(R.color.widget_accent), plain = c.getColor(R.color.widget_text);
+        int accent = c.getColor(R.color.widget_accent), white = c.getColor(R.color.widget_text),
+                dim = c.getColor(R.color.widget_text_dim);
 
-        v.setTextViewText(R.id.date, new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date(f.now)));
-        v.setTextViewText(R.id.moon, Sky.PHASE_GLYPHS[f.phase] + " " + f.litPercent + "% · ☽ "
-                + Ephemeris.SIGN_GLYPHS[f.moonSign]);
+        v.setTextViewText(R.id.date, new SimpleDateFormat("EEE d", Locale.getDefault()).format(new Date(f.now)));
+        int moonPx = Math.round(14 * c.getResources().getDisplayMetrics().density);
+        v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));
+        v.setContentDescription(R.id.moon, "Moon " + f.litPercent + "% lit, in " + Sky.SIGN_NAMES[f.moonSign]);
 
-        boolean extras = fit.extras && f.ready;
-        v.setViewVisibility(R.id.conditions, extras ? View.VISIBLE : View.GONE);
-        if (extras) v.setTextViewText(R.id.conditions, conditions(f));
-
-        int shown = 0;
-        for (int i = 0; i < MAX_ROWS; i++) {
-            Forecast.Row r = i < fit.rows && i < f.rows.size() ? f.rows.get(i) : null;
-            v.setViewVisibility(ROW[i], r == null ? View.GONE : View.VISIBLE);
-            if (r == null) continue;
-            shown++;
-            TransitEngine.Transit t = r.t;
-            v.setTextViewText(SYM[i], Ephemeris.GLYPHS[t.transiting] + (t.retro ? TransitEngine.RETRO : "") + " "
-                    + TransitEngine.ASPECT_GLYPHS[t.aspect] + " " + Ephemeris.GLYPHS[t.natal]);
-            v.setTextViewText(WORDS[i], Ephemeris.NAMES[t.transiting] + " " + TransitEngine.ASPECT_NAMES[t.aspect] + " "
-                    + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal]);
-            v.setTextViewText(WHEN[i], when(c, r, f.now));
-            boolean soon = r.exactNow || (r.exactAt > 0 && r.exactAt - f.now < Forecast.DAY);
-            v.setTextColor(WHEN[i], soon ? accent : plain);
+        // The strongest aspect now
+        v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 32);
+        v.setTextColor(R.id.when, dim);
+        if (!f.ready) {
+            v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 20);
+            v.setTextViewText(R.id.top, "Arcast");
+            v.setTextViewText(R.id.when, "Add your birth date in the app");
+        } else if (f.top == null) {
+            v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 20);
+            v.setTextViewText(R.id.top, "Quiet sky");
+            v.setTextViewText(R.id.when, "nothing applying right now");
+        } else {
+            TransitEngine.Transit t = f.top.t;
+            v.setTextViewText(R.id.top, topText(c, t));
+            String when = when(c, f.top, f.now);
+            v.setTextViewText(R.id.when, when);
+            boolean soon = f.top.exactNow || (f.top.exactAt > 0 && f.top.exactAt - f.now < Forecast.DAY);
+            v.setTextColor(R.id.when, soon ? accent : dim);
+            v.setContentDescription(R.id.top, Ephemeris.NAMES[t.transiting] + " " + TransitEngine.ASPECT_NAMES[t.aspect]
+                    + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal] + ", " + when);
         }
 
-        String empty = !f.ready ? "Open Arcast and add your birth date to see your transits here."
-                : shown == 0 && fit.rows > 0 && !extras ? "Nothing within orb right now." : "";
-        v.setViewVisibility(R.id.empty, empty.isEmpty() ? View.GONE : View.VISIBLE);
-        v.setTextViewText(R.id.empty, empty);
+        // The busiest natal point
+        boolean busy = fit.busiest && f.ready && f.busiest >= 0;
+        v.setViewVisibility(R.id.busiest, busy ? View.VISIBLE : View.GONE);
+        if (busy) {
+            SpannableStringBuilder b = new SpannableStringBuilder(f.busiestNatal ? "busiest: natal " : "busiest: ");
+            int at = b.length();
+            b.append(Ephemeris.GLYPHS[f.busiest]).append(" ×").append(String.valueOf(f.busiestCount));
+            b.setSpan(new ForegroundColorSpan(white), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            v.setTextViewText(R.id.busiest, b);
+        }
 
-        String next = extras ? coming(c, f) : "";
-        v.setViewVisibility(R.id.coming, next.isEmpty() ? View.GONE : View.VISIBLE);
-        v.setTextViewText(R.id.coming, next);
+        // The rarer sky events: one when it's an eclipse (spelled out) or the widget is narrow, else two
+        int n = Math.min(fit.maxEvents, f.events.size());
+        for (int i = 0; i < n; i++) if (Forecast.eclipse(f.events.get(i))) n = i == 0 ? 1 : i;
+        boolean events = fit.events && n > 0;
+        v.setViewVisibility(R.id.events, events ? View.VISIBLE : View.GONE);
+        if (events) {
+            event(c, v, f.events.get(0), f.now, R.id.ev1_mark, R.id.ev1, white, accent);
+            v.setViewVisibility(R.id.ev2_box, n > 1 ? View.VISIBLE : View.GONE);
+            if (n > 1) event(c, v, f.events.get(1), f.now, R.id.ev2_mark, R.id.ev2, white, accent);
+        }
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -152,53 +170,100 @@ public class ArcastWidget extends AppWidgetProvider {
         return v;
     }
 
-    /** e.g. "◐ Mixed · 3 hard, 2 soft · 1 exact" or "Nothing within orb". */
-    static String conditions(Forecast f) {
-        if (f.total == 0) return "○ Quiet · nothing within orb";
-        String mood = f.hard > 0 && f.soft > 0 ? "Mixed" : f.hard > 0 ? "Hard" : f.soft > 0 ? "Soft" : "Conjunctions";
-        List<String> parts = new ArrayList<>();
-        if (f.hard > 0) parts.add(f.hard + " hard");
-        if (f.soft > 0) parts.add(f.soft + " soft");
-        int other = f.total - f.hard - f.soft;
-        if (other > 0) parts.add(other + (other == 1 ? " conjunction" : " conjunctions"));
-        String out = f.badge() + " " + mood + " · " + String.join(", ", parts);
-        if (f.exact > 0) out += " · " + f.exact + " exact";
-        return out;
+    /** "♄ □ ♅" with the aspect colored: pink for hard, blue for soft, lilac for conjunctions. */
+    static CharSequence topText(Context c, TransitEngine.Transit t) {
+        int kind = TransitEngine.ASPECT_KIND[t.aspect];
+        int color = c.getColor(kind == 2 || kind == 3 ? R.color.widget_hard
+                : kind == 1 || kind == 4 ? R.color.widget_soft : R.color.widget_accent);
+        SpannableStringBuilder b = new SpannableStringBuilder(Ephemeris.GLYPHS[t.transiting]);
+        if (t.retro) {
+            int at = b.length();
+            b.append(TransitEngine.RETRO);
+            b.setSpan(new RelativeSizeSpan(0.45f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        b.append(" ");
+        int at = b.length();
+        b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
+        b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        return b;
     }
 
-    /** The timing column: "exact now", "exact 3:40 PM", "exact Sat", "until 19 Jan", "for months". */
+    /** "exact now", "applying · exact 3:40 PM", "applying · exact 27 Dec", or just "applying". */
     static String when(Context c, Forecast.Row r, long now) {
         if (r.exactNow) return "exact now";
-        if (r.exactAt > 0) return "exact " + day(c, r.exactAt, now, true);
-        if (r.endsAt > 0) return "until " + day(c, r.endsAt, now, true);
-        return "for months";
+        if (r.exactAt > 0) return "applying · exact " + day(c, r.exactAt, now, true);
+        return "applying";
     }
 
-    /** "Next  ♀︎ △ ☽ Fri · ● ♑ Sat · ☿ D Mon", or "" when nothing's coming this week. */
-    static String coming(Context c, Forecast f) {
-        List<String> items = new ArrayList<>();
-        for (Sky.Event e : f.coming) items.add(shortSymbols(e) + " " + day(c, e.time, f.now, false));
-        return items.isEmpty() ? "" : "Next  " + String.join(" · ", items);
-    }
-
-    static String shortSymbols(Sky.Event e) {
+    /** One event: a Moon or eclipse mark where it has one, then its symbols or name, then the day. */
+    private static void event(Context c, RemoteViews v, Sky.Event e, long now, int markId, int textId,
+                              int white, int accent) {
+        int mark = 0;
+        String what = "";
         String g = e.body >= 0 ? Ephemeris.GLYPHS[e.body] : "";
-        String sign = e.sign >= 0 ? Ephemeris.SIGN_GLYPHS[e.sign] : "";
         switch (e.type) {
-            case Sky.STATION_R: return g + " ℞";
-            case Sky.STATION_D: return g + " D";
-            case Sky.INGRESS: return g + " → " + sign;
-            case Sky.NEW_MOON: return "● " + sign;
-            case Sky.FIRST_QUARTER: return "◐ " + sign;
-            case Sky.FULL_MOON: return "○ " + sign;
-            case Sky.LAST_QUARTER: return "◑ " + sign;
-            case Sky.SOLAR_ECLIPSE: return "● eclipse " + sign;
-            case Sky.LUNAR_ECLIPSE: return "○ eclipse " + sign;
-            case Sky.TRANSIT_BEGIN:
-                return g + " " + TransitEngine.ASPECT_GLYPHS[e.aspect] + " " + Ephemeris.GLYPHS[e.natal] + " starts";
-            default:
-                return g + " " + TransitEngine.ASPECT_GLYPHS[e.aspect] + " " + Ephemeris.GLYPHS[e.natal];
+            case Sky.FULL_MOON: mark = R.drawable.ev_full; break;
+            case Sky.NEW_MOON: mark = R.drawable.ev_new; break;
+            case Sky.SOLAR_ECLIPSE: mark = R.drawable.ev_solar; what = "Solar eclipse"; break;
+            case Sky.LUNAR_ECLIPSE: mark = R.drawable.ev_lunar; what = "Lunar eclipse"; break;
+            case Sky.STATION_R: what = g + TransitEngine.RETRO; break;
+            case Sky.STATION_D: what = g + "D"; break;
+            case Sky.INGRESS: what = g + "→" + Ephemeris.SIGN_GLYPHS[e.sign]; break;
+            default: what = g;
         }
+        v.setViewVisibility(markId, mark != 0 ? View.VISIBLE : View.GONE);
+        if (mark != 0) v.setImageViewResource(markId, mark);
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        if (!what.isEmpty()) {
+            b.append(what);
+            b.setSpan(new ForegroundColorSpan(white), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (!Forecast.eclipse(e)) b.setSpan(new RelativeSizeSpan(1.15f), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.append(" ");
+        }
+        String when = day(c, e.time, now, false);
+        int at = b.length();
+        b.append(when);
+        if (when.equals("today")) {
+            b.setSpan(new ForegroundColorSpan(accent), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        v.setTextViewText(textId, b);
+        v.setContentDescription(textId, eventWords(e) + ", " + when);
+    }
+
+    /** In words, for screen readers. */
+    static String eventWords(Sky.Event e) {
+        String name = e.body >= 0 ? Ephemeris.NAMES[e.body] : "";
+        switch (e.type) {
+            case Sky.FULL_MOON: return "Full Moon";
+            case Sky.NEW_MOON: return "New Moon";
+            case Sky.SOLAR_ECLIPSE: return "Solar eclipse";
+            case Sky.LUNAR_ECLIPSE: return "Lunar eclipse";
+            case Sky.STATION_R: return name + " turns retrograde";
+            case Sky.STATION_D: return name + " turns direct";
+            case Sky.INGRESS: return name + " enters " + Sky.SIGN_NAMES[e.sign];
+            default: return name;
+        }
+    }
+
+    /** The Moon as it looks now: lit on the right while waxing, on the left while waning. */
+    static Bitmap moon(Context c, double elongation, int px) {
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas k = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int lit = c.getColor(R.color.widget_moon_lit), dark = c.getColor(R.color.widget_moon_dark);
+        float r = px / 2f;
+        RectF box = new RectF(0, 0, px, px);
+        p.setColor(dark);
+        k.drawCircle(r, r, r, p);
+        double illum = (1 - Math.cos(Math.toRadians(elongation))) / 2;
+        boolean waxing = elongation < 180;
+        p.setColor(lit);
+        k.drawArc(box, waxing ? -90 : 90, 180, true, p);
+        float half = (float) Math.abs(1 - 2 * illum) * r;
+        p.setColor(illum < 0.5 ? dark : lit);
+        k.drawOval(new RectF(r - half, 0, r + half, px), p);
+        return b;
     }
 
     /**

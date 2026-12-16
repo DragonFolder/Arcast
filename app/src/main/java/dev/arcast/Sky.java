@@ -72,6 +72,26 @@ public final class Sky {
             }
         }
 
+        /**
+         * Title with planet names, for when names are on: "♄ Saturn ℞ 3°♈12′", "♃ Jupiter → ♋ Cancer",
+         * "● New Moon 24°♐". Short enough for one line.
+         */
+        public String title(boolean names) {
+            if (!names) return symbols();
+            String g = body >= 0 ? Ephemeris.GLYPHS[body] + " " + NotifText.shortName(body) : "";
+            switch (type) {
+                case STATION_R: return g + " ℞ " + deg();
+                case STATION_D: return g + " direct " + deg();
+                case INGRESS:
+                case MOON_INGRESS: return g + " → " + Ephemeris.SIGN_GLYPHS[sign] + " " + SIGN_NAMES[sign] + (retro ? " ℞" : "");
+                case NEW_MOON: return "● New Moon " + deg();
+                case FIRST_QUARTER: return "◐ First quarter " + deg();
+                case FULL_MOON: return "○ Full Moon " + deg();
+                case LAST_QUARTER: return "◑ Last quarter " + deg();
+                default: return symbols();
+            }
+        }
+
         /** Words, e.g. "Saturn stations direct at 3°♈12′ · on your natal AC Ascendant". */
         public String text() {
             String name = body >= 0 ? Ephemeris.NAMES[body] : "";

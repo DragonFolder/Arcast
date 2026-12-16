@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget event mark: solar eclipse (dark disc with a fiery ring) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#FF141028" />
+    <stroke android:width="2dp" android:color="@color/widget_solar" />
+    <size android:width="12dp" android:height="12dp" />
+</shape>

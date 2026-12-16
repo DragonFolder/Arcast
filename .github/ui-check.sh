@@ -24,6 +24,29 @@ for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x
         break
 EOF
 }
+tap_prefix() {               # tap the first on-screen element whose text starts with $1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null
+  python3 - "$1" <<'EOF' | xargs -r adb shell input tap
+import re, sys, html
+xml = open('/tmp/ui.xml', encoding='utf-8').read()
+for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    t = re.search(r'text="([^"]*)"', m.group(1))
+    if t and html.unescape(t.group(1)).startswith(sys.argv[1]):
+        x1, y1, x2, y2 = map(int, m.groups()[1:])
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+EOF
+}
+shade_shots() {              # shade_shots <name>: the shade (top one expanded, the rest collapsed), lower down, and the texts
+  adb shell cmd statusbar expand-notifications
+  shot "shade-$1" 3
+  adb shell input swipe 540 1800 540 900 400
+  shot "shade-$1-lower" 2
+  adb shell cmd statusbar collapse
+  adb shell dumpsys notification --noredact > "shots/notifications-$1.txt"
+  sleep 1
+}
 swipe_up() { adb shell input swipe 540 1700 540 600 400; }
 swipe_down() { adb shell input swipe 540 600 540 1900 300; }
 
@@ -87,7 +110,10 @@ tap_text "Grid"; shot chart-grid 2
 adb shell input swipe 900 1000 200 1000 300; shot chart-grid-scrolled 2
 tap_text "Wheel"; sleep 1
 
-tap_text "Settings"; shot settings 2
+tap_text "Settings"; shot settings-simple 2
+swipe_up; shot settings-simple-lower 2
+swipe_down; swipe_down
+tap_text "Advanced"; shot settings-advanced 2
 tap_text "Your birth chart"; shot settings-birth 2
 tap_text "Your birth chart"
 tap_text "Sky timing"; shot settings-timing 2
@@ -106,11 +132,30 @@ adb shell dumpsys appwidget > shots/appwidget.txt
 adb shell am start -n $PKG/.MainActivity
 sleep 2
 
-adb shell cmd statusbar expand-notifications
-shot shade 3
-adb shell cmd statusbar collapse
+# Notifications with planet names (the default), then symbols only
+shade_shots names
+adb shell am force-stop $PKG        # fresh start, so every settings section starts closed
+adb shell am start -n $PKG/.MainActivity; sleep 4
+tap_text "Settings"; sleep 1
+tap_text "Notifications"; swipe_up; swipe_up
+tap_prefix "Show planet names"; shot settings-names-off 2
+tap_text "Save"; sleep 3
+shade_shots symbols
 
-adb shell dumpsys notification --noredact > shots/notifications.txt
+# ---- The widget on other days: set the phone's clock, open the app (which redraws the widget), look ----
+widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
+  adb shell date "$2"
+  adb shell am start -n $PKG/.MainActivity; sleep 3
+  adb shell input keyevent KEYCODE_HOME
+  shot "widget-$1" 5
+}
+adb root; sleep 3; adb wait-for-device
+adb shell settings put global auto_time 0
+widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
+widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
+widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)
+adb shell settings put global auto_time 1
+adb unroot; sleep 3; adb wait-for-device
 
 # ---- First-run setup, from a fresh install ----
 adb shell pm clear $PKG
@@ -125,6 +170,7 @@ tap_text "Next"; shot setup-style 2
 tap_text "Vedic (Jyotish)"; shot setup-style-vedic 1
 tap_text "Next"; shot setup-notifications 2
 tap_text "Finish"; shot after-setup 6
+tap_text "Settings"; shot settings-after-setup 2
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d -s AndroidRuntime:E > shots/errors.txt
 exit 0

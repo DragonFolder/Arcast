@@ -91,7 +91,7 @@ public final class TransitEngine {
                     + (sky ? " (in the sky)" : "");
         }
 
-        private static String point(int body, double lon, int house, boolean r, boolean withHouses) {
+        static String point(int body, double lon, int house, boolean r, boolean withHouses) {
             return Ephemeris.GLYPHS[body] + (withHouses && house > 0 ? String.valueOf(house) : "")
                     + Ephemeris.SIGN_GLYPHS[Ephemeris.signOf(lon)] + (r ? RETRO : "");
         }
