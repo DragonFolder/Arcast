@@ -3,33 +3,37 @@ package dev.arcast;
 import java.util.Calendar;
 
 /**
- * Angel numbers on the widget's clock: the minutes when the time on the phone's clock reads as one
- * of them, so the clock can glow. Repeating digits (1:11, 2:22, 3:33, 4:44, 5:55, 11:11, and 22:22
- * on a 24-hour clock) plus 12:12 and 12:34, as the clock shows them (12- or 24-hour). Pure Java,
- * so it can be tested on the JVM.
+ * Angel numbers on the widget's clock: the minutes when the time reads as one of them, so the
+ * clock can glow. Always counted the 12-hour way, so 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and
+ * 12:34 glow both AM and PM, even on a phone set to 24-hour time (13:11 glows as 1:11 PM). On a
+ * 24-hour clock 22:22 glows too, since that's what the clock shows. Pure Java, so it can be tested
+ * on the JVM.
  */
 final class Angel {
     private Angel() {}
 
     static final long MINUTE = 60_000L;
 
-    /** The hour as the clock shows it: 0–23 on a 24-hour clock, 1–12 otherwise. */
-    static int shownHour(int hour24, boolean is24) {
-        if (is24) return hour24;
+    /** The hour on a 12-hour clock, 1–12. */
+    static int hour12(int hour24) {
         int h = hour24 % 12;
         return h == 0 ? 12 : h;
     }
 
-    /** The digits the clock shows, without the colon: "111" for 1:11, "1234" for 12:34. */
-    static String digits(int hour24, int minute, boolean is24) {
-        return shownHour(hour24, is24) + (minute < 10 ? "0" : "") + minute;
+    /** The digits of the 12-hour time, without the colon: "111" for 1:11, "1234" for 12:34. */
+    static String digits(int hour24, int minute) {
+        return hour12(hour24) + (minute < 10 ? "0" : "") + minute;
     }
 
+    /**
+     * Whether hour24:minute is an angel number. The 12-hour set counts on every phone; is24 (the
+     * phone shows 24-hour time) only adds 22:22.
+     */
     static boolean isAngel(int hour24, int minute, boolean is24) {
-        String d = digits(hour24, minute, is24);
+        if (is24 && hour24 == 22 && minute == 22) return true;
+        String d = digits(hour24, minute);
         if (d.equals("1212") || d.equals("1234")) return true;
         char c = d.charAt(0);
-        if (d.length() < 3 || c == '0') return false;    // 0:00 on a 24-hour clock isn't one
         for (int i = 1; i < d.length(); i++) if (d.charAt(i) != c) return false;
         return true;
     }

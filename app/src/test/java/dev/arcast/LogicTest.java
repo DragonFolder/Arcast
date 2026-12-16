@@ -205,7 +205,12 @@ public class LogicTest {
     @Test public void angelNumbersFollowTheClock() {
         assertTrue(Angel.isAngel(13, 11, false));    // 1:11 PM
         assertTrue(Angel.isAngel(1, 11, true));      // 1:11
-        assertFalse(Angel.isAngel(13, 11, true));    // 13:11
+        assertTrue(Angel.isAngel(13, 11, true));     // 13:11 counts as 1:11 PM, even on a 24-hour clock
+        assertTrue(Angel.isAngel(17, 55, true));     // 17:55 = 5:55 PM
+        assertTrue(Angel.isAngel(23, 11, true));     // 23:11 = 11:11 PM
+        assertTrue(Angel.isAngel(0, 34, true));      // 0:34 = 12:34 AM
+        assertFalse(Angel.isAngel(18, 11, true));    // 6:11 PM
+        assertFalse(Angel.isAngel(13, 13, true));    // 1:13 PM
         assertTrue(Angel.isAngel(23, 11, false));    // 11:11 PM
         assertTrue(Angel.isAngel(0, 12, false));     // 12:12 AM
         assertTrue(Angel.isAngel(12, 34, true));     // 12:34
@@ -222,7 +227,7 @@ public class LogicTest {
             }
         }
         assertEquals(16, twelve);       // 1:11 … 5:55, 11:11, 12:12, 12:34, AM and PM
-        assertEquals(9, twentyFour);    // 1:11 … 5:55, 11:11, 12:12, 12:34, 22:22
+        assertEquals(17, twentyFour);   // the same 16, plus 22:22
 
         java.util.TimeZone was = java.util.TimeZone.getDefault();
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
@@ -236,6 +241,8 @@ public class LogicTest {
             long t556pm = java.time.Instant.parse("2026-12-17T09:56:00Z").toEpochMilli();   // 5:56 PM
             assertEquals(java.time.Instant.parse("2026-12-17T15:11:00Z").toEpochMilli(), Angel.nextChange(t556pm, false)); // 11:11 PM
             assertEquals(java.time.Instant.parse("2026-12-17T14:22:00Z").toEpochMilli(), Angel.nextChange(t556pm, true));  // 22:22
+            long t1300 = java.time.Instant.parse("2026-12-17T05:00:00Z").toEpochMilli();    // 1 PM (13:00)
+            assertEquals(java.time.Instant.parse("2026-12-17T05:11:00Z").toEpochMilli(), Angel.nextChange(t1300, true));   // 13:11
         } finally {
             java.util.TimeZone.setDefault(was);
         }

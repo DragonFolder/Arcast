@@ -171,6 +171,9 @@ adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time 0
 adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow   # "Alarms & reminders", for the angel-number glow
 widget_on angel-1111 121711112026.00       # 11:11 AM on 17 Dec: the clock glows
+adb shell settings put system time_12_24 24
+widget_on angel-1311-24h 121713112026.00   # 13:11 on a 24-hour clock: glows as 1:11 PM
+adb shell settings put system time_12_24 12
 widget_on hour-night 121621052026.00       # 9:05 PM on 16 Dec: the Moon's night hour, until 9:44
 widget_on today-exact 121709002026.00      # 9 AM, 17 Dec: Saturn □ natal Uranus big, Today ♀ □ ☊ at 1:30 PM
 widget_on today-tonight 122309002026.00    # 9 AM, 23 Dec: Today ♀ ☌ natal ♇ at 10:51 PM
