@@ -169,9 +169,9 @@ widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time 0
 widget_on hour-night 121621052026.00       # 9:05 PM on 16 Dec: the Moon's night hour, until 9:44
-widget_on today-exact 121709002026.00      # 9 AM, 17 Dec: Saturn □ natal Uranus big, Today ♀ ⚹ AC exact now
-widget_on today-tonight 122309002026.00    # 9 AM, 23 Dec: Today ♀ ☌ natal ♇ at 10:52 PM
-widget_on fast-only 021209002027.00        # 9 AM, 12 Feb 2027: no slow transit live, ♀ △ AC takes the big slot
+widget_on today-exact 121709002026.00      # 9 AM, 17 Dec: Saturn □ natal Uranus big, Today ♀ □ ☊ at 1:30 PM
+widget_on today-tonight 122309002026.00    # 9 AM, 23 Dec: Today ♀ ☌ natal ♇ at 10:51 PM
+widget_on fast-only 021209002027.00        # 9 AM, 12 Feb 2027: no slow transit live, ☿℞ □ natal ☿ takes the big slot
 widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
 widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
 widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)
