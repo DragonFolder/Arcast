@@ -6,10 +6,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * What the home-screen widget shows, like a weather forecast ("Today's sky"): the one aspect acting
- * most strongly right now, with when it goes exact; the natal point that's busiest (in the most
- * aspects); and the next rarer sky events (full and new Moons, eclipses, stations, sign changes).
- * Pure Java, so it can be tested on the JVM.
+ * What the home-screen widget shows, like a weather forecast ("Today's sky"): the slow transit
+ * acting most strongly now (Mars and slower, which sets the tone for weeks), with when it goes
+ * exact; a "Today" line for a fast planet (Sun, Moon, Mercury, Venus) going exact today, which
+ * marks the day; the natal point that's busiest (in the most aspects); and the next rarer sky
+ * events (full and new Moons, eclipses, stations, sign changes). Pure Java, so it can be tested on the JVM.
  */
 final class Forecast {
     static final long MIN = 60_000L, HOUR = 3_600_000L, DAY = 86_400_000L, WEEK = 7 * DAY;
@@ -31,8 +32,17 @@ final class Forecast {
     long now;
     /** False when there's nothing to compute yet (no birth data, and not in sky-only mode). */
     boolean ready;
-    /** The aspect acting most strongly now (exact or applying, ranked by {@link #score}); null if none. */
+    /**
+     * The big slot: the slow transit acting most strongly now (exact or applying, ranked by
+     * {@link #score}). With no slow transit live, the fast one from {@link #today} takes it, or else
+     * the strongest live fast aspect. Null if nothing is live.
+     */
     Row top;
+    /**
+     * The "Today" line: a fast planet's aspect that's exact now or goes exact before midnight,
+     * ranked by {@link #todayRank}. Null if there's none, or when it's already in the big slot.
+     */
+    Row today;
     /** How many aspects are in effect now (applying or separating). */
     int total;
     /**
@@ -48,6 +58,8 @@ final class Forecast {
     double elongation;
     /** The planetary hour now, for the widget's clock; null when it's switched off, there's no location, or no sunrise. */
     Sky.Hour hour;
+    /** The angel-number glow on the clock is switched on (it also needs the phone to allow on-the-minute alarms). */
+    boolean angel;
 
     /** The ring around the hour's glyph moves on in this many steps per planetary hour. */
     static final int HOUR_STEPS = 8;
@@ -60,25 +72,94 @@ final class Forecast {
         f.litPercent = (int) Math.round(Sky.illumination(now) * 100);
         f.moonSign = Ephemeris.signOf(TransitEngine.skyPoints(s, now)[Ephemeris.MOON]);
         f.hour = hourFor(s, now);
+        f.angel = s.widgetAngel;
         f.ready = s.canRun();
         f.events.addAll(events(s, now));
         if (!f.ready) return f;
 
         List<TransitEngine.Transit> all = TransitEngine.find(s, now);
         f.total = all.size();
-        TransitEngine.Transit best = null;
+        TransitEngine.Transit bestSlow = null, bestFast = null;
         for (TransitEngine.Transit t : all) {
             if (!live(t)) continue;
-            if (best == null || score(t) < score(best)) best = t;
+            if (slow(t)) {
+                if (bestSlow == null || score(t) < score(bestSlow)) bestSlow = t;
+            } else if (bestFast == null || score(t) < score(bestFast)) {
+                bestFast = t;
+            }
         }
-        if (best != null) {
-            f.top = new Row();
-            f.top.t = best;
-            f.top.exactNow = best.isExact();
-            time(s, f.top, now);
+        f.today = today(s, all, now);
+        if (bestSlow != null) {
+            f.top = row(s, bestSlow, now);
+        } else if (f.today != null) {
+            // No slow transit live: the day's fast one moves up into the big slot, with its full timing
+            f.top = row(s, f.today.t, now);
+            f.today = null;
+        } else if (bestFast != null) {
+            f.top = row(s, bestFast, now);
         }
         busiest(f, all);
         return f;
+    }
+
+    private static Row row(Settings s, TransitEngine.Transit t, long now) {
+        Row r = new Row();
+        r.t = t;
+        r.exactNow = t.isExact();
+        time(s, r, now);
+        return r;
+    }
+
+    // ---------- the "Today" line ----------
+
+    /** The Sun, Moon, Mercury and Venus: their aspects pass in hours or days. */
+    static boolean fast(int body) {
+        return body == Ephemeris.SUN || body == Ephemeris.MOON || body == Ephemeris.MERCURY || body == Ephemeris.VENUS;
+    }
+
+    /** The body whose motion makes the aspect: the moving planet, or for two sky planets the faster. */
+    static int mover(TransitEngine.Transit t) {
+        return t.sky ? faster(t.transiting, t.natal) : t.transiting;
+    }
+
+    /** Mars and slower (Jupiter to Pluto, Chiron, the Node): these mark the season, so they get the big slot. */
+    static boolean slow(TransitEngine.Transit t) {
+        return !fast(mover(t));
+    }
+
+    /** When a row's aspect is (next) exact: now if it's exact now, else its exact time, else -1. */
+    static long exactTime(Row r, long now) {
+        return r.exactNow ? now : r.exactAt;
+    }
+
+    /**
+     * The fast aspect for the "Today" line: of the fast aspects that are exact now or go exact before
+     * midnight, the Sun, Mercury and Venus outrank the Moon (whose aspects come every couple of hours),
+     * and a personal natal point outranks the rest; then the sooner exact time wins.
+     */
+    static Row today(Settings s, List<TransitEngine.Transit> all, long now) {
+        long midnight = startOfDay(now) + DAY;
+        Row best = null;
+        for (TransitEngine.Transit t : all) {
+            if (!live(t) || slow(t)) continue;
+            Row r = new Row();
+            r.t = t;
+            r.exactNow = t.isExact();
+            if (!r.exactNow) {
+                time(s, r, now, midnight);
+                if (r.exactAt < 0) continue;
+            }
+            if (best == null || todayRank(r, now) < todayRank(best, now)) best = r;
+        }
+        return best;
+    }
+
+    /** Lower comes first: strength (weight, ×1.5 for a personal natal point) decides, then the exact time. */
+    static double todayRank(Row r, long now) {
+        double w = weight(mover(r.t));
+        if (!r.t.sky && personal(r.t.natal)) w *= 1.5;
+        // Strength in whole steps first (a day has fewer than 10^5 seconds), then seconds until exact
+        return -w * 1e6 + Math.max(0, exactTime(r, now) - now) / 1000.0;
     }
 
     // ---------- the planetary hour ----------
@@ -135,8 +216,7 @@ final class Forecast {
      * touches a personal natal point. For an aspect between two sky planets, the faster one counts.
      */
     static double score(TransitEngine.Transit t) {
-        int mover = t.sky ? faster(t.transiting, t.natal) : t.transiting;
-        double w = weight(mover);
+        double w = weight(mover(t));
         if (!t.sky && personal(t.natal)) w *= 1.5;
         return t.orb / w;
     }
@@ -200,9 +280,13 @@ final class Forecast {
 
     /** Fills in when the aspect goes exact (if it does before leaving orb) and when it leaves orb. */
     static void time(Settings s, Row r, long now) {
+        time(s, r, now, now + horizon(mover(r.t)));
+    }
+
+    /** The same, looking no further than {@code end}. */
+    static void time(Settings s, Row r, long now, long end) {
         TransitEngine.Transit t = r.t;
-        int body = t.sky ? faster(t.transiting, t.natal) : t.transiting;
-        long step = step(body), end = now + horizon(body);
+        long step = step(mover(t));
         final double A = TransitEngine.ASPECT_ANGLES[t.aspect];
         final double allowed = t.maxOrb;
         Sky.F g = x -> Sky.exactFn(sep(s, t, x), A);
@@ -210,18 +294,21 @@ final class Forecast {
         double gPrev = g.at(now);
         // While it's exact now, skip the crossing just ahead: the widget already says "exact now"
         boolean skipFirst = r.exactNow;
-        for (long x = now + step; x <= end; x += step) {
+        // Step to the end itself too, so a crossing in the last part step (before midnight) isn't missed
+        for (long prev = now; prev < end; ) {
+            long x = Math.min(prev + step, end);
             double d = sep(s, t, x);
             double gCur = Sky.exactFn(d, A), orb = Sky.orbFn(d, A);
             if (orb > allowed) {
-                r.endsAt = Sky.bisect(h, x - step, x);
+                r.endsAt = Sky.bisect(h, prev, x);
                 return;
             }
             if ((gPrev < 0) != (gCur < 0) && orb < 10) {
                 if (skipFirst) skipFirst = false;
-                else if (r.exactAt < 0) r.exactAt = Sky.bisect(g, x - step, x);
+                else if (r.exactAt < 0) r.exactAt = Sky.bisect(g, prev, x);
             }
             gPrev = gCur;
+            prev = x;
         }
     }
 

@@ -29,50 +29,64 @@ import java.util.Locale;
 
 /**
  * Home-screen widget, "Today's sky": an astrological weather forecast in a glance. A live clock
- * with the planetary hour beside it (or just the date, with the hour off) and the Moon; the aspect
- * acting most strongly now, big, with when it goes exact; the busiest natal point; and the next
+ * with the planetary hour beside it (or just the date, with the hour off) and the Moon; the slow
+ * transit acting most strongly now, big, with when it goes exact; a "Today" line for a fast planet
+ * going exact today; the busiest natal point; and the next
  * rarer sky events (full and new Moons, eclipses, stations, sign changes). Tapping it opens the app.
  *
  * It redraws every ~30 min (updatePeriodMillis), and whenever the app or its background check runs.
  * The planetary hour moves on by itself: a light alarm redraws just the hour's ring eight times an
  * hour and at the hour's end. It doesn't wake the phone; it goes off once the screen is on.
+ *
+ * On angel numbers (1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12, 12:34, and 22:22 on a 24-hour
+ * clock) the clock glows for that minute. That needs on-the-minute alarms, which Android 12+ lets
+ * an app set only once you allow "Alarms & reminders"; without it there's no glow. These alarms
+ * don't wake the phone either: if the screen is off at 11:11, nothing happens.
  */
 public class ArcastWidget extends AppWidgetProvider {
 
     // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
-    private static final int BASE = 20 + 24 + 55, EVENTS = 26, BUSIEST = 17, HOUR_LINE = 14;
+    private static final int BASE = 20 + 24 + 55, EVENTS = 26, LINE = 17, HOUR_LINE = 14;
 
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
 
+    /** Turns the clock's angel-number glow on or off, on the minute. */
+    static final String ACTION_ANGEL = "dev.arcast.WIDGET_ANGEL";
+
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean events, busiest;
+        boolean events, today, busiest;
         int maxEvents;
     }
 
-    static Fit fit(int widthDp, int heightDp) { return fit(widthDp, heightDp, false); }
+    static Fit fit(int widthDp, int heightDp) { return fit(widthDp, heightDp, false, false); }
+
+    static Fit fit(int widthDp, int heightDp, boolean hour) { return fit(widthDp, heightDp, hour, false); }
 
     /**
-     * The event row comes first (it's the rarer news), then the busiest-point line. With the
-     * planetary hour on, the line under the clock (date and when the hour ends) always stays.
+     * The event row comes first (it's the rarer news), then the "Today" line (when there's a fast
+     * planet going exact today), then the busiest-point line, which is the first to go on a busy day.
+     * With the planetary hour on, the line under the clock (date and when the hour ends) always stays.
      */
-    static Fit fit(int widthDp, int heightDp, boolean hour) {
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
-        f.busiest = avail >= BUSIEST;
+        f.today = today && avail >= LINE;
+        if (f.today) avail -= LINE;
+        f.busiest = avail >= LINE;
         f.maxEvents = widthDp >= 150 ? Forecast.MAX_EVENTS : 1;
         return f;
     }
 
-    private static Fit fitFor(AppWidgetManager m, int id, boolean hour) {
+    private static Fit fitFor(AppWidgetManager m, int id, Forecast f) {
         Bundle o = m.getAppWidgetOptions(id);
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170, hour);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -88,6 +102,10 @@ public class ArcastWidget extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        if (ACTION_ANGEL.equals(i.getAction())) {
+            angelTick(c.getApplicationContext());   // quick: no forecast, so no thread needed
+            return;
+        }
         if (ACTION_HOUR_TICK.equals(i.getAction())) {
             final PendingResult pending = goAsync();
             final Context app = c.getApplicationContext();
@@ -108,6 +126,7 @@ public class ArcastWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context c) {
         scheduleTick(c, 0);
+        scheduleAngel(c, 0);
     }
 
     @Override
@@ -138,8 +157,72 @@ public class ArcastWidget extends AppWidgetProvider {
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
-        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f.hour != null)));
+        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f)));
         scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+        scheduleAngel(c, angelOn(c, f) ? Angel.nextChange(System.currentTimeMillis(), is24) : 0);
+    }
+
+    // ---------- the angel-number glow ----------
+
+    /** Whether the phone lets Arcast set on-the-minute alarms (always before Android 12). */
+    static boolean exactAllowed(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    /** The glow can show: it's switched on, the clock is showing, and on-the-minute alarms are allowed. */
+    static boolean angelOn(Context c, Forecast f) {
+        return f.angel && f.hour != null && exactAllowed(c);
+    }
+
+    /** Shows the glowing clock or the plain one. */
+    static void glow(RemoteViews v, boolean on) {
+        v.setViewVisibility(R.id.clock, on ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.clock_glow, on ? View.VISIBLE : View.GONE);
+    }
+
+    /** On the minute: glow if the clock shows an angel number now (checked again, in case it's late), and set the next change. */
+    private static void angelTick(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, ArcastWidget.class));
+        Settings s = Settings.load(c);
+        long now = System.currentTimeMillis();
+        boolean on = ids != null && ids.length > 0 && s.widgetAngel && exactAllowed(c)
+                && Forecast.hourFor(s, now) != null;
+        if (!on) {
+            scheduleAngel(c, 0);
+            if (ids != null && ids.length > 0) {
+                RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
+                glow(v, false);
+                m.partiallyUpdateAppWidget(ids, v);
+            }
+            return;
+        }
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_forecast);
+        glow(v, Angel.at(now, is24));
+        m.partiallyUpdateAppWidget(ids, v);
+        scheduleAngel(c, Angel.nextChange(now, is24));
+    }
+
+    /**
+     * An on-the-minute alarm for the next glow change (at = 0 cancels it). It doesn't wake the phone:
+     * with the screen off it waits, and the tick then checks the time again.
+     */
+    static void scheduleAngel(Context c, long at) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 12,
+                new Intent(c, ArcastWidget.class).setAction(ACTION_ANGEL),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0 || !exactAllowed(c)) { am.cancel(pi); return; }
+        try {
+            am.setExact(AlarmManager.RTC, at, pi);
+        } catch (SecurityException e) {   // the permission was taken back just now
+            am.cancel(pi);
+        }
     }
 
     // ---------- the planetary hour, between full redraws ----------
@@ -230,14 +313,16 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.clock_box, hr ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.hour_line, hr ? View.VISIBLE : View.GONE);
         if (hr) {
-            v.setViewVisibility(R.id.ampm, android.text.format.DateFormat.is24HourFormat(c) ? View.GONE : View.VISIBLE);
+            boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
+            v.setViewVisibility(R.id.ampm, is24 ? View.GONE : View.VISIBLE);
             hour(c, v, f.hour, f.now);
+            glow(v, angelOn(c, f) && Angel.at(System.currentTimeMillis(), is24));
         }
         int moonPx = Math.round(14 * c.getResources().getDisplayMetrics().density);
         v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));
         v.setContentDescription(R.id.moon, "Moon " + f.litPercent + "% lit, in " + Sky.SIGN_NAMES[f.moonSign]);
 
-        // The strongest aspect now
+        // The strongest slow transit now (or, with none live, a fast one)
         v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 32);
         v.setTextColor(R.id.when, dim);
         if (!f.ready) {
@@ -257,6 +342,17 @@ public class ArcastWidget extends AppWidgetProvider {
             v.setTextColor(R.id.when, soon ? accent : dim);
             v.setContentDescription(R.id.top, Ephemeris.NAMES[t.transiting] + " " + TransitEngine.ASPECT_NAMES[t.aspect]
                     + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal] + ", " + when);
+        }
+
+        // A fast planet going exact today
+        boolean today = fit.today && f.ready && f.today != null;
+        v.setViewVisibility(R.id.today, today ? View.VISIBLE : View.GONE);
+        if (today) {
+            v.setTextViewText(R.id.today, todayText(c, f.today, f.now, white, accent));
+            v.setContentDescription(R.id.today, "Today: " + Ephemeris.NAMES[f.today.t.transiting] + " "
+                    + TransitEngine.ASPECT_NAMES[f.today.t.aspect] + " " + (f.today.t.sky ? "" : "natal ")
+                    + Ephemeris.NAMES[f.today.t.natal] + ", " + (f.today.exactNow ? "exact now"
+                    : "exact at " + android.text.format.DateFormat.getTimeFormat(c).format(new Date(f.today.exactAt))));
         }
 
         // The busiest natal point
@@ -305,6 +401,28 @@ public class ArcastWidget extends AppWidgetProvider {
         b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
         b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        return b;
+    }
+
+    /**
+     * The "Today" line: "Today ☉ □ AC · 3:40 PM", or "· now" while it's exact. The aspect keeps its
+     * hard/soft color, and the time is lilac within the hour, like the big slot's timing line.
+     */
+    static CharSequence todayText(Context c, Forecast.Row r, long now, int white, int accent) {
+        SpannableStringBuilder b = new SpannableStringBuilder("Today ");
+        int at = b.length();
+        b.append(topText(c, r.t));
+        b.setSpan(new ForegroundColorSpan(white), at, at + Ephemeris.GLYPHS[r.t.transiting].length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int natalAt = b.length() - Ephemeris.GLYPHS[r.t.natal].length();
+        b.setSpan(new ForegroundColorSpan(white), natalAt, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.append(" · ");
+        at = b.length();
+        b.append(r.exactNow ? "now" : android.text.format.DateFormat.getTimeFormat(c).format(new Date(r.exactAt)));
+        if (r.exactNow || r.exactAt - now < Forecast.HOUR) {
+            b.setSpan(new ForegroundColorSpan(accent), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         return b;
     }
 

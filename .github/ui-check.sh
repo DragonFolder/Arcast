@@ -135,6 +135,7 @@ tap_text "Notifications"; swipe_up; shot settings-notifications 2
 tap_text "Wait"              # the emulator's launcher sometimes shows "isn't responding" here
 swipe_up; swipe_up
 tap_text "Home-screen widget"; swipe_up; shot settings-widget 4
+swipe_up; shot settings-widget-lower 2   # the Add button sits below the angel-number option
 tap_text "Add Arcast widget"; sleep 2; tap_text "Wait"; shot widget-pin-dialog 3
 tap_text "Add to home screen"; tap_text "ADD TO HOME SCREEN"; tap_text "Add"
 sleep 2
@@ -168,7 +169,12 @@ widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
 }
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time 0
+adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow   # "Alarms & reminders", for the angel-number glow
+widget_on angel-1111 121711112026.00       # 11:11 AM on 17 Dec: the clock glows
 widget_on hour-night 121621052026.00       # 9:05 PM on 16 Dec: the Moon's night hour, until 9:44
+widget_on today-exact 121709002026.00      # 9 AM, 17 Dec: Saturn □ natal Uranus big, Today ♀ □ ☊ at 1:30 PM
+widget_on today-tonight 122309002026.00    # 9 AM, 23 Dec: Today ♀ ☌ natal ♇ at 10:51 PM
+widget_on fast-only 021209002027.00        # 9 AM, 12 Feb 2027: no slow transit live, ☿℞ □ natal ☿ takes the big slot
 widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
 widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
 widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)

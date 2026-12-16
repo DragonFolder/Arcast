@@ -58,7 +58,8 @@ final class SettingsTab extends Ui {
     private CheckBox namesSimple, namesAdvanced;
     private boolean syncing;   // true while code (not a tap) is setting the Simple controls
     private FrameLayout widgetPreview;
-    private CheckBox widgetHourBox;
+    private CheckBox widgetHourBox, widgetAngelBox;
+    private LinearLayout angelAllow;
     private boolean housesTouched;
     // Sky timing
     private EditText hereField;
@@ -388,8 +389,9 @@ final class SettingsTab extends Ui {
         // ===== 6. Home-screen widget =====
         secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
         LinearLayout wg = secWidget.body;
-        TextView widgetHint = text("Today's sky, like a weather forecast: a clock with the planetary hour, the aspect "
-                + "acting most strongly on your chart and when it goes exact, your busiest natal point, and the next "
+        TextView widgetHint = text("Today's sky, like a weather forecast: a clock with the planetary hour, the slow "
+                + "transit acting most strongly on your chart and when it goes exact, a fast planet going exact today, "
+                + "your busiest natal point, and the next "
                 + "full and new Moons, eclipses, stations and sign changes. It refreshes about every 30 minutes, "
                 + "whenever you open the app, and as each planetary hour begins.", 13);
         widgetHint.setAlpha(0.75f);
@@ -406,6 +408,40 @@ final class SettingsTab extends Ui {
             showWidgetPreview();
         });
         wg.addView(widgetHourBox);
+        widgetAngelBox = new CheckBox(a);
+        widgetAngelBox.setText("Clock glows on angel numbers: 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and 12:34 "
+                + "(and 22:22 on a 24-hour clock)");
+        widgetAngelBox.setChecked(s.widgetAngel);
+        widgetAngelBox.setOnCheckedChangeListener((v, on) -> {
+            s.widgetAngel = on;
+            Settings.saveWidgetAngel(a, on);
+            ArcastWidget.requestUpdate(a);
+            showAngelAllow();
+        });
+        wg.addView(widgetAngelBox);
+        // Android 12+ needs "Alarms & reminders" for the glow to start and stop on the minute
+        angelAllow = new LinearLayout(a);
+        angelAllow.setOrientation(LinearLayout.VERTICAL);
+        angelAllow.setPadding(dp(32), 0, 0, dp(6));
+        TextView angelWhy = text("For the glow to come on right at 1:11 and go off a minute later, Android needs you "
+                + "to allow Arcast \"Alarms & reminders\". These alarms never wake the phone.", 13);
+        angelWhy.setAlpha(0.75f);
+        angelAllow.addView(angelWhy);
+        Button allowAlarms = new Button(a);
+        allowAlarms.setText("Allow alarms");
+        allowAlarms.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT < 31) return;
+            try {
+                a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + a.getPackageName())));
+            } catch (RuntimeException e) {
+                Toast.makeText(a, "Open Android settings → Apps → Arcast → Alarms & reminders", Toast.LENGTH_LONG).show();
+            }
+        });
+        angelAllow.addView(allowAlarms, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wg.addView(angelAllow);
+        showAngelAllow();
         widgetPreview = new FrameLayout(a);
         wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
         Button addWidget = new Button(a);
@@ -568,13 +604,19 @@ final class SettingsTab extends Ui {
         return ids == null ? 0 : ids.length;
     }
 
+    /** Shows the "Allow alarms" line while the glow is on but the phone doesn't allow on-the-minute alarms. */
+    private void showAngelAllow() {
+        if (angelAllow == null) return;
+        angelAllow.setVisibility(s.widgetAngel && !ArcastWidget.exactAllowed(a) ? View.VISIBLE : View.GONE);
+    }
+
     /** Draws the widget as it looks right now (same views as on the home screen), off the main thread. */
     private void showWidgetPreview() {
         if (widgetPreview == null) return;
         final Settings snap = Settings.load(a);
         new Thread(() -> {
             Forecast f = Forecast.make(snap, System.currentTimeMillis());
-            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null);
+            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();
@@ -750,6 +792,7 @@ final class SettingsTab extends Ui {
         nHour.setChecked(s.notifHour);
         quietBox.setChecked(s.quietAlerts);
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
+        if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
         namesSimple.setChecked(s.showNames);
         namesAdvanced.setChecked(s.showNames);
@@ -849,6 +892,7 @@ final class SettingsTab extends Ui {
     /** Your natal chart grid (and nakshatras in sidereal mode). */
     void refresh(long now) {
         if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
+        showAngelAllow();
         boolean sidereal = s.zodiac == Settings.SIDEREAL;
         if (s.hasBirth()) {
             double[] natal = TransitEngine.natalPoints(s);
