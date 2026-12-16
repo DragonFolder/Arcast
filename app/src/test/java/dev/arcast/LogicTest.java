@@ -809,6 +809,14 @@ public class LogicTest {
         for (int l : roomy.lane) assertTrue(l >= 0);       // every bar shown
     }
 
+    @Test public void slowScreenPagesByCalendarQuarter() {
+        assertEquals(0, UpcomingTab.qStart(0));    // Jan → Jan
+        assertEquals(0, UpcomingTab.qStart(2));    // Mar → Jan
+        assertEquals(3, UpcomingTab.qStart(5));    // Jun → Apr
+        assertEquals(9, UpcomingTab.qStart(11));   // Dec → Oct
+        assertEquals(3, SpanViews.SlowQuarter.MONTHS);
+    }
+
     @Test public void slowScreenRowsAndLinesFollowNames() {
         AspectSpans.Span fast = span(Ephemeris.SUN, 4, Ephemeris.MC, 100, 300, 200);
         AspectSpans.Span slow = span(Ephemeris.PLUTO, 3, Ephemeris.MERCURY, 0, 5000, 4000);

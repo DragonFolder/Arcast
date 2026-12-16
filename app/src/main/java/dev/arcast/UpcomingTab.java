@@ -28,8 +28,8 @@ import java.util.TimeZone;
  * Upcoming tab: a month calendar of sky events and your transits. Each day shows its main sky
  * event as a glyph and a dot for each other event; tapping a day lists that day's sky events and
  * its aspects. A switch picks the screen: Fast transits (the default) runs each fast planet's
- * aspects as bars across the calendar weeks; Slow transits (Jupiter to Pluto, Chiron) shows twelve
- * months at once, a row per transit, with when each is in orb and exact listed under it.
+ * aspects as bars across the calendar weeks; Slow transits (Jupiter to Pluto, Chiron) shows a
+ * quarter (three months) at once, a row per transit; tapping a row shows when it's in orb and exact.
  */
 final class UpcomingTab extends Ui {
     private TextView[] seg, viewSeg;
@@ -46,7 +46,7 @@ final class UpcomingTab extends Ui {
     private final Map<Integer, List<Sky.Event>> cache = new HashMap<>();
     /** Aspect spans per month, worked out with the events. */
     private final Map<Integer, List<AspectSpans.Span>> spanCache = new HashMap<>();
-    /** Slow transits for the twelve months from a month (same key), for the Slow transits screen. */
+    /** Slow transits for the quarter starting at a month (same key), for the Slow transits screen. */
     private final Map<Integer, List<AspectSpans.Span>> slowCache = new HashMap<>();
     private final Set<Integer> loading = new HashSet<>(), slowLoading = new HashSet<>();
     private int gen;                     // bumped when the cache is dropped, so stale results are ignored
@@ -145,7 +145,8 @@ final class UpcomingTab extends Ui {
     }
 
     private void shift(int step) {
-        int m = year * 12 + month + step * (slowView ? 12 : 1);   // the slow screen pages a year at a time
+        int m = slowView ? year * 12 + qStart(month) + step * 3   // the slow screen pages a quarter at a time
+                : year * 12 + month + step;
         selRow = -1;
         year = m / 12;
         month = m % 12;
@@ -158,7 +159,7 @@ final class UpcomingTab extends Ui {
         ((View) seg[0].getParent()).setVisibility(slowView ? View.GONE : View.VISIBLE);  // the slow screen is all transits
         if (slowView) {
             drawSlow();
-            ensureSlow(year, month);
+            ensureSlow(year, qStart(month));
             return;
         }
         drawMonth();
@@ -166,14 +167,14 @@ final class UpcomingTab extends Ui {
         ensure(year, month);
     }
 
-    /** Works out the slow transits for the twelve months from a month, in the background. */
+    /** Works out the slow transits for the quarter starting at a month, in the background. */
     private void ensureSlow(int y, int m) {
         final int key = y * 12 + m;
         if (slowCache.containsKey(key) || slowLoading.contains(key)) return;
         slowLoading.add(key);
         Calendar c = new GregorianCalendar(y, m, 1);
         final long from = c.getTimeInMillis();
-        c.add(Calendar.MONTH, 12);
+        c.add(Calendar.MONTH, SpanViews.SlowQuarter.MONTHS);
         final long to = c.getTimeInMillis();
         final Settings snap = Settings.load(a);
         final int myGen = gen;
@@ -183,7 +184,7 @@ final class UpcomingTab extends Ui {
                 if (a.isFinishing() || a.isDestroyed() || myGen != gen) return;
                 slowLoading.remove(key);
                 slowCache.put(key, spans);
-                if (slowView && key == year * 12 + month) drawSlow();
+                if (slowView && key == year * 12 + qStart(month)) drawSlow();
             });
         }).start();
     }
@@ -423,22 +424,22 @@ final class UpcomingTab extends Ui {
         if (grid == null || !started) return;
         grid.removeAllViews();
         dayList.removeAllViews();
-        Calendar from = new GregorianCalendar(year, month, 1);
-        Calendar last = new GregorianCalendar(year, month, 1);
-        last.add(Calendar.MONTH, 11);
-        SimpleDateFormat my = new SimpleDateFormat("MMM yyyy", Locale.getDefault());
-        monthTitle.setText(my.format(from.getTime()) + " – " + my.format(last.getTime()));
+        int q = qStart(month);
+        Calendar from = new GregorianCalendar(year, q, 1);
+        Calendar last = new GregorianCalendar(year, q + SpanViews.SlowQuarter.MONTHS - 1, 1);
+        monthTitle.setText(new SimpleDateFormat("MMM", Locale.getDefault()).format(from.getTime()) + " – "
+                + new SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(last.getTime()));
         if (!s.hasBirth()) {
             grid.addView(quiet("Set your birth date in Settings to see your transits."));
             return;
         }
-        List<AspectSpans.Span> spans = slowCache.get(year * 12 + month);
+        List<AspectSpans.Span> spans = slowCache.get(year * 12 + q);
         if (spans == null) {
             grid.addView(quiet("Working out the slow transits…"));
             return;
         }
         if (spans.isEmpty()) {
-            grid.addView(quiet("No slow transits in orb in these twelve months."));
+            grid.addView(quiet("No slow transits in orb this quarter."));
             return;
         }
         boolean names = s.showNames;
@@ -448,7 +449,7 @@ final class UpcomingTab extends Ui {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(4), 0, dp(4));
-        grid.addView(new SpanViews.SlowYear(a, rows, from.getTimeInMillis(), now, names, fg(), selRow,
+        grid.addView(new SpanViews.SlowQuarter(a, rows, from.getTimeInMillis(), now, names, fg(), selRow,
                 i -> { selRow = i; drawSlow(); showRow(rows.get(i)); }), lp);
     }
 
@@ -517,6 +518,9 @@ final class UpcomingTab extends Ui {
     }
 
     /** The month's grid: day numbers in week rows starting on firstDow, 0 for the blanks around them. */
+    /** The first month (0-based) of the quarter a month is in: Jan, Apr, Jul or Oct. */
+    static int qStart(int month) { return month - month % 3; }
+
     static int[] monthCells(int year, int month, int firstDow) {
         Calendar c = new GregorianCalendar(year, month, 1);
         int lead = (c.get(Calendar.DAY_OF_WEEK) - firstDow + 7) % 7;
