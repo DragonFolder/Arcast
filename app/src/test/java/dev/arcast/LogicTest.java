@@ -117,8 +117,8 @@ public class LogicTest {
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
         try {
             Settings s = sampleChart();
-            // 9 AM, 17 Dec: Venus sextile the Ascendant is exact now (0.10°, score ~0.07), yet Saturn
-            // square natal Uranus (0.21°, score ~0.10) keeps the big slot
+            // 9 AM, 17 Dec: Venus sextile the Ascendant is 0.10° and applying (score ~0.07), yet Saturn
+            // square natal Uranus (0.21°, score ~0.10) keeps the big slot. Venus goes exact at 11:49 AM.
             long dec17 = java.time.Instant.parse("2026-12-17T01:00:00Z").toEpochMilli();
             Forecast f = Forecast.make(s, dec17);
             assertEquals(Ephemeris.SATURN, f.top.t.transiting);
@@ -126,8 +126,14 @@ public class LogicTest {
             assertNotNull(f.today);
             assertEquals(Ephemeris.VENUS, f.today.t.transiting);
             assertEquals(Ephemeris.ASC, f.today.t.natal);
-            assertTrue(f.today.exactNow);
+            assertFalse(f.today.exactNow);   // 0.10° but applying: not exact until it is
+            long venusExact = java.time.Instant.parse("2026-12-17T03:49:00Z").toEpochMilli();
+            assertNear(venusExact, f.today.exactAt, 60_000L);
             assertTrue(Forecast.score(f.today.t) < Forecast.score(f.top.t));   // the old ranking would have put Venus on top
+            // At noon it's exact now, and still on the Today line
+            f = Forecast.make(s, java.time.Instant.parse("2026-12-17T04:00:00Z").toEpochMilli());
+            assertEquals(Ephemeris.VENUS, f.today.t.transiting);
+            assertTrue(f.today.exactNow);
 
             // 9 AM, 23 Dec: Venus conjunct natal Pluto goes exact tonight (10:52 PM), so it's today's
             long dec23 = java.time.Instant.parse("2026-12-23T01:00:00Z").toEpochMilli();
@@ -554,6 +560,154 @@ public class LogicTest {
         assertEquals(Settings.NOTIFY_BALANCED, s.notifyLevel());
         s.quietAlerts = true;   // changed in Advanced
         assertEquals(Settings.NOTIFY_CUSTOM, s.notifyLevel());
+    }
+
+    // ---------- timing near exact ----------
+
+    /** Two moments within tol ms of each other. (assertEquals with three longs compares them as floats.) */
+    private static void assertNear(String msg, long expected, long actual, long tol) {
+        assertTrue(msg + ": expected " + expected + " but was " + actual, Math.abs(expected - actual) <= tol);
+    }
+
+    private static void assertNear(long expected, long actual, long tol) {
+        assertNear("", expected, actual, tol);
+    }
+
+    /** The first natal aspect of {@code body} found applying with a known exact moment, checking every half hour from t0. */
+    private static TransitEngine.Transit nextExact(Settings s, int body, long t0) {
+        for (long t = t0; t < t0 + 30L * 86_400_000L; t += 1_800_000L) {
+            for (TransitEngine.Transit x : TransitEngine.find(s, t)) {
+                if (!x.sky && x.transiting == body && x.applying && x.exactAt > t) return x;
+            }
+        }
+        throw new AssertionError("no exact found");
+    }
+
+    private static TransitEngine.Transit same(Settings s, TransitEngine.Transit x, long t) {
+        for (TransitEngine.Transit y : TransitEngine.find(s, t)) if (y.key().equals(x.key())) return y;
+        return null;
+    }
+
+    /**
+     * Applying until the exact moment, separating after: for the Sun (0.04° an hour) and the Moon
+     * (about 0.5° an hour). Comparing with the orb 3 hours later called them separating up to 1½
+     * hours early, and made the Sun "exact" 3½ hours early.
+     */
+    @Test public void applyingAndExactFollowTheRealExactMoment() {
+        Settings s = sampleChart();
+        s.includeMoon = true;
+        long t0 = java.time.Instant.parse("2026-12-16T00:00:00Z").toEpochMilli();
+        for (int body : new int[]{Ephemeris.SUN, Ephemeris.MOON}) {
+            TransitEngine.Transit x = nextExact(s, body, body == Ephemeris.SUN ? t0 + 13L * 86_400_000L : t0);
+            long ex = x.exactAt;
+            // The exact moment is the orb's minimum, to the minute
+            double best = 9;
+            long bestAt = 0;
+            for (long t = ex - 20 * 60_000L; t <= ex + 20 * 60_000L; t += 20_000L) {
+                TransitEngine.Transit y = same(s, x, t);
+                if (y != null && y.orb < best) { best = y.orb; bestAt = t; }
+            }
+            assertNear(Ephemeris.NAMES[body], bestAt, ex, 60_000L);
+            assertTrue(best < 0.01);
+            // Before exact: applying, and not yet exact (only in the last 2 minutes, for an early alarm)
+            long[] before = body == Ephemeris.SUN
+                    ? new long[]{3 * 3_600_000L, 90 * 60_000L, 30 * 60_000L, 5 * 60_000L}
+                    : new long[]{90 * 60_000L, 30 * 60_000L, 10 * 60_000L, 3 * 60_000L};
+            for (long dt : before) {
+                TransitEngine.Transit y = same(s, x, ex - dt);
+                assertNotNull(y);
+                assertTrue(Ephemeris.NAMES[body] + " " + dt / 60_000 + " min before", y.applying);
+                assertFalse(Ephemeris.NAMES[body] + " " + dt / 60_000 + " min before", y.isExact());
+                assertNear(ex, y.exactAt, 60_000L);   // each check finds the same exact moment
+            }
+            assertTrue(same(s, x, ex - 60_000L).isExact());
+            // After exact: separating and exact while within the exact orb, with the moment just passed
+            for (long dt : new long[]{60_000L, 10 * 60_000L, 20 * 60_000L}) {
+                TransitEngine.Transit y = same(s, x, ex + dt);
+                assertFalse(Ephemeris.NAMES[body] + " " + dt / 60_000 + " min after", y.applying);
+                assertTrue(Ephemeris.NAMES[body] + " " + dt / 60_000 + " min after", y.isExact());
+                assertNear(ex, y.exactAt, 60_000L);
+            }
+            TransitEngine.Transit later = same(s, x, ex + 3 * 3_600_000L);
+            if (later != null) assertFalse(later.applying);
+        }
+    }
+
+    /**
+     * Half-hourly checks plus a wake-up at each exact moment (as Notifier schedules it) alert every
+     * Moon aspect at its exact moment, never before; half-hourly checks alone come up to half an hour late.
+     */
+    @Test public void moonExactsAlertOnTime() {
+        Settings s = sampleChart();
+        s.includeMoon = true;
+        long t0 = java.time.Instant.parse("2026-12-16T00:00:00Z").toEpochMilli(), end = t0 + 3 * 86_400_000L;
+        java.util.Map<String, Long> lastAlert = new java.util.HashMap<>();   // aspect -> when its Exact alert came
+        List<Object[]> alerts = new ArrayList<>(), exacts = new ArrayList<>();   // {key, time}
+        long t = t0, nextPeriodic = t0;
+        while (t < end) {
+            long wake = Long.MAX_VALUE;
+            for (TransitEngine.Transit x : TransitEngine.find(s, t)) {
+                if (x.transiting != Ephemeris.MOON || x.sky) continue;
+                if (x.exactAt >= 0) exacts.add(new Object[]{x.key(), x.exactAt});
+                Long last = lastAlert.get(x.key());
+                if (x.isExact() && (last == null || t - last > 6 * 3_600_000L)) {
+                    lastAlert.put(x.key(), t);
+                    alerts.add(new Object[]{x.key(), t});
+                }
+                if (x.exactAt > t) wake = Math.min(wake, x.exactAt + 5_000L);   // SkyNotifier.scheduleWake adds 5 s
+            }
+            if (t >= nextPeriodic) nextPeriodic = t + 1_800_000L;
+            t = Math.min(nextPeriodic, wake);
+        }
+        int checked = 0;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object[] e : exacts) {
+            String key = (String) e[0];
+            long ex = (Long) e[1];
+            if (ex < t0 + 3_600_000L || ex > end - 3_600_000L || !seen.add(key + "@" + ex / 600_000L)) continue;
+            Long at = null;
+            for (Object[] al : alerts) {
+                if (al[0].equals(key) && Math.abs((Long) al[1] - ex) < 3_600_000L) at = (Long) al[1];
+            }
+            assertNotNull("no alert for " + key, at);
+            assertTrue(key + " alerted " + (ex - at) / 1000 + " s early", at >= ex - TransitEngine.EXACT_EARLY);
+            assertTrue(key + " alerted " + (at - ex) / 1000 + " s late", at <= ex + 60_000L);
+            checked++;
+        }
+        assertTrue("checked " + checked, checked >= 10);   // the Moon makes several a day to a chart
+    }
+
+    /** The notification gives the exact moment while an aspect applies: "Square · applying · exact 3:40 PM". */
+    @Test public void notificationsShowTheExactTime() {
+        TransitEngine.Transit t = tr(Ephemeris.SUN, 2, Ephemeris.URANUS, false, false, false);
+        t.applying = true;
+        t.orb = 0.3;
+        t.at = 1_000_000_000_000L;
+        t.exactAt = t.at + 7 * 3_600_000L;
+        java.util.function.LongFunction<String> clock = x -> "3:40 PM";
+        assertEquals("exact 3:40 PM", NotifText.exactWhen(t, clock));
+        assertTrue(NotifText.text(t, true, true, false, NotifText.chars(80), clock).startsWith("Square · applying · exact 3:40 PM"));
+        // Too narrow for the time and the symbols: the time stays, the symbols go
+        assertEquals("Square · applying · exact 3:40 PM", NotifText.text(t, true, true, false, NotifText.chars(34), clock));
+        assertTrue(NotifText.groupLine(t, true, true, false, clock).contains("applying · exact 3:40 PM"));
+        assertTrue(NotifText.big(t, false, false, clock).startsWith("Square · applying · exact 3:40 PM"));
+        // No time once it's exact, or without a clock
+        assertEquals("", NotifText.exactWhen(t, null));
+        t.applying = false;
+        assertEquals("", NotifText.exactWhen(t, clock));
+        // Weekday when it isn't today
+        java.text.DateFormat hm = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US);
+        long now = java.time.Instant.parse("2026-12-16T04:00:00Z").toEpochMilli();
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
+        try {
+            hm.setTimeZone(java.util.TimeZone.getDefault());
+            assertEquals("15:40", NotifText.clockTime(now + (3 * 60 + 40) * 60_000L, now, hm));
+            assertTrue(NotifText.clockTime(now + 26 * 3_600_000L, now, hm).endsWith(" 14:00"));
+            assertFalse(NotifText.clockTime(now + 26 * 3_600_000L, now, hm).startsWith("14"));
+        } finally {
+            java.util.TimeZone.setDefault(was);
+        }
     }
 
     /** Sounds over 60 days of half-hourly checks, the way Notifier counts them (Moon off, as by default). */

@@ -1,6 +1,7 @@
 package dev.arcast;
 
 import java.util.List;
+import java.util.function.LongFunction;
 import java.util.function.Predicate;
 
 /**
@@ -42,6 +43,18 @@ final class NotifText {
         return t.isExact() ? "exact now" : t.applying ? "applying" : "separating";
     }
 
+    /** The phase with the exact moment when it's coming up: "applying · exact 3:40 PM". */
+    private static String phase(TransitEngine.Transit t, LongFunction<String> clock) {
+        String when = exactWhen(t, clock);
+        return phase(t) + (when.isEmpty() ? "" : " · " + when);
+    }
+
+    /** "exact 3:40 PM" (or "exact Thu 3:40 PM") for an applying aspect whose exact moment is known; else "". */
+    static String exactWhen(TransitEngine.Transit t, LongFunction<String> clock) {
+        if (clock == null || !t.applying || t.isExact() || t.exactAt < 0) return "";
+        return "exact " + clock.apply(t.exactAt);
+    }
+
     private static String pick(Predicate<String> fits, String... options) {
         for (String o : options) if (fits.test(o)) return o;
         return options[options.length - 1];
@@ -61,22 +74,36 @@ final class NotifText {
 
     /** Collapsed text for one aspect: "Square · applying · ♄4♈ ♂11♑", "Exact now · square". */
     static String text(TransitEngine.Transit t, boolean names, boolean houses, boolean natalFirst, Predicate<String> fits) {
+        return text(t, names, houses, natalFirst, fits, null);
+    }
+
+    /** The same, with the exact moment when it's coming up and fits: "Square · applying · exact 3:40 PM". */
+    static String text(TransitEngine.Transit t, boolean names, boolean houses, boolean natalFirst, Predicate<String> fits,
+                       LongFunction<String> clock) {
         String label = TransitEngine.ASPECT_LABELS[t.aspect];
         String core = t.isExact() ? "Exact now · " + label.toLowerCase(java.util.Locale.US)
                 : label + " · " + phase(t);
-        if (!names) return core;
+        String when = exactWhen(t, clock);
+        String timed = when.isEmpty() ? core : core + " · " + when;
+        if (!names) return pick(fits, timed, core);
         String symbols = natalFirst
                 ? TransitEngine.Transit.point(t.natal, t.otherLon, t.houseB, t.otherRetro, houses) + " "
                   + TransitEngine.Transit.point(t.transiting, t.transitLon, t.houseA, t.retro, houses)
                 : TransitEngine.Transit.point(t.transiting, t.transitLon, t.houseA, t.retro, houses) + " "
                   + TransitEngine.Transit.point(t.natal, t.otherLon, t.houseB, t.otherRetro, houses);
-        return pick(fits, core + " · " + symbols, core);
+        return pick(fits, timed + " · " + symbols, timed, core + " · " + symbols, core);
     }
 
     /** Expanded text for one aspect. */
     static String big(TransitEngine.Transit t, boolean names, boolean natalFirst) {
-        if (names) return t.sentence(natalFirst) + "\n" + t.positions(natalFirst);
-        String core = TransitEngine.ASPECT_LABELS[t.aspect] + " · " + phase(t);
+        return big(t, names, natalFirst, null);
+    }
+
+    /** The same, with the exact moment when it's coming up. */
+    static String big(TransitEngine.Transit t, boolean names, boolean natalFirst, LongFunction<String> clock) {
+        String when = exactWhen(t, clock);
+        if (names) return t.sentence(natalFirst) + (when.isEmpty() ? "" : " · " + when) + "\n" + t.positions(natalFirst);
+        String core = TransitEngine.ASPECT_LABELS[t.aspect] + " · " + phase(t, clock);
         String mov = Ephemeris.GLYPHS[t.transiting] + " " + Ephemeris.format(t.transitLon).trim();
         String oth = Ephemeris.GLYPHS[t.natal] + " " + Ephemeris.format(t.otherLon).trim();
         return core + "\n" + (natalFirst ? oth + " · " + mov : mov + " · " + oth);
@@ -125,12 +152,30 @@ final class NotifText {
 
     /** One line per aspect in the expanded group: "□ Saturn ℞ · applying · ♄4♈" or "□ ♄4♈ · applying". */
     static String groupLine(TransitEngine.Transit t, boolean names, boolean houses, boolean byNatal) {
+        return groupLine(t, names, houses, byNatal, null);
+    }
+
+    /** The same, with the exact moment when it's coming up: "□ Saturn · applying · exact 3:40 PM · ♄4♈". */
+    static String groupLine(TransitEngine.Transit t, boolean names, boolean houses, boolean byNatal,
+                            LongFunction<String> clock) {
         String sky = t.sky ? " (sky)" : "";
         if (names) {
             String pt = byNatal ? t.movingPoint(houses) : t.otherPoint(houses);
-            return item(t, true, houses, byNatal) + " · " + phase(t) + " · " + pt + sky;
+            return item(t, true, houses, byNatal) + " · " + phase(t, clock) + " · " + pt + sky;
         }
-        return item(t, false, houses, byNatal) + " · " + phase(t) + sky;
+        return item(t, false, houses, byNatal) + " · " + phase(t, clock) + sky;
+    }
+
+    /** A clock time for a moment, with the weekday when it isn't today: "3:40 PM", "Thu 3:40 PM". */
+    static String clockTime(long t, long now, java.text.DateFormat timeFormat) {
+        java.util.Calendar a = java.util.Calendar.getInstance(), b = java.util.Calendar.getInstance();
+        a.setTimeInMillis(t);
+        b.setTimeInMillis(now);
+        String hm = timeFormat.format(new java.util.Date(t));
+        boolean today = a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR)
+                && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR);
+        if (today) return hm;
+        return new java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(new java.util.Date(t)) + " " + hm;
     }
 
     /** Rough one-line budget by characters, for tests and as a fallback when the phone can't be measured. */

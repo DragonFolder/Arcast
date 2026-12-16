@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+# One build per branch at a time. When several merges land together, the build already running
+# finishes and only the newest waiting one runs after it, so they never race to publish the APK.
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,6 +23,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Keep Gradle's downloads between runs, so a build doesn't fetch everything from Maven
+          # Central again (which sometimes answers 429, too many requests).
+          cache: gradle
       - name: Restore signing key
         env:
           ARCAST_KEYSTORE: ${{ secrets.ARCAST_KEYSTORE }}
@@ -38,11 +47,13 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
       # Also keep the latest APK on its own "apk" branch, so it can be fetched with plain git
       # (no browser download). Pushes made with GITHUB_TOKEN don't start another build.
-      # Builds of other branches (started by hand) go to "apk-preview", so "apk" always matches main.
+      # A build of another branch (started by hand) goes to its own "apk-<branch>", so "apk" always
+      # matches main and two branches built at once don't overwrite each other's APK.
       - name: Publish APK to the apk branch
         run: |
           TARGET=apk
-          if [ "$GITHUB_REF_NAME" != "main" ]; then TARGET=apk-preview; fi
+          if [ "$GITHUB_REF_NAME" != "main" ]; then TARGET="apk-${GITHUB_REF_NAME//\//-}"; fi
+          echo "APK published to $TARGET" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p /tmp/apk
           cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk/Arcast.apk
           cd /tmp/apk
