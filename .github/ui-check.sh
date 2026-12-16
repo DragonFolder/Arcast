@@ -155,6 +155,7 @@ widget_on() {                # widget_on <name> <MMDDhhmmYYYY.ss in Manila time>
 }
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time 0
+widget_on hour-night 121621052026.00       # 9:05 PM on 16 Dec: the Moon's night hour, until 9:44
 widget_on sign-change 122210002026.00      # the Sun enters Capricorn early on 22 Dec
 widget_on solar-eclipse 020620002027.00    # the annular solar eclipse late on 6 Feb 2027
 widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 lunar eclipse (Manila)

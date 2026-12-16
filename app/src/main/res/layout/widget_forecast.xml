@@ -12,9 +12,12 @@
     android:paddingEnd="14dp"
     android:paddingBottom="10dp">
 
+    <!-- The top: a live clock with the planetary hour beside it (its glyph in a ring that fills as the
+         hour runs), the date and when the hour ends under it, and the Moon. With the hour off, or no
+         location, just the date. -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="22dp"
+        android:layout_height="24dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -27,7 +30,50 @@
             android:text="Wed 16"
             android:textColor="@color/widget_text"
             android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/clock_box"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextClock
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="h:mm"
+                android:format24Hour="H:mm"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextClock
+                android:id="@+id/ampm"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:format12Hour="a"
+                android:format24Hour="a"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_dim"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/hour_ring"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="Planetary hour"
+                android:src="@drawable/ev_new" />
+        </LinearLayout>
 
         <ImageView
             android:id="@+id/moon"
@@ -36,6 +82,17 @@
             android:contentDescription="Moon phase"
             android:src="@drawable/ev_new" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/hour_line"
+        android:layout_width="match_parent"
+        android:layout_height="14dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Wed 16 · until 2:41"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="10sp" />
 
     <!-- The middle: the strongest aspect now, when it's exact, and the busiest natal point -->
     <LinearLayout

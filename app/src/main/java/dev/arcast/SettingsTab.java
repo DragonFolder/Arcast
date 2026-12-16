@@ -58,6 +58,7 @@ final class SettingsTab extends Ui {
     private CheckBox namesSimple, namesAdvanced;
     private boolean syncing;   // true while code (not a tap) is setting the Simple controls
     private FrameLayout widgetPreview;
+    private CheckBox widgetHourBox;
     private boolean housesTouched;
     // Sky timing
     private EditText hereField;
@@ -366,7 +367,7 @@ final class SettingsTab extends Ui {
         nFastIngress = check(nt, "Sun to Mars changing sign (about weekly)");
         nMoonIngress = check(nt, "Moon changing sign (every 2–3 days)");
         nVoid = check(nt, "Moon void of course, shown while it lasts (every 2–3 days)");
-        nHour = check(nt, "Planetary hour, always shown (changes hourly; needs a location)");
+        nHour = check(nt, "Planetary hour as a status-bar icon, always shown (changes hourly; needs a location)");
         TextView legend = text("One status-bar icon per group (moving planet or natal point), the busiest first. "
                 + "Its corner shows the aspect, "
                 + "or when it makes several: ● all hard  ○ all soft  ◐ mixed  ⊙ conjunctions/quincunxes only. "
@@ -378,12 +379,24 @@ final class SettingsTab extends Ui {
         // ===== 6. Home-screen widget =====
         secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
         LinearLayout wg = secWidget.body;
-        TextView widgetHint = text("Today's sky, like a weather forecast: the aspect acting most strongly on your chart "
-                + "and when it goes exact, your busiest natal point, and the next full and new Moons, eclipses, "
-                + "stations and sign changes. It refreshes about every 30 minutes, and whenever you open the app.", 13);
+        TextView widgetHint = text("Today's sky, like a weather forecast: a clock with the planetary hour, the aspect "
+                + "acting most strongly on your chart and when it goes exact, your busiest natal point, and the next "
+                + "full and new Moons, eclipses, stations and sign changes. It refreshes about every 30 minutes, "
+                + "whenever you open the app, and as each planetary hour begins.", 13);
         widgetHint.setAlpha(0.75f);
         widgetHint.setPadding(0, dp(4), 0, dp(10));
         wg.addView(widgetHint);
+        widgetHourBox = new CheckBox(a);
+        widgetHourBox.setText("Planetary hour next to the clock (for your birthplace, or where you are now "
+                + "in Advanced → Sky timing)");
+        widgetHourBox.setChecked(s.widgetHour);
+        widgetHourBox.setOnCheckedChangeListener((v, on) -> {
+            s.widgetHour = on;
+            Settings.saveWidgetHour(a, on);
+            ArcastWidget.requestUpdate(a);
+            showWidgetPreview();
+        });
+        wg.addView(widgetHourBox);
         widgetPreview = new FrameLayout(a);
         wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
         Button addWidget = new Button(a);
@@ -548,9 +561,9 @@ final class SettingsTab extends Ui {
     private void showWidgetPreview() {
         if (widgetPreview == null) return;
         final Settings snap = Settings.load(a);
-        final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170);
         new Thread(() -> {
             Forecast f = Forecast.make(snap, System.currentTimeMillis());
+            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();
@@ -722,6 +735,7 @@ final class SettingsTab extends Ui {
         nMoonIngress.setChecked(s.notifMoonIngress);
         nVoid.setChecked(s.notifVoid);
         nHour.setChecked(s.notifHour);
+        if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
         namesSimple.setChecked(s.showNames);
         namesAdvanced.setChecked(s.showNames);

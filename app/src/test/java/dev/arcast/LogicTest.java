@@ -3,6 +3,7 @@ package dev.arcast;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -168,6 +169,39 @@ public class LogicTest {
         assertEquals(1, mid.maxEvents);
         ArcastWidget.Fit small = ArcastWidget.fit(110, 90);
         assertFalse(small.events || small.busiest);
+        // With the planetary hour, the line under the clock takes 14 dp: a 2×2 still fits everything
+        ArcastWidget.Fit hour = ArcastWidget.fit(170, 170, true);
+        assertTrue(hour.events && hour.busiest);
+        ArcastWidget.Fit shortHour = ArcastWidget.fit(150, 140, true);
+        assertTrue(shortHour.events);
+        assertFalse(shortHour.busiest);
+    }
+
+    /** The widget's planetary hour: Manila, Wed 16 Dec 2026 at 2:33 PM is the Moon's hour (1:44 to 2:41 PM). */
+    @Test public void widgetPlanetaryHour() {
+        Settings s = sampleChart();
+        long t = 1797402780000L;          // 2026-12-16T06:33:00Z
+        Sky.Hour h = Forecast.hourFor(s, t);
+        assertEquals(Ephemeris.MOON, h.ruler);
+        assertEquals(9, h.number);
+        assertEquals(1797399840000L, ArcastWidget.roundMinute(h.start));   // 1:44 PM
+        assertEquals(1797403260000L, ArcastWidget.roundMinute(h.end));     // 2:41 PM
+        float done = Forecast.hourDone(h, t);
+        assertTrue("done " + done, done > 0.85f && done < 0.89f);
+        // The ring moves on in eight steps; the last one lands on the hour's end, then Saturn's hour starts
+        long next = Forecast.nextTick(h, t);
+        assertTrue(next > t && next <= h.end);
+        assertEquals(h.end, next);
+        Sky.Hour after = Forecast.hourFor(s, h.end + 1000);
+        assertEquals(Ephemeris.SATURN, after.ruler);
+        long at = after.start, steps = 0;
+        while (at < after.end) { at = Forecast.nextTick(after, at); steps++; }
+        assertEquals(Forecast.HOUR_STEPS, steps);
+        // Switched off, or no location: no hour
+        s.widgetHour = false;
+        assertNull(Forecast.hourFor(s, t));
+        Settings none = new Settings();
+        assertNull(Forecast.hourFor(none, t));
     }
 
     // ---------- notification text ----------
