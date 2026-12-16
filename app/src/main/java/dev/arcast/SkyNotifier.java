@@ -155,9 +155,7 @@ public final class SkyNotifier {
                         .setContentText("Until " + time(c, v[1]) + ", then the Moon enters " + sign)
                         .setOngoing(true)
                         .setOnlyAlertOnce(true)
-                        .setUsesChronometer(true)
-                        .setChronometerCountDown(true)
-                        .setWhen(v[1])
+                        .setShowWhen(false)          // the text says "Until 6:12 PM"; a countdown read like a clock time
                         .setGroup("skyvoid")
                         .setTimeoutAfter(v[1] - now + 60_000L)
                         .setContentIntent(open)
@@ -186,9 +184,8 @@ public final class SkyNotifier {
                                 + h.number + " of 24"))
                         .setOngoing(true)
                         .setOnlyAlertOnce(true)
-                        .setUsesChronometer(true)
-                        .setChronometerCountDown(true)
-                        .setWhen(h.end)
+                        // No countdown timer: "21:54" left reads like a clock time. The text says "Until 2:41 PM".
+                        .setShowWhen(false)
                         .setGroup("skyhour")
                         .setTimeoutAfter(h.end - now + 5 * 60_000L)
                         .setContentIntent(open)
