@@ -38,6 +38,14 @@ public final class Settings {
     public int groupBy = GROUP_NATAL;
     public boolean chartGrid = false;
 
+    /** Birth time not known: the chart uses noon and leaves out houses, Ascendant and Midheaven. */
+    public boolean timeUnknown = false;
+    /** The first-run setup has been finished (or skipped). */
+    public boolean setupDone = false;
+
+    /** Houses and angles need a birthplace and a known birth time. */
+    public boolean hasHouses() { return hasLocation() && !timeUnknown; }
+
     /** Sky-event notifications. Rare events default on; frequent ones default off. */
     public boolean notifStations = true;     // ~15 a year
     public boolean notifEclipses = true;     // 4–6 a year
@@ -127,6 +135,8 @@ public final class Settings {
         s.decans = p.getInt("decans", Ephemeris.DECANS_OFF);
         s.groupBy = p.getInt("groupBy", GROUP_NATAL);
         s.chartGrid = p.getBoolean("chartGrid", false);
+        s.timeUnknown = p.getBoolean("timeUnknown", false);
+        s.setupDone = p.getBoolean("setupDone", s.birthSet);   // people who already set a chart skip the setup
         s.notifStations = p.getBoolean("nStations", true);
         s.notifEclipses = p.getBoolean("nEclipses", true);
         s.notifLunations = p.getBoolean("nLunations", true);
@@ -169,6 +179,8 @@ public final class Settings {
                 .putInt("decans", decans)
                 .putInt("groupBy", groupBy)
                 .putBoolean("chartGrid", chartGrid)
+                .putBoolean("timeUnknown", timeUnknown)
+                .putBoolean("setupDone", setupDone)
                 .putBoolean("nStations", notifStations)
                 .putBoolean("nEclipses", notifEclipses)
                 .putBoolean("nLunations", notifLunations)

@@ -16,8 +16,9 @@ tap_text() {                 # tap the first on-screen element whose text is exa
   python3 - "$1" <<'EOF' | xargs -r adb shell input tap
 import re, sys
 xml = open('/tmp/ui.xml', encoding='utf-8').read()
-for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
-    if m.group(1) == sys.argv[1]:
+for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    attrs = m.group(1)
+    if 'text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs:
         x1, y1, x2, y2 = map(int, m.groups()[1:])
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
@@ -98,6 +99,20 @@ shot shade 3
 adb shell cmd statusbar collapse
 
 adb shell dumpsys notification --noredact > shots/notifications.txt
+
+# ---- First-run setup, from a fresh install ----
+adb shell pm clear $PKG
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell am start -n $PKG/.MainActivity
+shot setup-welcome 4
+tap_text "Get started"; shot setup-birth 2
+tap_text "Choose your birth date"; sleep 2; tap_text "OK"; sleep 1
+tap_text "e.g. Quezon City, Philippines"; adb shell input text "Cebu%sCity"; adb shell input keyevent KEYCODE_BACK
+tap_text "Find"; shot setup-birth-place 10
+tap_text "Next"; shot setup-style 2
+tap_text "Vedic (Jyotish)"; shot setup-style-vedic 1
+tap_text "Next"; shot setup-notifications 2
+tap_text "Finish"; shot after-setup 6
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d -s AndroidRuntime:E > shots/errors.txt
 exit 0

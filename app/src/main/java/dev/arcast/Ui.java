@@ -208,4 +208,24 @@ abstract class Ui {
         sp.setAdapter(ad);
         return sp;
     }
+
+    /**
+     * Finds the time zone of a place in the background. If the country has several and the
+     * lookup can't tell, asks which one. Calls done with the zone id, or null.
+     */
+    void lookUpZone(Geo.Place p, java.util.function.Consumer<String> done) {
+        new Thread(() -> {
+            String tz = Geo.timeZone(p);
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (tz != null) { done.accept(tz); return; }
+                String[] zones = Geo.zonesOf(p.countryCode);
+                if (zones.length == 0) { done.accept(null); return; }
+                new AlertDialog.Builder(a).setTitle("Which time zone?")
+                        .setItems(zones, (d, i) -> done.accept(zones[i]))
+                        .setNegativeButton("Skip", (d, i) -> done.accept(null))
+                        .show();
+            });
+        }).start();
+    }
 }

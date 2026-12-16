@@ -37,6 +37,7 @@ import java.util.Locale;
 /** Settings tab: birth chart, chart style, what to track, sky timing, notifications. */
 final class SettingsTab extends Ui {
     private Button dateBtn, timeBtn, findBtn;
+    private CheckBox timeUnknownBox;
     private EditText zoneField, placeField, latField, lonField, orbPField, orbOField;
     private TextView placeStatus;
     private LinearLayout natalGrid;
@@ -125,7 +126,9 @@ final class SettingsTab extends Ui {
             s.hour = h; s.minute = mi; fillButtons();
         }, s.hour, s.minute, true).show());
 
-        caption(b, "Time zone");
+        timeUnknownBox = check(b, "I don't know my birth time (uses noon; no houses or Ascendant)");
+        timeUnknownBox.setOnCheckedChangeListener((v, on) -> timeBtn.setEnabled(!on));
+        caption(b, "Time zone (filled in from the birthplace)");
         zoneField = edit("e.g. Asia/Manila", InputType.TYPE_CLASS_TEXT);
         b.addView(zoneField);
 
@@ -151,6 +154,13 @@ final class SettingsTab extends Ui {
         coords.addView(lonField, weight1());
         b.addView(coords);
 
+        Button rerun = new Button(a);
+        rerun.setText("Run the first-time setup again");
+        rerun.setOnClickListener(v -> {
+            s.setupDone = false;
+            s.save(a);
+            a.recreate();
+        });
         caption(b, "Your natal chart");
         natalGrid = column();
         natalGrid.setPadding(0, dp(4), 0, 0);
@@ -159,6 +169,7 @@ final class SettingsTab extends Ui {
         nakNatal.setAlpha(0.8f);
         nakNatal.setPadding(0, dp(4), 0, 0);
         b.addView(nakNatal);
+        b.addView(rerun);
 
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
@@ -444,7 +455,12 @@ final class SettingsTab extends Ui {
     private void usePlace(Geo.Place p) {
         latField.setText(String.format(Locale.US, "%.4f", p.lat));
         lonField.setText(String.format(Locale.US, "%.4f", p.lon));
-        placeStatus.setText(String.format(Locale.US, "📍 %s – tap Save to apply", p.label));
+        placeStatus.setText(String.format(Locale.US, "📍 %s · finding its time zone…", p.label));
+        lookUpZone(p, tz -> {
+            if (tz != null) zoneField.setText(tz);
+            placeStatus.setText(String.format(Locale.US, "📍 %s%s – tap Save to apply", p.label,
+                    tz != null ? " · " + tz : " · set the time zone yourself"));
+        });
     }
 
     // ---------- data ----------
@@ -457,6 +473,8 @@ final class SettingsTab extends Ui {
     void fillFields() {
         fillButtons();
         zoneField.setText(s.zoneId);
+        timeUnknownBox.setChecked(s.timeUnknown);
+        timeBtn.setEnabled(!s.timeUnknown);
         placeField.setText(s.place);
         if (s.hasLocation()) {
             latField.setText(String.valueOf(s.latitude));
@@ -500,6 +518,8 @@ final class SettingsTab extends Ui {
 
     private void saveAndCheck() {
         s.zoneId = zoneField.getText().toString().trim();
+        s.timeUnknown = timeUnknownBox.isChecked();
+        if (s.timeUnknown) { s.hour = 12; s.minute = 0; }
         try {
             s.recomputeUtc();
         } catch (Exception e) {

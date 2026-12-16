@@ -4,6 +4,7 @@ An Android app that puts one status-bar icon on screen for each active major asp
 (☌ conjunction, ⚹ sextile, □ square, △ trine, ☍ opposition) and pings you when each one starts. It can track
 transits to your natal chart, aspects between the planets in the sky right now, or both.
 
+- **First-run setup**: four short steps (welcome, birth details, Western or Vedic, how much to notify). The birthplace search fills in the time zone by itself, and you can say you don't know your birth time (noon chart, no houses).
 - **Offline**: the app has its own ephemeris built in, so it needs no internet and no API key. Planet accuracy is about 2′ (checked against Swiss Ephemeris).
 - **Natal points**: Sun–Pluto, Chiron and the North Node (mean or true). Enter your birthplace and it adds the Ascendant, Midheaven and houses.
 - **Transiting planets**: Sun–Pluto plus Chiron ⚷ (fitted to Swiss Ephemeris, 1900–2100; can be turned off). The Moon is optional and off by default. Retrograde planets are marked ℞.

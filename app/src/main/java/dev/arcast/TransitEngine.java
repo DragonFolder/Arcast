@@ -208,7 +208,7 @@ public final class TransitEngine {
 
     /** Natal house cusps in the chosen system and zodiac, or null without birth data and place. */
     public static double[] natalCusps(Settings s) {
-        if (!s.hasBirth() || !s.hasLocation()) return null;
+        if (!s.hasBirth() || !s.hasHouses()) return null;
         return Ephemeris.houses(s.birthUtcMillis, s.latitude, s.longitude, s.houseSystem,
                 s.ayanamsaAt(s.birthUtcMillis));
     }
@@ -218,7 +218,7 @@ public final class TransitEngine {
         double[] out = new double[Ephemeris.CHIRON + 1];
         double[] p = skyPoints(s, s.birthUtcMillis);
         System.arraycopy(p, 0, out, 0, p.length);
-        if (s.hasLocation()) {
+        if (s.hasHouses()) {
             double[] a = Ephemeris.angles(s.birthUtcMillis, s.latitude, s.longitude);
             double ay = s.ayanamsaAt(s.birthUtcMillis);
             out[Ephemeris.ASC] = norm(a[0] - ay);

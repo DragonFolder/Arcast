@@ -54,6 +54,15 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         s = Settings.load(this);
+        if (!s.setupDone) {
+            // First run: a short setup, then the app
+            setContentView(new SetupFlow(this, s, () -> startApp(null)).build());
+            return;
+        }
+        startApp(state);
+    }
+
+    private void startApp(Bundle state) {
         buildUi();
         settingsTab.fillFields();
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -64,6 +73,7 @@ public class MainActivity extends Activity {
         if (state != null) tab = state.getInt("tab", TAB_TRANSITS);
         else tab = s.canRun() ? TAB_TRANSITS : TAB_SETTINGS;
         showTab(tab);
+        refresh();
     }
 
     @Override
@@ -75,7 +85,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        if (transitsTab != null) refresh();
     }
 
 
