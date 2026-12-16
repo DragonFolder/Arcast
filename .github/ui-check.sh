@@ -135,6 +135,7 @@ tap_text "Notifications"; swipe_up; shot settings-notifications 2
 tap_text "Wait"              # the emulator's launcher sometimes shows "isn't responding" here
 swipe_up; swipe_up
 tap_text "Home-screen widget"; swipe_up; shot settings-widget 4
+swipe_up; shot settings-widget-lower 2   # the Add button sits below the angel-number option
 tap_text "Add Arcast widget"; sleep 2; tap_text "Wait"; shot widget-pin-dialog 3
 tap_text "Add to home screen"; tap_text "ADD TO HOME SCREEN"; tap_text "Add"
 sleep 2
