@@ -83,12 +83,23 @@ public final class Notifier {
 
         boolean byNatal = s.groupBy == Settings.GROUP_NATAL;   // show the aspected point first
 
-        // 1) One-time "exact" alerts, per aspect (Moon included).
+        // 1) One-time "exact" alerts, per aspect (Moon included). Alerts still showing are redrawn
+        //    quietly, so they follow the current grouping (e.g. natal planet as the icon).
+        java.util.Map<Integer, Long> shownWhen = new java.util.HashMap<>();
+        for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
+            shownWhen.put(sbn.getId(), sbn.getNotification().when);
+        }
+        long nowMs = System.currentTimeMillis();
         for (TransitEngine.Transit t : transits) {
             String key = t.key();
             allKeys.add(key);
-            if (t.isExact() && !exactDone.contains(key)) {
+            int id = ("x" + key).hashCode();
+            boolean fresh = t.isExact() && !exactDone.contains(key);
+            boolean stillShown = !fresh && exactDone.contains(key) && shownWhen.containsKey(id);
+            if (fresh || stillShown) {
                 exactDone.add(key);
+                long firstShown = fresh ? nowMs : shownWhen.get(id);
+                long left = Math.max(60_000L, firstShown + 24 * 3600_000L - nowMs);
                 Notification x = new Notification.Builder(c, CHANNEL_EXACT)
                         .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
                                 java.util.Collections.singletonList(t))))
@@ -99,10 +110,12 @@ public final class Notifier {
                         .setColor(aspectColor(t.aspect))
                         .setAutoCancel(true)
                         .setGroup("x" + key)   // own group: keeps Android from bundling it (see below)
-                        .setTimeoutAfter(24 * 3600_000L)
+                        .setWhen(firstShown)
+                        .setOnlyAlertOnce(true)
+                        .setTimeoutAfter(left)
                         .setContentIntent(open)
                         .build();
-                nm.notify(("x" + key).hashCode(), x);
+                nm.notify(id, x);
             }
         }
 
