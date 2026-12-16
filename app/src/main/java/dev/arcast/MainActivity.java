@@ -64,7 +64,10 @@ public class MainActivity extends Activity {
     private Switch enabledSwitch;
     private CheckBox housesBox, chironBox, minorBox;
     private TextView nakNow, nakNatal;
-    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin, groupSpin;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
+    private TextView[] groupSeg, chartSeg;
+    private AspectGridView gridView;
+    private android.widget.HorizontalScrollView gridScroll;
     private Section secBirth, secStyle, secTrack, secNotif;
     private boolean housesTouched;
 
@@ -241,12 +244,55 @@ public class MainActivity extends Activity {
         t.setAlpha(selected ? 1f : 0.7f);
     }
 
+    /** Two-option toggle (pill buttons); returns the two labels so they can be restyled. */
+    private TextView[] segmented(LinearLayout root, String a, String b, java.util.function.IntConsumer onPick) {
+        LinearLayout box = row();
+        box.setPadding(dp(3), dp(3), dp(3), dp(3));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.argb(0x60, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        box.setBackground(bg);
+        TextView[] out = new TextView[2];
+        String[] labels = {a, b};
+        for (int i = 0; i < 2; i++) {
+            TextView t = text(labels[i], 14);
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setPadding(dp(8), dp(7), dp(8), dp(7));
+            final int which = i;
+            t.setOnClickListener(v -> onPick.accept(which));
+            box.addView(t, weight1());
+            out[i] = t;
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(10), 0, dp(4));
+        root.addView(box, lp);
+        return out;
+    }
+
+    private void styleSegments(TextView[] seg, int selected) {
+        for (int i = 0; i < seg.length; i++) {
+            boolean on = i == selected;
+            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+            d.setCornerRadius(dp(17));
+            d.setColor(on ? ACCENT : Color.TRANSPARENT);
+            seg[i].setBackground(d);
+            if (on) seg[i].setTextColor(Color.WHITE); else seg[i].setTextColor(normalTextColors);
+            seg[i].setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        }
+    }
+
     private View buildTransitsPage() {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = column();
         root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
 
+        groupSeg = segmented(root, "By natal point", "By transiting planet", which -> {
+            s.groupBy = which == 0 ? Settings.GROUP_NATAL : Settings.GROUP_TRANSITING;
+            s.save(this);
+            refresh();      // also regroups the notifications
+        });
         aspectsHeader = section(root, "Active aspects");
         aspectList = column();
         root.addView(aspectList);
@@ -269,10 +315,27 @@ public class MainActivity extends Activity {
         LinearLayout root = column();
         root.setPadding(dp(12), dp(12), dp(12), dp(20));
         scroll.addView(root);
+        chartSeg = segmented(root, "Wheel", "Grid", which -> {
+            s.chartGrid = which == 1;
+            s.save(this);
+            refresh();
+        });
         chartView = new ChartView(this);
         chartView.setForeground(new TextView(this).getCurrentTextColor()); // theme's text color
         root.addView(chartView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        gridView = new AspectGridView(this);
+        gridView.setForeground(new TextView(this).getCurrentTextColor());
+        gridScroll = new android.widget.HorizontalScrollView(this);
+        gridScroll.addView(gridView);
+        // Tell the grid how wide the screen area is, so it fills it and only scrolls when it must.
+        gridScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) gridView.setAvailableWidth(r - l);
+        });
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.setMargins(0, dp(8), 0, 0);
+        root.addView(gridScroll, glp);
         chartCaption = text("", 13);
         chartCaption.setAlpha(0.75f);
         chartCaption.setPadding(dp(8), dp(10), dp(8), 0);
@@ -482,9 +545,6 @@ public class MainActivity extends Activity {
                 + "Exact alerts always come through.", 12);
         notifyHint.setAlpha(0.65f);
         nt.addView(notifyHint);
-        caption(nt, "Group aspects by (notifications and the Transits tab)");
-        groupSpin = spinner(Settings.GROUP_LABELS);
-        nt.addView(groupSpin);
         housesBox = new CheckBox(this);
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
@@ -635,7 +695,6 @@ public class MainActivity extends Activity {
         decanSpin.setSelection(s.decans);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
         notifySpin.setSelection(s.notifyOrb);
-        groupSpin.setSelection(s.groupBy);
         updateAyanamsaEnabled();
         updateSummaries();
     }
@@ -675,7 +734,6 @@ public class MainActivity extends Activity {
         s.decans = decanSpin.getSelectedItemPosition();
         s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
         s.notifyOrb = notifySpin.getSelectedItemPosition();
-        s.groupBy = groupSpin.getSelectedItemPosition();
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
@@ -690,6 +748,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
 
         // Active aspects
+        styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
         aspectList.removeAllViews();
         aspectsHeader.setText(s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
                 : s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
@@ -739,12 +798,32 @@ public class MainActivity extends Activity {
         chartView.setDecans(s.decans);
         chartView.setData(natalPts, natalRetroNow, cusps, pos, retro, chartAspects);
         String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
-        chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
-                + "Outer ring: the planets now, as of " + time + " (purple)\n"
-                + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
-                + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers (" + Ephemeris.DECAN_SYSTEMS[s.decans] + ")\n" : "")
-                + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
-                + s.chartStyle());
+        styleSegments(chartSeg, s.chartGrid ? 1 : 0);
+        chartView.setVisibility(s.chartGrid ? View.GONE : View.VISIBLE);
+        gridScroll.setVisibility(s.chartGrid && s.hasBirth() ? View.VISIBLE : View.GONE);
+        if (s.chartGrid) {
+            List<Integer> cols = new ArrayList<>();
+            if (natalPts != null) {
+                for (int b : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.CHIRON, Ephemeris.ASC, Ephemeris.MC}) {
+                    if (b < natalPts.length && !Double.isNaN(natalPts[b])) cols.add(b);
+                }
+            }
+            int[] colArr = new int[cols.size()];
+            for (int k = 0; k < colArr.length; k++) colArr[k] = cols.get(k);
+            gridView.setData(TransitEngine.movers(s), retro, colArr, chartAspects);
+            chartCaption.setText(s.hasBirth()
+                    ? "Rows: the planets now, as of " + time + " · Columns: your natal points\n"
+                    + "Each cell: the aspect and its orb (a = applying, s = separating). "
+                    + "Red hard, blue soft; a stronger tint means exact.\n" + s.chartStyle()
+                    : "Set your birth date in Settings to see the aspect grid.");
+        } else {
+            chartCaption.setText((s.hasBirth() ? "Inner ring: your natal chart (white)\n" : "Set your birth date in Settings to see your natal chart.\n")
+                    + "Outer ring: the planets now, as of " + time + " (purple)\n"
+                    + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
+                    + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers (" + Ephemeris.DECAN_SYSTEMS[s.decans] + ")\n" : "")
+                    + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
+                    + s.chartStyle());
+        }
 
         // Natal chart (Settings tab)
         if (s.hasBirth()) {

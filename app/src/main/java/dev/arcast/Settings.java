@@ -35,8 +35,8 @@ public final class Settings {
     public boolean minorAspects = false;           // quincunx, semi-sextile, semi-square, sesquiquadrate
     /** How aspects are grouped, in notifications and the Transits tab. */
     public static final int GROUP_TRANSITING = 0, GROUP_NATAL = 1;
-    public static final String[] GROUP_LABELS = {"Transiting planet", "Natal point (the one being aspected)"};
-    public int groupBy = GROUP_TRANSITING;
+    public int groupBy = GROUP_NATAL;
+    public boolean chartGrid = false;               // Chart tab: aspect grid instead of the wheel
     public int decans = Ephemeris.DECANS_OFF;      // shown in the app only (positions and the chart ring)
 
     /** Notifications only for aspects within this share of their orb (the app still lists all). */
@@ -104,7 +104,8 @@ public final class Settings {
         s.minorAspects = p.getBoolean("minorAspects", false);
         s.notifyOrb = p.getInt("notifyOrb", 0);
         s.decans = p.getInt("decans", Ephemeris.DECANS_OFF);
-        s.groupBy = p.getInt("groupBy", GROUP_TRANSITING);
+        s.groupBy = p.getInt("groupBy", GROUP_NATAL);
+        s.chartGrid = p.getBoolean("chartGrid", false);
         return s;
     }
 
@@ -133,6 +134,7 @@ public final class Settings {
                 .putInt("notifyOrb", notifyOrb)
                 .putInt("decans", decans)
                 .putInt("groupBy", groupBy)
+                .putBoolean("chartGrid", chartGrid)
                 .apply();
     }
 }
