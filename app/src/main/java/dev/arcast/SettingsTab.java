@@ -378,13 +378,14 @@ final class SettingsTab extends Ui {
         // ===== 6. Home-screen widget =====
         secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
         LinearLayout wg = secWidget.body;
-        TextView widgetHint = text("Your transits in effect now, when each goes exact or ends, and what's coming "
-                + "this week, like a weather forecast. It refreshes about every 30 minutes, and whenever you open the app.", 13);
+        TextView widgetHint = text("Today's sky, like a weather forecast: the aspect acting most strongly on your chart "
+                + "and when it goes exact, your busiest natal point, and the next full and new Moons, eclipses, "
+                + "stations and sign changes. It refreshes about every 30 minutes, and whenever you open the app.", 13);
         widgetHint.setAlpha(0.75f);
         widgetHint.setPadding(0, dp(4), 0, dp(10));
         wg.addView(widgetHint);
         widgetPreview = new FrameLayout(a);
-        wg.addView(widgetPreview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)));
+        wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
         Button addWidget = new Button(a);
         addWidget.setText("Add Arcast widget");
         addWidget.setOnClickListener(v -> pinWidget());
@@ -547,9 +548,9 @@ final class SettingsTab extends Ui {
     private void showWidgetPreview() {
         if (widgetPreview == null) return;
         final Settings snap = Settings.load(a);
-        final ArcastWidget.Fit fit = ArcastWidget.fit(196);
+        final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170);
         new Thread(() -> {
-            Forecast f = Forecast.make(snap, System.currentTimeMillis(), fit.rows);
+            Forecast f = Forecast.make(snap, System.currentTimeMillis());
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();

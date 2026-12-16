@@ -2,6 +2,7 @@ package dev.arcast;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -68,32 +69,84 @@ public class LogicTest {
         }
     }
 
-    /** The widget's "exact …" and "until …" times agree with the Upcoming timeline's. */
-    @Test public void widgetTimingMatchesTheTimeline() {
+    private static Settings sampleChart() {
         Settings s = new Settings();
         s.year = 1990; s.month = 6; s.day = 15; s.hour = 12; s.minute = 0;
         s.zoneId = "Asia/Manila";
         s.recomputeUtc();
         s.latitude = 14.5995;
         s.longitude = 120.9842;
-        long now = java.time.Instant.parse("2026-12-16T04:00:00Z").toEpochMilli();
-        Forecast f = Forecast.make(s, now, 6);
-        assertFalse(f.rows.isEmpty());
-        List<Sky.Event> timeline = Sky.transits(s, now, now + 600 * Forecast.DAY);
-        int checked = 0;
-        for (Forecast.Row r : f.rows) {
-            if (r.t.sky) continue;
-            if (r.exactAt > 0) {
-                assertTrue(r.t.title() + " exact", hasEvent(timeline, r, Sky.TRANSIT_EXACT, r.exactAt));
-                checked++;
-            }
-            if (r.endsAt > 0 && Sky.slow(r.t.transiting)) {
-                assertTrue(r.t.title() + " ends", hasEvent(timeline, r, Sky.TRANSIT_END, r.endsAt));
-                checked++;
-            }
+        return s;
+    }
+
+    /**
+     * The widget's top slot: the strongest live aspect, with slow planets and personal points
+     * outranking a slightly tighter orb; its "exact …" time agrees with the Upcoming timeline.
+     */
+    @Test public void widgetShowsTheStrongestLiveAspect() {
+        Settings s = sampleChart();
+        long now = java.time.Instant.parse("2026-12-16T05:30:00Z").toEpochMilli();
+        Forecast f = Forecast.make(s, now);
+        assertNotNull(f.top);
+        TransitEngine.Transit t = f.top.t;
+        // Saturn square natal Uranus, 0.21° and applying, beats Pluto square natal Mercury (1.14°)
+        // and Venus sextile the Ascendant (0.79°)
+        assertEquals(Ephemeris.SATURN, t.transiting);
+        assertEquals(Ephemeris.URANUS, t.natal);
+        assertTrue(Forecast.live(t));
+        for (TransitEngine.Transit o : TransitEngine.find(s, now)) {
+            if (Forecast.live(o)) assertTrue(o.title(), Forecast.score(t) <= Forecast.score(o));
         }
-        assertTrue(checked > 0);
-        for (Sky.Event e : f.coming) assertTrue(e.time >= now && e.time <= now + Forecast.WEEK);
+        assertTrue(f.top.exactAt > now);
+        List<Sky.Event> timeline = Sky.transits(s, now, now + 600 * Forecast.DAY);
+        assertTrue(hasEvent(timeline, f.top, Sky.TRANSIT_EXACT, f.top.exactAt));
+        // Natal Uranus is in two aspects (Saturn's square and Venus's sextile), more than any other point
+        assertEquals(Ephemeris.URANUS, f.busiest);
+        assertEquals(2, f.busiestCount);
+        assertTrue(f.busiestNatal);
+    }
+
+    /** Slow planets weigh more than fast ones, and personal points more than the rest. */
+    @Test public void widgetRankingWeights() {
+        assertTrue(Forecast.weight(Ephemeris.PLUTO) > Forecast.weight(Ephemeris.SATURN));
+        assertTrue(Forecast.weight(Ephemeris.SATURN) > Forecast.weight(Ephemeris.MARS));
+        assertTrue(Forecast.weight(Ephemeris.MARS) > Forecast.weight(Ephemeris.VENUS));
+        assertTrue(Forecast.weight(Ephemeris.VENUS) > Forecast.weight(Ephemeris.MOON));
+        assertTrue(Forecast.personal(Ephemeris.SUN) && Forecast.personal(Ephemeris.ASC) && Forecast.personal(Ephemeris.MC));
+        assertFalse(Forecast.personal(Ephemeris.URANUS) || Forecast.personal(Ephemeris.NODE));
+    }
+
+    /** The event row: full and new Moons, eclipses, stations and sign changes, never the Moon's. */
+    @Test public void widgetEventsAreTheRarerOnes() {
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Manila"));
+        try {
+            Settings s = sampleChart();
+            long now = java.time.Instant.parse("2026-12-16T05:30:00Z").toEpochMilli();
+            Forecast f = Forecast.make(s, now);
+            assertEquals(Forecast.MAX_EVENTS, f.events.size());
+            // The Sun enters Capricorn on the 22nd (Manila), then the Full Moon on the 24th
+            assertEquals(Sky.INGRESS, f.events.get(0).type);
+            assertEquals(Ephemeris.SUN, f.events.get(0).body);
+            assertEquals(Sky.FULL_MOON, f.events.get(1).type);
+            for (long t = now; t < now + 120 * Forecast.DAY; t += 3 * Forecast.DAY) {
+                for (Sky.Event e : Forecast.events(s, t)) {
+                    assertTrue(e.time >= Forecast.startOfDay(t) && e.time <= t + Forecast.EVENT_WINDOW);
+                    assertTrue(e.type != Sky.MOON_INGRESS && e.type != Sky.FIRST_QUARTER && e.type != Sky.LAST_QUARTER);
+                }
+            }
+            // On the day of the 6 Feb 2027 solar eclipse, it's first in the row, even late in the day
+            long eclipse = -1;
+            for (Sky.Event e : Sky.lunations(s, now, now + 80 * Forecast.DAY, false)) {
+                if (e.type == Sky.SOLAR_ECLIPSE) { eclipse = e.time; break; }
+            }
+            assertTrue(eclipse > 0);
+            long sameDay = Forecast.startOfDay(eclipse) + 23 * Forecast.HOUR + 59 * Forecast.MIN;
+            Sky.Event first = Forecast.events(s, Math.max(sameDay, eclipse + Forecast.MIN)).get(0);
+            assertEquals(Sky.SOLAR_ECLIPSE, first.type);
+        } finally {
+            java.util.TimeZone.setDefault(was);
+        }
     }
 
     private static boolean hasEvent(List<Sky.Event> timeline, Forecast.Row r, int type, long at) {
@@ -104,15 +157,17 @@ public class LogicTest {
         return false;
     }
 
-    /** How many aspect rows fit in the widget at a given height (dp). */
-    @Test public void widgetRowsFitTheHeight() {
-        ArcastWidget.Fit big = ArcastWidget.fit(196);
-        assertTrue(big.extras);
-        assertEquals(5, big.rows);   // 20 padding + 22 header + 18 conditions + 5 × 22 + 22 "Next" = 192
-        ArcastWidget.Fit small = ArcastWidget.fit(70);
-        assertFalse(small.extras);
-        assertEquals(1, small.rows);
-        assertEquals(ArcastWidget.MAX_ROWS, ArcastWidget.fit(800).rows);
+    /** What fits: the event row before the busiest-point line, and one event when narrow. */
+    @Test public void widgetFitsItsSize() {
+        ArcastWidget.Fit big = ArcastWidget.fit(170, 170);
+        assertTrue(big.events && big.busiest);
+        assertEquals(Forecast.MAX_EVENTS, big.maxEvents);
+        ArcastWidget.Fit mid = ArcastWidget.fit(120, 130);
+        assertTrue(mid.events);
+        assertFalse(mid.busiest);
+        assertEquals(1, mid.maxEvents);
+        ArcastWidget.Fit small = ArcastWidget.fit(110, 90);
+        assertFalse(small.events || small.busiest);
     }
 
     // ---------- notification text ----------

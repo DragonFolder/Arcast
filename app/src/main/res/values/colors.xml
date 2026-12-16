@@ -6,4 +6,11 @@
     <color name="widget_text">#FFFFFFFF</color>
     <color name="widget_text_dim">#B8FFFFFF</color>
     <color name="widget_accent">#C3A2F2</color>
+    <color name="widget_hard">#F296AA</color>
+    <color name="widget_soft">#8CCDF0</color>
+    <color name="widget_divider">#2DFFFFFF</color>
+    <color name="widget_moon_lit">#F0E8C8</color>
+    <color name="widget_moon_dark">#46406E</color>
+    <color name="widget_solar">#FF9650</color>
+    <color name="widget_lunar">#C85A46</color>
 </resources>
