@@ -110,12 +110,12 @@ tap_text "My transits"; shot upcoming-mine 2
 tap_text "All"
 tap_text "›"; shot upcoming-next-month 12
 tap_text "‹"; sleep 1
-tap_text "Slow transits"; shot upcoming-slow 10     # twelve months, a row per slow transit
-adb shell input tap 540 1500; shot upcoming-slow-row 2   # tap a row: its dates show in a box
+tap_text "Slow transits"; shot upcoming-slow 10     # a quarter, a row per slow transit
+adb shell input tap 540 1000; shot upcoming-slow-row 2   # tap a row: its dates show in a box
 tap_text "OK"; sleep 1
 swipe_up; shot upcoming-slow-list 2
 swipe_down; swipe_down
-tap_text "›"; shot upcoming-slow-next-year 10
+tap_text "›"; shot upcoming-slow-next-quarter 10
 tap_text "‹"; sleep 1
 tap_text "Fast transits"; sleep 1
 

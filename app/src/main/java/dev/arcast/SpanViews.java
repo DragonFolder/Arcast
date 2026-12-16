@@ -220,26 +220,26 @@ final class SpanViews {
     }
 
     /**
-     * The Slow transits screen: twelve months across, one row per slow transit (Jupiter to Pluto,
+     * The Slow transits screen: a quarter (three months) across, one row per slow transit (Jupiter to Pluto,
      * Chiron) from coming into orb to leaving it, ◆ with its date where it's exact, the past dimmed
      * and a line at today. Tapping a row picks it; the picked row is shaded.
      */
-    static final class SlowYear extends View {
+    static final class SlowQuarter extends View {
+        static final int MONTHS = 3;
         interface OnRow { void pick(int row); }
         private final List<List<AspectSpans.Span>> rows;
         private final int selected;
         private final OnRow onRow;
         private final long from, to, now;
-        private final long[] months = new long[13];   // the start of each month, and the window's end
+        private final long[] months = new long[MONTHS + 1];   // the start of each month, and the window's end
         private final boolean names;
         private final int fg;
         private final float dp, sp1;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final SimpleDateFormat day = new SimpleDateFormat("d MMM", Locale.getDefault()),
-                initial = new SimpleDateFormat("MMMMM", Locale.getDefault()),
-                yr = new SimpleDateFormat("yyyy", Locale.getDefault());
+                monthName = new SimpleDateFormat("MMM", Locale.getDefault());
 
-        SlowYear(Context c, List<List<AspectSpans.Span>> rows, long from, long now, boolean names, int fg,
+        SlowQuarter(Context c, List<List<AspectSpans.Span>> rows, long from, long now, boolean names, int fg,
                  int selected, OnRow onRow) {
             super(c);
             this.rows = rows;
@@ -251,11 +251,11 @@ final class SpanViews {
             this.fg = fg;
             Calendar k = Calendar.getInstance();
             k.setTimeInMillis(from);
-            for (int i = 0; i <= 12; i++) { months[i] = k.getTimeInMillis(); k.add(Calendar.MONTH, 1); }
-            this.to = months[12];
+            for (int i = 0; i <= MONTHS; i++) { months[i] = k.getTimeInMillis(); k.add(Calendar.MONTH, 1); }
+            this.to = months[MONTHS];
             dp = c.getResources().getDisplayMetrics().density;
             sp1 = c.getResources().getDisplayMetrics().scaledDensity;
-            setContentDescription(rows.size() + " slow transits over the next twelve months");
+            setContentDescription(rows.size() + " slow transits this quarter");
         }
 
         private float top() { return 34 * dp; }
@@ -275,27 +275,31 @@ final class SpanViews {
 
         @Override protected void onDraw(Canvas c) {
             float bottom = top() + rows.size() * rowH() - 14 * dp;
-            // months across the top: the year over January (and over the first month), an initial over each month
+            // months across the top: each month's name, a line where it starts, and faint lines with
+            // day numbers on the 8th, 15th and 22nd so a date can be read off a bar
             Calendar k = Calendar.getInstance();
-            for (int i = 0; i < 12; i++) {
+            float lineEnd = Math.max(bottom, top());
+            for (int i = 0; i < MONTHS; i++) {
                 float xa = x(months[i]), xb = x(months[i + 1]);
-                k.setTimeInMillis(months[i]);
-                boolean jan = k.get(Calendar.MONTH) == Calendar.JANUARY;
-                if (i == 0 || jan) {
-                    p.setTextSize(10 * sp1);
-                    p.setFakeBoldText(true);
-                    p.setTextAlign(Paint.Align.LEFT);
-                    p.setColor(alpha(fg, 0x90));
-                    c.drawText(yr.format(new Date(months[i])), xa + 2 * dp, 11 * dp, p);
-                    p.setFakeBoldText(false);
-                }
-                p.setTextSize(11 * sp1);
+                p.setTextSize(12 * sp1);
+                p.setFakeBoldText(true);
                 p.setTextAlign(Paint.Align.CENTER);
                 p.setColor(alpha(fg, 0xB0));
-                c.drawText(initial.format(new Date(months[i])), (xa + xb) / 2, 26 * dp, p);
+                c.drawText(monthName.format(new Date(months[i])), (xa + xb) / 2, 12 * dp, p);
+                p.setFakeBoldText(false);
                 if (i > 0) {
-                    p.setColor(alpha(fg, jan ? 0x50 : 0x22));
-                    c.drawRect(xa - 0.5f * dp, 14 * dp, xa + 0.5f * dp, Math.max(bottom, top()), p);
+                    p.setColor(alpha(fg, 0x50));
+                    c.drawRect(xa - 0.5f * dp, 16 * dp, xa + 0.5f * dp, lineEnd, p);
+                }
+                p.setTextSize(9 * sp1);
+                for (int d : new int[] {8, 15, 22}) {
+                    k.setTimeInMillis(months[i]);
+                    k.set(Calendar.DAY_OF_MONTH, d);
+                    float xd = x(k.getTimeInMillis());
+                    p.setColor(alpha(fg, 0x1C));
+                    c.drawRect(xd - 0.5f * dp, 28 * dp, xd + 0.5f * dp, lineEnd, p);
+                    p.setColor(alpha(fg, 0x80));
+                    c.drawText(String.valueOf(d), xd, 26 * dp, p);
                 }
             }
             float bh = barH(), half = bh / 2, r = 4 * dp, xn = x(now);
