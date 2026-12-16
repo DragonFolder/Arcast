@@ -67,6 +67,9 @@ final class SettingsTab extends Ui {
     private double pendingHereLat = Double.NaN, pendingHereLon = Double.NaN;
     private String pendingHerePlace = null;
     private CheckBox nStations, nEclipses, nLunations, nSlowIngress, nQuarters, nFastIngress, nMoonIngress, nVoid, nHour;
+    private CheckBox quietBox;
+    /** Before a birth chart is saved, the date and time count only once they're picked (no 1995-09-01 12:00 by default). */
+    private boolean datePicked, timePicked;
     private Spinner vocSpin;
 
     SettingsTab(MainActivity a, Settings s) { super(a, s); }
@@ -147,10 +150,10 @@ final class SettingsTab extends Ui {
         dt.addView(timeBtn, weight1());
         b.addView(dt);
         dateBtn.setOnClickListener(v -> new DatePickerDialog(a, (picker, y, m, d) -> {
-            s.year = y; s.month = m + 1; s.day = d; fillButtons();
+            s.year = y; s.month = m + 1; s.day = d; datePicked = true; fillButtons();
         }, s.year, s.month - 1, s.day).show());
         timeBtn.setOnClickListener(v -> new TimePickerDialog(a, (picker, h, mi) -> {
-            s.hour = h; s.minute = mi; fillButtons();
+            s.hour = h; s.minute = mi; timePicked = true; fillButtons();
         }, s.hour, s.minute, true).show());
 
         timeUnknownBox = check(b, "I don't know my birth time (uses noon; no houses or Ascendant)");
@@ -348,9 +351,15 @@ final class SettingsTab extends Ui {
         notifySpin = spinner(Settings.NOTIFY_LABELS);
         nt.addView(notifySpin);
         TextView notifyHint = text("The Transits tab still lists everything within the full orb. "
-                + "Exact alerts always come through.", 12);
+                + "Exact aspects always show.", 12);
         notifyHint.setAlpha(0.65f);
         nt.addView(notifyHint);
+        quietBox = check(nt, "Quiet alerts: sound only when Mars or a slower planet goes exact");
+        TextView quietHint = text("New aspects, and the Sun, Mercury, Venus and the Moon going exact, "
+                + "still show in the status bar, without a sound. Part of Quiet.", 12);
+        quietHint.setAlpha(0.65f);
+        quietHint.setPadding(dp(32), 0, 0, 0);
+        nt.addView(quietHint);
         housesBox = new CheckBox(a);
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
@@ -502,6 +511,7 @@ final class SettingsTab extends Ui {
         t.notifMoonIngress = nMoonIngress.isChecked();
         t.notifVoid = nVoid.isChecked();
         t.notifHour = nHour.isChecked();
+        t.quietAlerts = quietBox.isChecked();
         return t;
     }
 
@@ -517,6 +527,7 @@ final class SettingsTab extends Ui {
         nMoonIngress.setChecked(t.notifMoonIngress);
         nVoid.setChecked(t.notifVoid);
         nHour.setChecked(t.notifHour);
+        quietBox.setChecked(t.quietAlerts);
     }
 
     private static final String[] LEVELS = {"Quiet", "Balanced", "None", "Custom"};
@@ -696,8 +707,10 @@ final class SettingsTab extends Ui {
     // ---------- data ----------
 
     private void fillButtons() {
-        dateBtn.setText(String.format(Locale.US, "%04d-%02d-%02d", s.year, s.month, s.day));
-        timeBtn.setText(String.format(Locale.US, "%02d:%02d", s.hour, s.minute));
+        dateBtn.setText(datePicked || s.hasBirth()
+                ? String.format(Locale.US, "%04d-%02d-%02d", s.year, s.month, s.day) : "Choose date");
+        timeBtn.setText(timePicked || s.hasBirth()
+                ? String.format(Locale.US, "%02d:%02d", s.hour, s.minute) : "Choose time");
     }
 
     void fillFields() {
@@ -735,6 +748,7 @@ final class SettingsTab extends Ui {
         nMoonIngress.setChecked(s.notifMoonIngress);
         nVoid.setChecked(s.notifVoid);
         nHour.setChecked(s.notifHour);
+        quietBox.setChecked(s.quietAlerts);
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
         namesSimple.setChecked(s.showNames);
@@ -752,15 +766,25 @@ final class SettingsTab extends Ui {
     }
 
     private void saveAndCheck() {
-        s.zoneId = zoneField.getText().toString().trim();
-        s.timeUnknown = timeUnknownBox.isChecked();
-        if (s.timeUnknown) { s.hour = 12; s.minute = 0; }
-        try {
-            s.recomputeUtc();
-        } catch (Exception e) {
-            Toast.makeText(a, "Unknown time zone “" + s.zoneId + "”. Use a name like Asia/Manila.",
-                    Toast.LENGTH_LONG).show();
+        String chartBefore = chartKey(s);
+        boolean unknown = timeUnknownBox.isChecked();
+        // With no birth chart saved yet, only save one once the date (and the time, or "don't know") is picked.
+        boolean birthReady = s.hasBirth() || (datePicked && (timePicked || unknown));
+        if (!s.hasBirth() && datePicked && !birthReady) {
+            Toast.makeText(a, "Choose your birth time, or tick “I don't know my birth time”.", Toast.LENGTH_LONG).show();
             return;
+        }
+        String zone = zoneField.getText().toString().trim();
+        if (birthReady) {
+            if (!Geo.isZone(zone)) {
+                Toast.makeText(a, "Unknown time zone “" + zone + "”. Use a name like Asia/Manila.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            s.zoneId = zone;
+            s.timeUnknown = unknown;
+            if (s.timeUnknown) { s.hour = 12; s.minute = 0; }
+            s.recomputeUtc();
         }
         double lat = parseOr(latField.getText().toString(), Double.NaN);
         double lon = parseOr(lonField.getText().toString(), Double.NaN);
@@ -793,6 +817,7 @@ final class SettingsTab extends Ui {
         s.notifMoonIngress = nMoonIngress.isChecked();
         s.notifVoid = nVoid.isChecked();
         s.notifHour = nHour.isChecked();
+        s.quietAlerts = quietBox.isChecked();
         s.vocModern = vocSpin.getSelectedItemPosition() == 0;
         s.showNames = namesAdvanced.isChecked();
         if (pendingHerePlace != null) {
@@ -803,6 +828,8 @@ final class SettingsTab extends Ui {
         }
         a.upcomingChanged();      // settings may change the timeline
         s.save(a);
+        // A new chart or new things to track would make every aspect found "new": post them quietly once.
+        if (!chartBefore.equals(chartKey(s))) Notifier.startQuietly(a);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(a);
         else TransitJobService.cancel(a);
@@ -810,6 +837,13 @@ final class SettingsTab extends Ui {
         updateSummaries();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
         a.showTab(MainActivity.TAB_TRANSITS);
+    }
+
+    /** Everything that decides which aspects are found (not how they're shown). */
+    static String chartKey(Settings s) {
+        return s.birthSet + "|" + s.birthUtcMillis + "|" + s.latitude + "|" + s.longitude + "|" + s.timeUnknown + "|"
+                + s.zodiac + "|" + s.ayanamsa + "|" + s.houseSystem + "|" + s.trueNode + "|" + s.aspectMode + "|"
+                + s.includeMoon + "|" + s.includeChiron + "|" + s.minorAspects + "|" + s.orbPersonal + "|" + s.orbOuter;
     }
 
     /** Your natal chart grid (and nakshatras in sidereal mode). */

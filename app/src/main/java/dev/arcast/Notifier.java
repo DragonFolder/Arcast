@@ -72,6 +72,10 @@ public final class Notifier {
         Set<String> nowActive = new HashSet<>();
         Set<String> nowGrouped = new HashSet<>();
         Set<String> allKeys = new HashSet<>();
+        // The first check after setup, or after notifications were turned back on, finds every aspect
+        // already in effect "new". Post them all without sound or pop-ups.
+        // (Phones updated from before 0.30 already have notification state, so they aren't a first check.)
+        boolean firstCheck = !st.getBoolean("seeded", st.contains("grouped"));
 
         Settings s = Settings.load(c);
         boolean houses = s.showHousesInNotif();
@@ -96,9 +100,11 @@ public final class Notifier {
         //    to follow the current grouping, and alerts for aspects no longer tracked are removed.
         java.util.Map<Integer, Long> shownWhen = new java.util.HashMap<>();
         java.util.Map<Integer, String> shownGroup = new java.util.HashMap<>();
+        java.util.Map<Integer, String> shownChannel = new java.util.HashMap<>();
         for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
             shownWhen.put(sbn.getId(), sbn.getNotification().when);
             shownGroup.put(sbn.getId(), sbn.getNotification().getGroup());
+            shownChannel.put(sbn.getId(), sbn.getNotification().getChannelId());
         }
         Set<Integer> keepExact = new HashSet<>();
         long nowMs = System.currentTimeMillis();
@@ -112,9 +118,13 @@ public final class Notifier {
             if (!fresh && !stillShown) continue;
             exactDone.add(key);
             boolean hot = t.isExact();
+            // Loud: on the high-priority Exact channel, with sound and a pop-up. A quiet Exact note
+            // (first check, or a fast planet under Quiet alerts) stays quiet for as long as it's exact.
+            boolean loud = hot && (fresh ? Alerts.exactSounds(s, t, firstCheck)
+                    : CHANNEL_EXACT.equals(shownChannel.get(idHot)));
             long firstShown = fresh ? nowMs : seen;
             long left = Math.max(60_000L, firstShown + 24 * 3600_000L - nowMs);
-            Notification.Builder b = new Notification.Builder(c, hot ? CHANNEL_EXACT : CHANNEL)
+            Notification.Builder b = new Notification.Builder(c, loud ? CHANNEL_EXACT : CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(byNatal ? t.natal : t.transiting,
                             java.util.Collections.singletonList(t))))
                     .setLargeIcon(largeIcon(t, byNatal))
@@ -130,8 +140,9 @@ public final class Notifier {
                     .setOnlyAlertOnce(true)
                     .setTimeoutAfter(left)
                     .setContentIntent(open);
-            if (!hot) {
-                // Moving channels means a new notification; keep it from making a sound.
+            if (!loud) {
+                // Quiet: in its own group with no summary, GROUP_ALERT_SUMMARY keeps it from making a sound.
+                // (Also when it moves channels after exact, which Android treats as a new notification.)
                 b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
             }
             int id = hot ? idHot : idDone;
@@ -184,7 +195,8 @@ public final class Notifier {
                 }
             }
 
-            Notification n = new Notification.Builder(c, CHANNEL)
+            boolean sound = newcomer && Alerts.newAspectSounds(s, firstCheck);
+            Notification.Builder nb = new Notification.Builder(c, CHANNEL)
                     .setSmallIcon(Icon.createWithBitmap(smallIcon(planet, list)))
                     .setLargeIcon(largeIcon(top, byNatal))
                     .setSubText(allSky ? "In the sky" : null)
@@ -194,7 +206,7 @@ public final class Notifier {
                     .setColor(aspectColor(top.aspect))
                     .setOngoing(true)
                     // Alert when this planet first appears or picks up a new aspect; otherwise stay quiet.
-                    .setOnlyAlertOnce(!newcomer)
+                    .setOnlyAlertOnce(!sound)
                     .setShowWhen(false)
                     // Each notification is its own group. Without one, Android bundles 4+ notifications
                     // from an app under a summary whose status-bar icon is frozen at the first child's
@@ -204,9 +216,11 @@ public final class Notifier {
                     // so give the first group the latest time to keep our order in the shade.
                     .setWhen(now - rank * 1000L)
                     .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
-                    .setContentIntent(open)
-                    .build();
-            posts.add(new Object[]{gkey.hashCode(), n});
+                    .setContentIntent(open);
+            // No sound unless it should alert. setOnlyAlertOnce alone isn't enough: a notification Android
+            // isn't showing yet (say, notifications were just allowed) would still sound as a new post.
+            if (!sound) nb.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+            posts.add(new Object[]{gkey.hashCode(), nb.build()});
         }
         // Post the quietest group first and the busiest last. Some phones (Samsung One UI) show only
         // the most recently posted notification's icon per app in the status bar, so the busiest
@@ -219,8 +233,11 @@ public final class Notifier {
         }
         SkyNotifier.scheduleWake(c, wake);
         exactDone.retainAll(allKeys);
+        // While Android blocks Arcast's notifications nothing was shown, so the quiet first check
+        // (Exact notes included) waits until they're allowed.
+        boolean seeded = !firstCheck || nm.areNotificationsEnabled();
         st.edit().putStringSet("active", nowActive).putStringSet("grouped", nowGrouped)
-                .putStringSet("exact", exactDone).apply();
+                .putStringSet("exact", seeded ? exactDone : new HashSet<>()).putBoolean("seeded", seeded).apply();
     }
 
     /**
@@ -239,6 +256,14 @@ public final class Notifier {
         p.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14, dm));
         if (title) p.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         return s -> p.measureText(s) <= budgetPx;
+    }
+
+    /**
+     * The next check posts quietly, as on the first check after setup. For when the chart or what's
+     * tracked changes, which would otherwise make every aspect found under the new chart "new".
+     */
+    static void startQuietly(Context c) {
+        c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().putBoolean("seeded", false).apply();
     }
 
     public static void clearAll(Context c) {

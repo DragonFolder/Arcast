@@ -77,6 +77,7 @@ public final class Settings {
         notifSlowIngress = level == NOTIFY_BALANCED;
         notifStations = true;
         notifEclipses = true;
+        quietAlerts = level == NOTIFY_QUIET;
         notifQuarters = notifFastIngress = notifMoonIngress = notifVoid = notifHour = false;
     }
 
@@ -85,8 +86,8 @@ public final class Settings {
         if (!enabled) return NOTIFY_NONE;
         boolean frequentOff = !notifQuarters && !notifFastIngress && !notifMoonIngress && !notifVoid && !notifHour;
         if (frequentOff && notifStations && notifEclipses) {
-            if (notifyOrb == 2 && !notifLunations && !notifSlowIngress) return NOTIFY_QUIET;
-            if (notifyOrb == 0 && notifLunations && notifSlowIngress) return NOTIFY_BALANCED;
+            if (notifyOrb == 2 && !notifLunations && !notifSlowIngress && quietAlerts) return NOTIFY_QUIET;
+            if (notifyOrb == 0 && notifLunations && notifSlowIngress && !quietAlerts) return NOTIFY_BALANCED;
         }
         return NOTIFY_CUSTOM;
     }
@@ -109,6 +110,12 @@ public final class Settings {
     public boolean notifMoonIngress = false; // every 2–3 days
     public boolean notifVoid = false;        // void-of-course Moon: every 2–3 days, ongoing while void
     public boolean notifHour = false;        // planetary hour: changes every hour
+    /**
+     * Quiet alerts: only exact aspects from Mars and slower planets make a sound. New aspects
+     * and the Sun's, Mercury's, Venus's and the Moon's exact moments still show, silently.
+     * Part of the Quiet preset.
+     */
+    public boolean quietAlerts = false;
     public boolean vocModern = true;         // void of course counts Uranus–Pluto too
     /** The home-screen widget shows the planetary hour next to a live clock (needs a location). */
     public boolean widgetHour = true;
@@ -204,6 +211,9 @@ public final class Settings {
         s.notifVoid = p.getBoolean("nVoid", false);
         s.notifHour = p.getBoolean("nHour", false);
         s.vocModern = p.getBoolean("vocModern", true);
+        // Before 0.30 Quiet had no setting of its own: people already on the Quiet preset get it on.
+        s.quietAlerts = p.contains("quietAlerts") ? p.getBoolean("quietAlerts", false)
+                : s.notifyOrb == 2 && !s.notifLunations && !s.notifSlowIngress;
         s.widgetHour = p.getBoolean("widgetHour", true);
         s.hereLat = Double.longBitsToDouble(p.getLong("hereLat", Double.doubleToLongBits(Double.NaN)));
         s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
@@ -261,6 +271,7 @@ public final class Settings {
                 .putBoolean("nVoid", notifVoid)
                 .putBoolean("nHour", notifHour)
                 .putBoolean("vocModern", vocModern)
+                .putBoolean("quietAlerts", quietAlerts)
                 .putBoolean("widgetHour", widgetHour)
                 .putLong("hereLat", Double.doubleToLongBits(hereLat))
                 .putLong("hereLon", Double.doubleToLongBits(hereLon))

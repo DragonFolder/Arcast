@@ -29,7 +29,7 @@ final class SetupFlow extends Ui {
     private static final int NOTIFY_QUIET = 0, NOTIFY_BALANCED = 1, NOTIFY_NONE = 2;
 
     private int step = 0;
-    private boolean datePicked;
+    private boolean datePicked, timePicked;
     private int style = STYLE_WESTERN, notify = NOTIFY_BALANCED;
     private final Runnable onDone;
 
@@ -149,7 +149,7 @@ final class SetupFlow extends Ui {
             s.year = y; s.month = m + 1; s.day = d; datePicked = true; fillDateTime();
         }, s.year, s.month - 1, s.day).show());
         timeBtn.setOnClickListener(v -> new TimePickerDialog(a, (picker, h, mi) -> {
-            s.hour = h; s.minute = mi; fillDateTime();
+            s.hour = h; s.minute = mi; timePicked = true; fillDateTime();
         }, s.hour, s.minute, true).show());
 
         caption(body, "Birthplace (city or town)");
@@ -175,7 +175,9 @@ final class SetupFlow extends Ui {
     private void fillDateTime() {
         dateBtn.setText(datePicked || s.birthSet
                 ? String.format(Locale.US, "%04d-%02d-%02d", s.year, s.month, s.day) : "Choose your birth date");
-        timeBtn.setText(String.format(Locale.US, "%02d:%02d", s.hour, s.minute));
+        // Like the date: no 12:00 that looks chosen when it isn't.
+        timeBtn.setText(timePicked || s.birthSet
+                ? String.format(Locale.US, "%02d:%02d", s.hour, s.minute) : "Choose your birth time");
     }
 
     private void findPlace() {
@@ -219,6 +221,10 @@ final class SetupFlow extends Ui {
     private boolean saveBirth() {
         if (!datePicked && !s.birthSet) {
             Toast.makeText(a, "Choose your birth date first.", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (!timePicked && !s.birthSet && !unknownTime.isChecked()) {
+            Toast.makeText(a, "Choose your birth time, or tick “I don't know my birth time”.", Toast.LENGTH_LONG).show();
             return false;
         }
         String zone = zoneField.getText().toString().trim();

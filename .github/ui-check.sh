@@ -163,19 +163,26 @@ widget_on lunar-eclipse 022110002027.00    # the morning after the 20 Feb 2027 l
 adb shell settings put global auto_time 1
 adb unroot; sleep 3; adb wait-for-device
 
-# ---- First-run setup, from a fresh install ----
+# ---- First-run setup, from a fresh install (notifications not allowed yet, as on a new phone) ----
 adb shell pm clear $PKG
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS
 adb shell am start -n $PKG/.MainActivity
 shot setup-welcome 4
 tap_text "Get started"; shot setup-birth 2
 tap_text "Choose your birth date"; sleep 2; tap_text "OK"; sleep 1
+tap_text "Next"; shot setup-needs-time 1          # no time picked yet: Next asks for it
+tap_text "Choose your birth time"; sleep 2; tap_text "OK"; sleep 1
 tap_text "e.g. Quezon City, Philippines"; adb shell input text "Cebu%sCity"; adb shell input keyevent KEYCODE_BACK
 tap_text "Find"; shot setup-birth-place 10
 tap_text "Next"; shot setup-style 2
 tap_text "Vedic (Jyotish)"; shot setup-style-vedic 1
 tap_text "Next"; shot setup-notifications 2
-tap_text "Finish"; shot after-setup 6
+tap_text "Finish"; shot after-setup 6           # Arcast explains notifications before Android asks
+tap_text "Not now"; shot notif-banner 2        # blocked: the banner with Turn on
+tap_text "Turn on"; shot permission-dialog 3
+tap_text "Allow"; shot after-allow 1           # the first check: no pop-up or sound
+adb shell dumpsys notification --noredact > shots/notifications-first-check.txt
+shade_shots first-check
 tap_text "Settings"; shot settings-after-setup 2
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d -s AndroidRuntime:E > shots/errors.txt

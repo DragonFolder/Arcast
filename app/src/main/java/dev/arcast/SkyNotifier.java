@@ -107,7 +107,8 @@ public final class SkyNotifier {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         SharedPreferences st = c.getSharedPreferences(STATE, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
-        long last = st.getLong("lastCheck", now - HOUR);
+        // The very first check (after setup) starts from now, so it doesn't announce events that already happened.
+        long last = st.getLong("lastCheck", now);
         if (now - last > 2 * DAY) last = now - 2 * DAY;     // after a long gap, don't flood
         Set<String> done = new HashSet<>(st.getStringSet("done", new HashSet<>()));
         long wake = Long.MAX_VALUE;
