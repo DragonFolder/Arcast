@@ -409,8 +409,8 @@ final class SettingsTab extends Ui {
         });
         wg.addView(widgetHourBox);
         widgetAngelBox = new CheckBox(a);
-        widgetAngelBox.setText("Clock glows on angel numbers: 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and 12:34 "
-                + "(and 22:22 on a 24-hour clock)");
+        widgetAngelBox.setText("Clock glows on angel numbers: 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and 12:34, "
+                + "AM and PM (on a 24-hour clock 13:11 glows as 1:11 PM, and 22:22 glows too)");
         widgetAngelBox.setChecked(s.widgetAngel);
         widgetAngelBox.setOnCheckedChangeListener((v, on) -> {
             s.widgetAngel = on;
