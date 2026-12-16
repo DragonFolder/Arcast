@@ -56,6 +56,25 @@ public final class TransitEngine {
         }
 
         /** The moving planet alone, e.g. "♄4♈" or "♃9♌℞". */
+        /** The aspected point alone (natal point, or the other sky planet), e.g. "♂11♑". */
+        public String otherPoint(boolean withHouses) {
+            return point(natal, otherLon, houseB, otherRetro, withHouses);
+        }
+
+        /** One line for a natal point's grouped notification, e.g. "□ ♄4♈  Saturn square · applying". */
+        public String lineFromMover(boolean withHouses) {
+            return ASPECT_GLYPHS[aspect] + " " + point(transiting, transitLon, houseA, retro, withHouses) + "  "
+                    + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "") + " " + ASPECT_NAMES[aspect] + " · "
+                    + (isExact() ? "exact now" : applying ? "applying" : "separating")
+                    + (sky ? " (in the sky)" : "");
+        }
+
+        /** The aspect seen from the aspected point, for rows grouped under it: "□  square from ♄ Saturn ℞". */
+        public String fromMoverTitle() {
+            return ASPECT_GLYPHS[aspect] + "  " + ASPECT_NAMES[aspect] + " from " + (sky ? "" : "transiting ")
+                    + Ephemeris.GLYPHS[transiting] + " " + Ephemeris.NAMES[transiting] + (retro ? " " + RETRO : "");
+        }
+
         public String movingPoint(boolean withHouses) {
             return point(transiting, transitLon, houseA, retro, withHouses);
         }
@@ -304,5 +323,30 @@ public final class TransitEngine {
         if (transiting == Ephemeris.SUN || transiting == Ephemeris.MERCURY
                 || transiting == Ephemeris.VENUS) return 0.15;
         return 0.1;
+    }
+
+    /**
+     * Groups aspects by transiting planet, or by the aspected point (natal or sky planet).
+     * Groups with the most aspects come first; ties go to the group with the tightest orb.
+     * Within a group the input order (tightest first) is kept.
+     */
+    public static List<List<Transit>> group(List<Transit> list, boolean byNatal) {
+        java.util.LinkedHashMap<Integer, List<Transit>> m = new java.util.LinkedHashMap<>();
+        for (Transit t : list) {
+            int key = byNatal ? (t.sky ? 100 : 0) + t.natal : t.transiting;
+            List<Transit> g = m.get(key);
+            if (g == null) { g = new ArrayList<>(); m.put(key, g); }
+            g.add(t);
+        }
+        List<List<Transit>> out = new ArrayList<>(m.values());
+        out.sort((a, b) -> a.size() != b.size() ? b.size() - a.size()
+                : Double.compare(minOrb(a), minOrb(b)));
+        return out;
+    }
+
+    private static double minOrb(List<Transit> g) {
+        double m = Double.MAX_VALUE;
+        for (Transit t : g) m = Math.min(m, t.orb);
+        return m;
     }
 }

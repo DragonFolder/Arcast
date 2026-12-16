@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private Switch enabledSwitch;
     private CheckBox housesBox, chironBox, minorBox;
     private TextView nakNow, nakNatal;
-    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
+    private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin, groupSpin;
     private Section secBirth, secStyle, secTrack, secNotif;
     private boolean housesTouched;
 
@@ -482,11 +482,15 @@ public class MainActivity extends Activity {
                 + "Exact alerts always come through.", 12);
         notifyHint.setAlpha(0.65f);
         nt.addView(notifyHint);
+        caption(nt, "Group aspects by (notifications and the Transits tab)");
+        groupSpin = spinner(Settings.GROUP_LABELS);
+        nt.addView(groupSpin);
         housesBox = new CheckBox(this);
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
         nt.addView(housesBox);
-        TextView legend = text("One status-bar icon per moving planet. Its corner shows the aspect, "
+        TextView legend = text("One status-bar icon per group (moving planet or natal point), the busiest first. "
+                + "Its corner shows the aspect, "
                 + "or when it makes several: ● all hard  ○ all soft  ◐ mixed  ⊙ conjunctions/quincunxes only. "
                 + "The Moon only sends exact alerts.", 12);
         legend.setAlpha(0.65f);
@@ -519,7 +523,9 @@ public class MainActivity extends Activity {
                 + (s.minorAspects ? " · minor aspects" : "")
                 + String.format(Locale.US, " · orbs %s° / %s°", trim(s.orbPersonal), trim(s.orbOuter)));
         secNotif.summary.setText(!s.enabled ? "Off"
-                : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb] + (s.showHousesInNotif() ? " · houses" : ""));
+                : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb]
+                + (s.groupBy == Settings.GROUP_NATAL ? " · by natal point" : " · by transiting planet")
+                + (s.showHousesInNotif() ? " · houses" : ""));
     }
 
     private static String trim(double v) {
@@ -629,6 +635,7 @@ public class MainActivity extends Activity {
         decanSpin.setSelection(s.decans);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
         notifySpin.setSelection(s.notifyOrb);
+        groupSpin.setSelection(s.groupBy);
         updateAyanamsaEnabled();
         updateSummaries();
     }
@@ -668,6 +675,7 @@ public class MainActivity extends Activity {
         s.decans = decanSpin.getSelectedItemPosition();
         s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
         s.notifyOrb = notifySpin.getSelectedItemPosition();
+        s.groupBy = groupSpin.getSelectedItemPosition();
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
@@ -696,16 +704,11 @@ public class MainActivity extends Activity {
                 t.setAlpha(0.8f);
                 aspectList.addView(t);
             }
-            // One group per moving planet, groups ordered by their tightest aspect
-            java.util.LinkedHashMap<Integer, List<TransitEngine.Transit>> groups = new java.util.LinkedHashMap<>();
-            for (TransitEngine.Transit t : list) {
-                List<TransitEngine.Transit> g = groups.get(t.transiting);
-                if (g == null) { g = new ArrayList<>(); groups.put(t.transiting, g); }
-                g.add(t);
-            }
-            for (List<TransitEngine.Transit> g : groups.values()) {
-                aspectList.addView(groupHeader(g));
-                for (TransitEngine.Transit t : g) aspectList.addView(aspectRow(t));
+            // Same grouping and order as the notifications: most aspects first, then tightest orb
+            boolean byNatal = s.groupBy == Settings.GROUP_NATAL;
+            for (List<TransitEngine.Transit> g : TransitEngine.group(list, byNatal)) {
+                aspectList.addView(groupHeader(g, byNatal));
+                for (TransitEngine.Transit t : g) aspectList.addView(aspectRow(t, byNatal));
             }
         }
 
@@ -766,29 +769,36 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Header for one moving planet: "♄ Saturn ℞ · 12°♓03′ · 4th house" with the balance badge and count. */
-    private View groupHeader(List<TransitEngine.Transit> g) {
+    /**
+     * Header for one group: the moving planet ("♄ Saturn ℞ · 12°♓03′ · 4th house") or the aspected
+     * point ("natal ♂ Mars · 3°♑20′ · 11th house"), with the balance badge and the aspect count.
+     */
+    private View groupHeader(List<TransitEngine.Transit> g, boolean byNatal) {
         TransitEngine.Transit top = g.get(0);
-        LinearLayout r = row();
-        r.setPadding(0, dp(12), 0, dp(2));
-        String pos = cell(top.transiting, top.transitLon, top.retro);
-        TextView name = text(Ephemeris.GLYPHS[top.transiting].replace("\uFE0E", "") + " "
-                + Ephemeris.NAMES[top.transiting] + (top.retro ? " " + TransitEngine.RETRO : ""), 17);
+        int body = byNatal ? top.natal : top.transiting;
+        double lon = byNatal ? top.otherLon : top.transitLon;
+        boolean r = byNatal ? top.otherRetro : top.retro;
+        int house = byNatal ? top.houseB : top.houseA;
+        LinearLayout row = row();
+        row.setPadding(0, dp(12), 0, dp(2));
+        TextView name = text((byNatal && !top.sky ? "natal " : "") + Ephemeris.GLYPHS[body].replace("\uFE0E", "") + " "
+                + Ephemeris.NAMES[body] + (r ? " " + TransitEngine.RETRO : ""), 17);
         name.setTypeface(Typeface.DEFAULT_BOLD);
-        r.addView(name);
+        row.addView(name);
+        String pos = cell(body, lon, r);
         TextView where = text("  " + pos.substring(pos.indexOf(' ') + 1).replace(" " + TransitEngine.RETRO, "")
-                + (top.houseA > 0 ? " · " + Ephemeris.ordinal(top.houseA) + " house" : "")
-                + (s.decans == Ephemeris.DECANS_OFF ? "" : " · " + Ephemeris.decanLabel(top.transitLon, s.decans)), 13);
+                + (house > 0 ? " · " + Ephemeris.ordinal(house) + " house" : "")
+                + (s.decans == Ephemeris.DECANS_OFF ? "" : " · " + Ephemeris.decanLabel(lon, s.decans)), 13);
         where.setAlpha(0.65f);
-        r.addView(where, weight1());
+        row.addView(where, weight1());
         TextView badge = text(Notifier.balanceSymbol(g) + " " + g.size(), 15);
         badge.setTextColor(ACCENT);
-        r.addView(badge);
-        return r;
+        row.addView(badge);
+        return row;
     }
 
     /** One aspect: colored bar on the left, title and detail on the right. */
-    private View aspectRow(TransitEngine.Transit t) {
+    private View aspectRow(TransitEngine.Transit t, boolean byNatal) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -802,7 +812,7 @@ public class MainActivity extends Activity {
 
         LinearLayout col = column();
         col.setPadding(dp(12), dp(2), 0, dp(2));
-        TextView title = text(t.aspectTitle(), 16);
+        TextView title = text(byNatal ? t.fromMoverTitle() : t.aspectTitle(), 16);
         col.addView(title);
         String sub = (t.isExact() ? "Exact now · " : "") + t.detail()
                 + (s.aspectMode == Settings.MODE_BOTH ? (t.sky ? " · sky" : " · natal") : "");

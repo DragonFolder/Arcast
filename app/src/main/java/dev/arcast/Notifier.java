@@ -102,21 +102,22 @@ public final class Notifier {
             }
         }
 
-        // 2) Ongoing notifications grouped by moving planet: no Moon, only within the notification orb.
-        Map<Integer, List<TransitEngine.Transit>> groups = new LinkedHashMap<>();
+        // 2) Ongoing notifications, one per group (moving planet or aspected point): no Moon, only within
+        //    the notification orb. Most aspects first, ties broken by the tightest orb.
+        boolean byNatal = s.groupBy == Settings.GROUP_NATAL;
+        List<TransitEngine.Transit> shown = new ArrayList<>();
         for (TransitEngine.Transit t : transits) {
             if (involvesMoon(t)) continue;
             if (t.orb > t.maxOrb * fraction && !t.isExact()) continue;
-            List<TransitEngine.Transit> g = groups.get(t.transiting);
-            if (g == null) { g = new ArrayList<>(); groups.put(t.transiting, g); }
-            g.add(t);
+            shown.add(t);
         }
 
         int rank = 0;
-        for (Map.Entry<Integer, List<TransitEngine.Transit>> e : groups.entrySet()) {
-            List<TransitEngine.Transit> list = e.getValue();
+        long now = System.currentTimeMillis();
+        for (List<TransitEngine.Transit> list : TransitEngine.group(shown, byNatal)) {
             TransitEngine.Transit top = list.get(0);
-            String gkey = "g" + e.getKey();
+            int planet = byNatal ? top.natal : top.transiting;
+            String gkey = byNatal ? (top.sky ? "q" : "p") + top.natal : "g" + top.transiting;
             nowActive.add(gkey);
             boolean newcomer = false;
             boolean allSky = true;
@@ -133,16 +134,17 @@ public final class Notifier {
                 text = (top.isExact() ? "Exact now · " : "") + top.sentence();
                 more.append(text).append("\n").append(top.positions());
             } else {
-                title = top.movingPoint(houses) + " · " + list.size() + " aspects";
+                title = (byNatal ? (top.sky ? "" : "natal ") + top.otherPoint(houses) : top.movingPoint(houses))
+                        + " · " + list.size() + " aspects";
                 text = top.sentence() + ", +" + (list.size() - 1) + " more";
                 for (TransitEngine.Transit t : list) {
                     if (more.length() > 0) more.append("\n");
-                    more.append(t.line(houses));
+                    more.append(byNatal ? t.lineFromMover(houses) : t.line(houses));
                 }
             }
 
             Notification n = new Notification.Builder(c, CHANNEL)
-                    .setSmallIcon(Icon.createWithBitmap(smallIcon(e.getKey(), list)))
+                    .setSmallIcon(Icon.createWithBitmap(smallIcon(planet, list)))
                     .setLargeIcon(largeIcon(top))
                     .setSubText(allSky ? "In the sky" : null)
                     .setContentTitle(title)
@@ -153,6 +155,9 @@ public final class Notifier {
                     // Alert when this planet first appears or picks up a new aspect; otherwise stay quiet.
                     .setOnlyAlertOnce(!newcomer)
                     .setShowWhen(false)
+                    // Android ranks same-importance notifications by this time, newest on top,
+                    // so give the first group the latest time to keep our order in the shade.
+                    .setWhen(now - rank * 1000L)
                     .setSortKey(String.format(java.util.Locale.US, "%03d", rank++))
                     .setContentIntent(open)
                     .build();
