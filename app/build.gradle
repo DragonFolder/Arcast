@@ -10,8 +10,8 @@ android {
         applicationId 'dev.arcast'
         minSdk 26
         targetSdk 34
-        versionCode 23
-        versionName '0.22'
+        versionCode 24
+        versionName '0.23'
     }
 
     // One fixed signing key for every build. Android only installs an update over an existing
@@ -38,9 +38,17 @@ android {
         }
     }
 
+    testOptions {
+        // Unit tests run on the JVM; Android calls that aren't needed return defaults instead of failing.
+        unitTests.returnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-// No dependencies: pure Android framework + built-in ephemeris.
+// No app dependencies: pure Android framework + built-in ephemeris. JUnit is only for the tests.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

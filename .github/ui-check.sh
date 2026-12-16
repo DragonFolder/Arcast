@@ -1,0 +1,92 @@
+#!/bin/bash
+# Runs on the GitHub emulator: installs Arcast with a sample birth chart, walks through the
+# tabs and the notification shade, and saves screenshots plus logs into ./shots.
+set -x
+mkdir -p shots
+PKG=dev.arcast
+n=0
+shot() {                     # shot <name>: screenshot to shots/NN-name.png
+  n=$((n + 1))
+  sleep "${2:-2}"
+  adb exec-out screencap -p > "shots/$(printf %02d $n)-$1.png"
+}
+tap_text() {                 # tap the first on-screen element whose text is exactly $1
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null
+  python3 - "$1" <<'EOF' | xargs -r adb shell input tap
+import re, sys
+xml = open('/tmp/ui.xml', encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    if m.group(1) == sys.argv[1]:
+        x1, y1, x2, y2 = map(int, m.groups()[1:])
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+EOF
+}
+swipe_up() { adb shell input swipe 540 1700 540 600 400; }
+
+adb install -r Arcast.apk
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+
+# Sample chart (not a real person): 15 Jun 1990, 12:00 in Manila
+bits() { python3 -c "import struct,sys; print(struct.unpack('<q', struct.pack('<d', float(sys.argv[1])))[0])" "$1"; }
+cat > /tmp/arcast.xml <<EOF
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="year" value="1990" />
+    <int name="month" value="6" />
+    <int name="day" value="15" />
+    <int name="hour" value="12" />
+    <int name="minute" value="0" />
+    <string name="zone">Asia/Manila</string>
+    <boolean name="birthSet" value="true" />
+    <long name="birthUtc" value="645422400000" />
+    <long name="lat" value="$(bits 14.5995)" />
+    <long name="lon" value="$(bits 120.9842)" />
+    <string name="place">Manila, Philippines</string>
+    <boolean name="chiron" value="true" />
+    <boolean name="nVoid" value="true" />
+    <boolean name="nHour" value="true" />
+    <int name="decans" value="1" />
+</map>
+EOF
+adb push /tmp/arcast.xml /data/local/tmp/arcast.xml
+adb shell chmod 644 /data/local/tmp/arcast.xml
+adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/arcast.xml shared_prefs/arcast.xml'"
+
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity
+shot transits 6
+swipe_up; shot transits-lower
+swipe_up; shot transits-bottom
+
+# Note dialog: tap the first "add a note" link
+tap_text "✎ add a note"; shot note-dialog
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+tap_text "Upcoming"; shot upcoming 10
+swipe_up; shot upcoming-lower
+tap_text "Sky"; shot upcoming-sky 2
+tap_text "My transits"; shot upcoming-mine 2
+
+tap_text "Chart"; shot chart-wheel 3
+tap_text "Grid"; shot chart-grid 2
+adb shell input swipe 900 1000 200 1000 300; shot chart-grid-scrolled 2
+tap_text "Wheel"; sleep 1
+
+tap_text "Settings"; shot settings 2
+tap_text "Your birth chart"; shot settings-birth 2
+tap_text "Your birth chart"
+tap_text "Sky timing"; shot settings-timing 2
+tap_text "Sky timing"
+tap_text "Notifications"; swipe_up; shot settings-notifications 2
+swipe_up; shot settings-notifications-lower 2
+
+adb shell cmd statusbar expand-notifications
+shot shade 3
+adb shell cmd statusbar collapse
+
+adb shell dumpsys notification --noredact > shots/notifications.txt
+adb logcat -d -b crash > shots/crash.txt
+adb logcat -d -s AndroidRuntime:E > shots/errors.txt
+exit 0
