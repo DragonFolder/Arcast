@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Arcast</string>
+    <string name="widget_label">Arcast forecast</string>
+    <string name="widget_description">Your transits in effect now, when each goes exact or ends, and what\'s coming this week.</string>
 </resources>

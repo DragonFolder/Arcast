@@ -47,7 +47,8 @@ final class SettingsTab extends Ui {
     private CheckBox housesBox, chironBox, minorBox;
     private TextView nakNatal;
     private Spinner zodiacSpin, ayanamsaSpin, houseSpin, nodeSpin, notifySpin, decanSpin;
-    private Section secBirth, secStyle, secTrack, secNotif, secTiming;
+    private Section secBirth, secStyle, secTrack, secNotif, secTiming, secWidget;
+    private FrameLayout widgetPreview;
     private boolean housesTouched;
     // Sky timing
     private EditText hereField;
@@ -67,6 +68,11 @@ final class SettingsTab extends Ui {
     }
 
     private Section collapsible(LinearLayout root, String title, boolean open) {
+        return collapsible(root, title, open, null);
+    }
+
+    /** onOpen runs each time the section is opened (e.g. to draw something only when it's seen). */
+    private Section collapsible(LinearLayout root, String title, boolean open, Runnable onOpen) {
         Section sec = new Section();
         LinearLayout header = column();
         header.setPadding(0, dp(14), 0, dp(10));
@@ -92,6 +98,7 @@ final class SettingsTab extends Ui {
             boolean nowOpen = sec.body.getVisibility() != View.VISIBLE;
             sec.body.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
             chevron.setText(nowOpen ? "▾" : "▸");
+            if (nowOpen && onOpen != null) onOpen.run();
         });
         View divider = new View(a);
         divider.setBackgroundColor(Color.argb(0x30, 0x88, 0x88, 0x88));
@@ -323,6 +330,24 @@ final class SettingsTab extends Ui {
         legend.setPadding(0, dp(8), 0, 0);
         nt.addView(legend);
 
+        // ===== 6. Home-screen widget =====
+        secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
+        LinearLayout wg = secWidget.body;
+        TextView widgetHint = text("Your transits in effect now, when each goes exact or ends, and what's coming "
+                + "this week, like a weather forecast. It refreshes about every 30 minutes, and whenever you open the app.", 13);
+        widgetHint.setAlpha(0.75f);
+        widgetHint.setPadding(0, dp(4), 0, dp(10));
+        wg.addView(widgetHint);
+        widgetPreview = new FrameLayout(a);
+        wg.addView(widgetPreview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)));
+        Button addWidget = new Button(a);
+        addWidget.setText("Add Arcast widget");
+        addWidget.setOnClickListener(v -> pinWidget());
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.topMargin = dp(10);
+        wg.addView(addWidget, wlp);
+
         // Save stays pinned under the scrolling settings.
         Button save = new Button(a);
         save.setText("Save");
@@ -354,6 +379,45 @@ final class SettingsTab extends Ui {
                 : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb]
                 + (s.groupBy == Settings.GROUP_NATAL ? " · by natal point" : " · by transiting planet")
                 + (s.showHousesInNotif() ? " · houses" : ""));
+        int widgets = widgetCount();
+        secWidget.summary.setText(widgets == 0 ? "Not on your home screen yet"
+                : widgets == 1 ? "On your home screen" : widgets + " on your home screen");
+    }
+
+    private int widgetCount() {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(a);
+        if (m == null) return 0;
+        int[] ids = m.getAppWidgetIds(new android.content.ComponentName(a, ArcastWidget.class));
+        return ids == null ? 0 : ids.length;
+    }
+
+    /** Draws the widget as it looks right now (same views as on the home screen), off the main thread. */
+    private void showWidgetPreview() {
+        if (widgetPreview == null) return;
+        final Settings snap = Settings.load(a);
+        final ArcastWidget.Fit fit = ArcastWidget.fit(196);
+        new Thread(() -> {
+            Forecast f = Forecast.make(snap, System.currentTimeMillis(), fit.rows);
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                widgetPreview.removeAllViews();
+                try {
+                    widgetPreview.addView(ArcastWidget.views(a, f, fit).apply(a, widgetPreview));
+                } catch (RuntimeException e) {
+                    widgetPreview.addView(text("Preview not available.", 13));
+                }
+            });
+        }).start();
+    }
+
+    /** Asks the launcher to put the widget on the home screen (Android 8+, if the launcher supports it). */
+    private void pinWidget() {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(a);
+        if (m != null && m.isRequestPinAppWidgetSupported()) {
+            m.requestPinAppWidget(new android.content.ComponentName(a, ArcastWidget.class), null, null);
+        } else {
+            Toast.makeText(a, "Long-press your home screen, tap Widgets, and look for Arcast.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private static String trim(double v) {
@@ -578,6 +642,7 @@ final class SettingsTab extends Ui {
 
     /** Your natal chart grid (and nakshatras in sidereal mode). */
     void refresh(long now) {
+        if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
         boolean sidereal = s.zodiac == Settings.SIDEREAL;
         if (s.hasBirth()) {
             double[] natal = TransitEngine.natalPoints(s);

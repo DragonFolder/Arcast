@@ -9,7 +9,7 @@ import android.content.Context;
 
 import java.util.List;
 
-/** Periodic background check (every ~30 min) that refreshes the transit notifications. */
+/** Periodic background check (every ~30 min) that refreshes the transit notifications and the widget. */
 public class TransitJobService extends JobService {
     private static final int JOB_ID = 4201;
     private static final long PERIOD_MS = 30 * 60 * 1000L;
@@ -19,6 +19,7 @@ public class TransitJobService extends JobService {
         List<TransitEngine.Transit> list = TransitEngine.find(s, System.currentTimeMillis());
         if (s.enabled && s.canRun()) Notifier.update(c, list);
         else Notifier.clearAll(c);
+        ArcastWidget.requestUpdate(c);
         return list;
     }
 

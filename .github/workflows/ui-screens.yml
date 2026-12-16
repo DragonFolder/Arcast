@@ -8,6 +8,10 @@ on:
     workflows: [Build APK]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      apk_branch:
+        description: "Branch holding the APK to test (apk = main's build, apk-preview = another branch's)"
+        default: apk
 
 permissions:
   contents: write
@@ -23,7 +27,17 @@ jobs:
           fetch-depth: 1
       - name: Get the latest APK
         run: |
-          git fetch -q origin apk
+          # main's builds are on "apk" and their screens go to "screens"; other branches' builds are
+          # on "apk-preview" and their screens go to "screens-preview".
+          APK_BRANCH="${{ inputs.apk_branch }}"
+          if [ -z "$APK_BRANCH" ]; then
+            APK_BRANCH=apk
+            if [ "${{ github.event.workflow_run.head_branch }}" != "main" ]; then APK_BRANCH=apk-preview; fi
+          fi
+          SCREENS_BRANCH=screens
+          if [ "$APK_BRANCH" != "apk" ]; then SCREENS_BRANCH=screens-preview; fi
+          echo "SCREENS_BRANCH=$SCREENS_BRANCH" >> "$GITHUB_ENV"
+          git fetch -q origin "$APK_BRANCH"
           git show FETCH_HEAD:Arcast.apk > Arcast.apk
           git log -1 --format=%s FETCH_HEAD | tee apk-source.txt
       - name: Enable KVM
@@ -40,14 +54,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash .github/ui-check.sh
-      - name: Keep the screenshots on the "screens" branch
+      - name: Keep the screenshots on the "screens" (or "screens-preview") branch
         if: always()
         run: |
           mkdir -p shots
           cp apk-source.txt shots/ || true
           cd shots
-          git init -q -b screens
+          git init -q -b "$SCREENS_BRANCH"
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" \
             commit -q -m "Screens for $(cat apk-source.txt 2>/dev/null || echo unknown)"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" screens
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$SCREENS_BRANCH"

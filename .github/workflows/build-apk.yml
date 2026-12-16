@@ -38,13 +38,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
       # Also keep the latest APK on its own "apk" branch, so it can be fetched with plain git
       # (no browser download). Pushes made with GITHUB_TOKEN don't start another build.
+      # Builds of other branches (started by hand) go to "apk-preview", so "apk" always matches main.
       - name: Publish APK to the apk branch
         run: |
+          TARGET=apk
+          if [ "$GITHUB_REF_NAME" != "main" ]; then TARGET=apk-preview; fi
           mkdir -p /tmp/apk
           cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk/Arcast.apk
           cd /tmp/apk
-          git init -q -b apk
+          git init -q -b "$TARGET"
           git add Arcast.apk
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" \
-            commit -q -m "APK built from ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk
+            commit -q -m "APK built from ${GITHUB_SHA::7} ($GITHUB_REF_NAME)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$TARGET"

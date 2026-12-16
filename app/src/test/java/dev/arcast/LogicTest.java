@@ -1,6 +1,8 @@
 package dev.arcast;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,5 +66,52 @@ public class LogicTest {
             for (int i = 0; i < 7; i++) if (Sky.CHALDEAN[i] == Sky.DAY_RULERS[day]) first = i;
             assertEquals(Sky.DAY_RULERS[(day + 1) % 7], Sky.CHALDEAN[(first + 24) % 7]);
         }
+    }
+
+    /** The widget's "exact …" and "until …" times agree with the Upcoming timeline's. */
+    @Test public void widgetTimingMatchesTheTimeline() {
+        Settings s = new Settings();
+        s.year = 1990; s.month = 6; s.day = 15; s.hour = 12; s.minute = 0;
+        s.zoneId = "Asia/Manila";
+        s.recomputeUtc();
+        s.latitude = 14.5995;
+        s.longitude = 120.9842;
+        long now = java.time.Instant.parse("2026-12-16T04:00:00Z").toEpochMilli();
+        Forecast f = Forecast.make(s, now, 6);
+        assertFalse(f.rows.isEmpty());
+        List<Sky.Event> timeline = Sky.transits(s, now, now + 600 * Forecast.DAY);
+        int checked = 0;
+        for (Forecast.Row r : f.rows) {
+            if (r.t.sky) continue;
+            if (r.exactAt > 0) {
+                assertTrue(r.t.title() + " exact", hasEvent(timeline, r, Sky.TRANSIT_EXACT, r.exactAt));
+                checked++;
+            }
+            if (r.endsAt > 0 && Sky.slow(r.t.transiting)) {
+                assertTrue(r.t.title() + " ends", hasEvent(timeline, r, Sky.TRANSIT_END, r.endsAt));
+                checked++;
+            }
+        }
+        assertTrue(checked > 0);
+        for (Sky.Event e : f.coming) assertTrue(e.time >= now && e.time <= now + Forecast.WEEK);
+    }
+
+    private static boolean hasEvent(List<Sky.Event> timeline, Forecast.Row r, int type, long at) {
+        for (Sky.Event e : timeline) {
+            if (e.type == type && e.body == r.t.transiting && e.aspect == r.t.aspect && e.natal == r.t.natal
+                    && Math.abs(e.time - at) < 5 * 60_000L) return true;
+        }
+        return false;
+    }
+
+    /** How many aspect rows fit in the widget at a given height (dp). */
+    @Test public void widgetRowsFitTheHeight() {
+        ArcastWidget.Fit big = ArcastWidget.fit(196);
+        assertTrue(big.extras);
+        assertEquals(5, big.rows);   // 20 padding + 22 header + 18 conditions + 5 × 22 + 22 "Next" = 192
+        ArcastWidget.Fit small = ArcastWidget.fit(70);
+        assertFalse(small.extras);
+        assertEquals(1, small.rows);
+        assertEquals(ArcastWidget.MAX_ROWS, ArcastWidget.fit(800).rows);
     }
 }

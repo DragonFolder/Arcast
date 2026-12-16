@@ -94,6 +94,18 @@ tap_text "Sky timing"; shot settings-timing 2
 tap_text "Sky timing"
 tap_text "Notifications"; swipe_up; shot settings-notifications 2
 
+# Home-screen widget: its preview in Settings, then pin it and look at the home screen
+swipe_up; swipe_up
+tap_text "Home-screen widget"; swipe_up; shot settings-widget 4
+tap_text "Add Arcast widget"; shot widget-pin-dialog 3
+tap_text "Add to home screen"; tap_text "ADD TO HOME SCREEN"; tap_text "Add"
+sleep 2
+adb shell input keyevent KEYCODE_HOME
+shot home-widget 4
+adb shell dumpsys appwidget > shots/appwidget.txt
+adb shell am start -n $PKG/.MainActivity
+sleep 2
+
 adb shell cmd statusbar expand-notifications
 shot shade 3
 adb shell cmd statusbar collapse

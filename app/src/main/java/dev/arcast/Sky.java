@@ -107,10 +107,10 @@ public final class Sky {
     private static double rev(double x) { x %= 360.0; return x < 0 ? x + 360.0 : x; }
 
     /** A function of time whose sign change marks an event. */
-    private interface F { double at(long t); }
+    interface F { double at(long t); }
 
     /** Bisects a sign change of f between a and b (f(a), f(b) of opposite sign) to ~30 s. */
-    private static long bisect(F f, long a, long b) {
+    static long bisect(F f, long a, long b) {
         double fa = f.at(a);
         while (b - a > 30_000L) {
             long m = (a + b) / 2;
@@ -120,7 +120,7 @@ public final class Sky {
         return (a + b) / 2;
     }
 
-    private static double lonOf(Settings s, int body, long t) {
+    static double lonOf(Settings s, int body, long t) {
         return TransitEngine.skyPoints(s, t)[body];
     }
 
@@ -322,14 +322,14 @@ public final class Sky {
     }
 
     /** Changes sign at the exact aspect, for a signed separation d (−180..180] and aspect angle A. */
-    private static double exactFn(double d, double A) {
+    static double exactFn(double d, double A) {
         if (A == 0) return d;
         if (A == 180) return wrap(d - 180);
         return Math.abs(d) - A;
     }
 
     /** Distance from the exact aspect, in degrees. */
-    private static double orbFn(double d, double A) {
+    static double orbFn(double d, double A) {
         if (A == 0) return Math.abs(d);
         if (A == 180) return 180 - Math.abs(d);
         return Math.abs(Math.abs(d) - A);
