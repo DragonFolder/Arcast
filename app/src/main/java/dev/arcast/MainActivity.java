@@ -37,13 +37,30 @@ import java.util.Locale;
 /** Three tabs: Transits (what's active now), Chart (natal + transit bi-wheel), Settings. */
 public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(0x9C, 0x6A, 0xDE);
-    private static final int TAB_TRANSITS = 0, TAB_CHART = 1, TAB_SETTINGS = 2;
+    private static final int TAB_TRANSITS = 0, TAB_UPCOMING = 1, TAB_CHART = 2, TAB_SETTINGS = 3;
 
     private Settings s;
     private int tab = TAB_TRANSITS;
 
-    private View transitsPage, chartPage, settingsPage;
-    private TextView tabTransits, tabChart, tabSettings;
+    private View transitsPage, upcomingPage, chartPage, settingsPage;
+    private TextView tabTransits, tabUpcoming, tabChart, tabSettings;
+    // Upcoming tab
+    private LinearLayout upcomingList;
+    private TextView[] upcomingSeg;
+    private int upcomingFilter = 0;      // 0 all, 1 sky, 2 your transits
+    private List<Sky.Event> upcoming;
+    private long upcomingAt;
+    // Sky now (Transits tab)
+    private TextView skyNow;
+    // Sky timing settings
+    private EditText hereField;
+    private TextView hereStatus;
+    private Button hereFind;
+    private double pendingHereLat = Double.NaN, pendingHereLon = Double.NaN;
+    private String pendingHerePlace = null;
+    private CheckBox nStations, nEclipses, nLunations, nSlowIngress, nQuarters, nFastIngress, nMoonIngress, nVoid, nHour;
+    private Spinner vocSpin;
+    private Section secTiming;
 
     // Chart tab
     private ChartView chartView;
@@ -129,6 +146,13 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    private CheckBox check(LinearLayout root, String label) {
+        CheckBox b = new CheckBox(this);
+        b.setText(label);
+        root.addView(b);
+        return b;
+    }
+
     private EditText edit(String hint, int inputType) {
         EditText e = new EditText(this);
         e.setHint(hint);
@@ -188,9 +212,12 @@ public class MainActivity extends Activity {
 
         FrameLayout pages = new FrameLayout(this);
         transitsPage = buildTransitsPage();
+        upcomingPage = buildUpcomingPage();
         chartPage = buildChartPage();
         settingsPage = buildSettingsPage();
         pages.addView(transitsPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.addView(upcomingPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pages.addView(chartPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -204,9 +231,11 @@ public class MainActivity extends Activity {
 
         LinearLayout tabs = row();
         tabTransits = tabButton("Transits", TAB_TRANSITS);
+        tabUpcoming = tabButton("Upcoming", TAB_UPCOMING);
         tabChart = tabButton("Chart", TAB_CHART);
         tabSettings = tabButton("Settings", TAB_SETTINGS);
         tabs.addView(tabTransits, weight1());
+        tabs.addView(tabUpcoming, weight1());
         tabs.addView(tabChart, weight1());
         tabs.addView(tabSettings, weight1());
         outer.addView(tabs);
@@ -215,7 +244,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView tabButton(String label, int which) {
-        TextView t = text(label, 15);
+        TextView t = text(label, 14);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(14), 0, dp(14));
         TypedValue tv = new TypedValue();
@@ -230,10 +259,13 @@ public class MainActivity extends Activity {
     private void showTab(int which) {
         tab = which;
         transitsPage.setVisibility(which == TAB_TRANSITS ? View.VISIBLE : View.GONE);
+        upcomingPage.setVisibility(which == TAB_UPCOMING ? View.VISIBLE : View.GONE);
         chartPage.setVisibility(which == TAB_CHART ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(which == TAB_SETTINGS ? View.VISIBLE : View.GONE);
         styleTab(tabTransits, which == TAB_TRANSITS);
+        styleTab(tabUpcoming, which == TAB_UPCOMING);
         styleTab(tabChart, which == TAB_CHART);
+        if (which == TAB_UPCOMING) loadUpcoming(false);
         styleTab(tabSettings, which == TAB_SETTINGS);
     }
 
@@ -287,6 +319,10 @@ public class MainActivity extends Activity {
         root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
 
+        section(root, "Sky now");
+        skyNow = text("", 14);
+        skyNow.setLineSpacing(dp(3), 1f);
+        root.addView(skyNow);
         groupSeg = segmented(root, "By natal point", "By transiting planet", which -> {
             s.groupBy = which == 0 ? Settings.GROUP_NATAL : Settings.GROUP_TRANSITING;
             s.save(this);
@@ -307,6 +343,178 @@ public class MainActivity extends Activity {
         nakNow.setPadding(0, dp(10), 0, 0);
         root.addView(nakNow);
         return scroll;
+    }
+
+    private View buildUpcomingPage() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = column();
+        root.setPadding(dp(20), dp(4), dp(20), dp(20));
+        scroll.addView(root);
+        upcomingSeg = segmented3(root, new String[]{"All", "Sky", "My transits"}, which -> {
+            upcomingFilter = which;
+            styleSegments(upcomingSeg, which);
+            showUpcoming();
+        });
+        TextView hint = text("Next 60 days. Slow planets show when a transit comes into orb, goes exact and "
+                + "leaves orb; the Sun to Mars show only the exact day.", 12);
+        hint.setAlpha(0.6f);
+        hint.setPadding(0, dp(6), 0, dp(4));
+        root.addView(hint);
+        upcomingList = column();
+        root.addView(upcomingList);
+        return scroll;
+    }
+
+    /** Three-option toggle, same look as segmented(). */
+    private TextView[] segmented3(LinearLayout root, String[] labels, java.util.function.IntConsumer onPick) {
+        LinearLayout box = row();
+        box.setPadding(dp(3), dp(3), dp(3), dp(3));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.argb(0x60, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        box.setBackground(bg);
+        TextView[] out = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            TextView t = text(labels[i], 14);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(6), dp(7), dp(6), dp(7));
+            final int which = i;
+            t.setOnClickListener(v -> onPick.accept(which));
+            box.addView(t, weight1());
+            out[i] = t;
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(10), 0, dp(4));
+        root.addView(box, lp);
+        return out;
+    }
+
+    /** Works out the next 60 days in the background (it takes a moment), then shows them. */
+    private void loadUpcoming(boolean force) {
+        if (upcomingList == null) return;
+        styleSegments(upcomingSeg, upcomingFilter);
+        long now = System.currentTimeMillis();
+        if (!force && upcoming != null && now - upcomingAt < 15 * 60_000L) { showUpcoming(); return; }
+        upcomingList.removeAllViews();
+        TextView wait = text("Working out the next 60 days…", 14);
+        wait.setAlpha(0.7f);
+        upcomingList.addView(wait);
+        final Settings snap = Settings.load(this);
+        new Thread(() -> {
+            List<Sky.Event> list = Sky.upcoming(snap, now - 6 * 3_600_000L, now + 60L * 86_400_000L);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                upcoming = list;
+                upcomingAt = now;
+                showUpcoming();
+            });
+        }).start();
+    }
+
+    private void showUpcoming() {
+        if (upcoming == null) return;
+        upcomingList.removeAllViews();
+        java.text.DateFormat day = new java.text.SimpleDateFormat("EEE d MMM", Locale.getDefault());
+        java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
+        String lastDay = "";
+        long now = System.currentTimeMillis();
+        int shown = 0;
+        for (Sky.Event e : upcoming) {
+            if (upcomingFilter == 1 && !e.isSky()) continue;
+            if (upcomingFilter == 2 && e.isSky()) continue;
+            String d = day.format(new java.util.Date(e.time));
+            if (!d.equals(lastDay)) {
+                TextView h = section(upcomingList, d);
+                if (lastDay.isEmpty()) h.setPadding(0, dp(8), 0, dp(6));
+                lastDay = d;
+            }
+            LinearLayout r = row();
+            r.setPadding(0, dp(4), 0, dp(6));
+            r.setGravity(Gravity.TOP);
+            TextView t = text(tm.format(new java.util.Date(e.time)), 13);
+            t.setAlpha(e.time < now ? 0.4f : 0.7f);
+            t.setTypeface(Typeface.MONOSPACE);
+            r.addView(t, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout col = column();
+            TextView sym = text(e.symbols(), 16);
+            col.addView(sym);
+            TextView words = text(e.text(), 13);
+            words.setAlpha(0.7f);
+            col.addView(words);
+            r.addView(col, weight1());
+            if (e.type == Sky.STATION_R || e.type == Sky.STATION_D || e.type == Sky.SOLAR_ECLIPSE
+                    || e.type == Sky.LUNAR_ECLIPSE || e.touches >= 0) sym.setTextColor(ACCENT);
+            upcomingList.addView(r);
+            shown++;
+        }
+        if (shown == 0) {
+            TextView t = text(upcomingFilter == 2 && !s.hasBirth()
+                    ? "Set your birth date in Settings to see your transits."
+                    : "Nothing in the next 60 days.", 14);
+            t.setAlpha(0.7f);
+            upcomingList.addView(t);
+        }
+    }
+
+    /** The "Sky now" lines: lunar phase, void-of-course Moon, planetary day and hour. */
+    private void refreshSkyNow(long now) {
+        java.text.DateFormat tm = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
+        java.text.DateFormat dt = new java.text.SimpleDateFormat("EEE HH:mm", Locale.getDefault());
+        StringBuilder b = new StringBuilder();
+        int ph = Sky.phaseIndex(now);
+        b.append(Sky.PHASE_GLYPHS[ph]).append(" ").append(Sky.PHASES[ph]).append(" · ")
+                .append(Math.round(Sky.illumination(now) * 100)).append("% lit");
+        // next New or Full Moon
+        for (Sky.Event e : Sky.lunations(s, now, now + 16L * 86_400_000L, false)) {
+            boolean isNew = e.type == Sky.NEW_MOON || e.type == Sky.SOLAR_ECLIPSE;
+            b.append("\nNext ").append(isNew ? "● New" : "○ Full").append(" Moon ")
+                    .append(dt.format(new java.util.Date(e.time)))
+                    .append(e.type == Sky.SOLAR_ECLIPSE || e.type == Sky.LUNAR_ECLIPSE ? " (eclipse)" : "");
+            break;
+        }
+        long[] v = Sky.voidOfCourse(s, now, s.vocModern);
+        if (v != null) {
+            String sign = Sky.SIGN_NAMES[(int) v[2]];
+            if (now >= v[0]) b.append("\n☽ Void of course until ").append(tm.format(new java.util.Date(v[1])))
+                    .append(", then enters ").append(sign);
+            else b.append("\n☽ Goes void ").append(dt.format(new java.util.Date(v[0])))
+                    .append(" until ").append(tm.format(new java.util.Date(v[1]))).append(" (enters ").append(sign).append(")");
+        }
+        if (s.hasTimingLocation()) {
+            Sky.Hour h = Sky.planetaryHour(now, s.timingLat(), s.timingLon());
+            if (h != null) {
+                b.append("\n").append(Ephemeris.GLYPHS[h.ruler]).append(" ").append(Ephemeris.NAMES[h.ruler])
+                        .append(" hour until ").append(tm.format(new java.util.Date(h.end)))
+                        .append(" · ").append(Ephemeris.GLYPHS[h.dayRuler]).append(" ")
+                        .append(Ephemeris.NAMES[h.dayRuler]).append(" day");
+            } else b.append("\nNo sunrise or sunset here today, so no planetary hours.");
+        } else {
+            b.append("\nAdd your birthplace or current location in Settings for planetary hours.");
+        }
+        skyNow.setText(b.toString());
+    }
+
+    /** Meaning keywords and your own note for one transit. */
+    private void openNote(TransitEngine.Transit t) {
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView meaning = text(Meanings.of(t), 14);
+        meaning.setLineSpacing(dp(3), 1f);
+        box.addView(meaning);
+        caption(box, "Your note (comes back whenever this transit returns)");
+        EditText note = new EditText(this);
+        note.setText(Meanings.note(this, t));
+        note.setHint("What this transit means for you…");
+        note.setMinLines(3);
+        note.setGravity(Gravity.TOP);
+        box.addView(note);
+        new AlertDialog.Builder(this)
+                .setTitle(t.symbolTitle(false))
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> { Meanings.setNote(this, t, note.getText().toString()); refresh(); })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private View buildChartPage() {
@@ -524,7 +732,36 @@ public class MainActivity extends Activity {
         orbs.addView(o2, weight1());
         tr.addView(orbs);
 
-        // ===== 4. Notifications =====
+        // ===== 4. Sky timing =====
+        secTiming = collapsible(root, "Sky timing", false);
+        LinearLayout tm = secTiming.body;
+        caption(tm, "Where you are now (for sunrise, sunset and planetary hours)");
+        LinearLayout hereRow = row();
+        hereField = edit("City or town (blank = your birthplace)", InputType.TYPE_CLASS_TEXT);
+        hereRow.addView(hereField, weight1());
+        hereFind = new Button(this);
+        hereFind.setText("Find");
+        hereRow.addView(hereFind);
+        tm.addView(hereRow);
+        hereStatus = text("", 12);
+        hereStatus.setAlpha(0.75f);
+        tm.addView(hereStatus);
+        Button useBirth = new Button(this);
+        useBirth.setText("Use my birthplace");
+        tm.addView(useBirth);
+        hereFind.setOnClickListener(v -> findHere());
+        useBirth.setOnClickListener(v -> {
+            pendingHereLat = Double.NaN;
+            pendingHereLon = Double.NaN;
+            pendingHerePlace = "";
+            hereField.setText("");
+            hereStatus.setText("Using your birthplace – tap Save to apply");
+        });
+        caption(tm, "Void-of-course Moon counts aspects to");
+        vocSpin = spinner(new String[]{"Sun to Pluto (modern)", "Sun to Saturn (traditional)"});
+        tm.addView(vocSpin);
+
+        // ===== 5. Notifications =====
         secNotif = collapsible(root, "Notifications", false);
         LinearLayout nt = secNotif.body;
         enabledSwitch = new Switch(this);
@@ -542,6 +779,16 @@ public class MainActivity extends Activity {
         housesBox.setText("Show natal houses in notifications (needs birthplace)");
         housesBox.setOnClickListener(v -> housesTouched = true);
         nt.addView(housesBox);
+        caption(nt, "Also notify about (frequent ones start off)");
+        nStations = check(nt, "Stations: planets turning retrograde or direct (about 15 a year)");
+        nEclipses = check(nt, "Eclipses (4–6 a year)");
+        nLunations = check(nt, "New and Full Moons (twice a month)");
+        nSlowIngress = check(nt, "Jupiter to Pluto and Chiron changing sign (a few a year)");
+        nQuarters = check(nt, "Quarter Moons (twice a month)");
+        nFastIngress = check(nt, "Sun to Mars changing sign (about weekly)");
+        nMoonIngress = check(nt, "Moon changing sign (every 2–3 days)");
+        nVoid = check(nt, "Moon void of course, shown while it lasts (every 2–3 days)");
+        nHour = check(nt, "Planetary hour, always shown (changes hourly; needs a location)");
         TextView legend = text("One status-bar icon per group (moving planet or natal point), the busiest first. "
                 + "Its corner shows the aspect, "
                 + "or when it makes several: ● all hard  ○ all soft  ◐ mixed  ⊙ conjunctions/quincunxes only. "
@@ -575,6 +822,8 @@ public class MainActivity extends Activity {
         secTrack.summary.setText(mode + (s.includeMoon ? " · Moon" : "") + (s.includeChiron ? " · Chiron" : "")
                 + (s.minorAspects ? " · minor aspects" : "")
                 + String.format(Locale.US, " · orbs %s° / %s°", trim(s.orbPersonal), trim(s.orbOuter)));
+        secTiming.summary.setText((s.hasHere() ? s.herePlace : s.hasLocation() ? "Birthplace" : "No location")
+                + " · void: " + (s.vocModern ? "Sun–Pluto" : "Sun–Saturn"));
         secNotif.summary.setText(!s.enabled ? "Off"
                 : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb]
                 + (s.groupBy == Settings.GROUP_NATAL ? " · by natal point" : " · by transiting planet")
@@ -630,6 +879,40 @@ public class MainActivity extends Activity {
             final String err = error;
             runOnUiThread(() -> showPlaces(q, results, err));
         }).start();
+    }
+
+    private void findHere() {
+        String q = hereField.getText().toString().trim();
+        if (q.isEmpty()) { Toast.makeText(this, "Type a city or town first.", Toast.LENGTH_SHORT).show(); return; }
+        hereFind.setEnabled(false);
+        hereStatus.setText("Searching…");
+        new Thread(() -> {
+            List<Geo.Place> found;
+            String error = null;
+            try { found = Geo.search(getApplicationContext(), q); }
+            catch (Exception e) { found = new ArrayList<>(); error = "Couldn't search right now – check your internet connection."; }
+            final List<Geo.Place> results = found;
+            final String err = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                hereFind.setEnabled(true);
+                if (err != null) { hereStatus.setText(err); return; }
+                if (results.isEmpty()) { hereStatus.setText("No match for “" + q + "”."); return; }
+                if (results.size() == 1) { useHere(results.get(0)); return; }
+                String[] labels = new String[results.size()];
+                for (int i = 0; i < labels.length; i++) labels[i] = results.get(i).label;
+                new AlertDialog.Builder(this).setTitle("Which one?")
+                        .setItems(labels, (d, i) -> useHere(results.get(i)))
+                        .setNegativeButton("Cancel", null).show();
+            });
+        }).start();
+    }
+
+    private void useHere(Geo.Place p) {
+        pendingHereLat = p.lat;
+        pendingHereLon = p.lon;
+        pendingHerePlace = p.label;
+        hereStatus.setText("📍 " + p.label + " – tap Save to apply");
     }
 
     private void showPlaces(String query, List<Geo.Place> results, String error) {
@@ -688,6 +971,18 @@ public class MainActivity extends Activity {
         decanSpin.setSelection(s.decans);
         nodeSpin.setSelection(s.trueNode ? 1 : 0);
         notifySpin.setSelection(s.notifyOrb);
+        nStations.setChecked(s.notifStations);
+        nEclipses.setChecked(s.notifEclipses);
+        nLunations.setChecked(s.notifLunations);
+        nSlowIngress.setChecked(s.notifSlowIngress);
+        nQuarters.setChecked(s.notifQuarters);
+        nFastIngress.setChecked(s.notifFastIngress);
+        nMoonIngress.setChecked(s.notifMoonIngress);
+        nVoid.setChecked(s.notifVoid);
+        nHour.setChecked(s.notifHour);
+        vocSpin.setSelection(s.vocModern ? 0 : 1);
+        hereField.setText(s.herePlace);
+        hereStatus.setText(s.hasHere() ? "📍 " + s.herePlace : "Using your birthplace");
         updateAyanamsaEnabled();
         updateSummaries();
     }
@@ -727,6 +1022,23 @@ public class MainActivity extends Activity {
         s.decans = decanSpin.getSelectedItemPosition();
         s.trueNode = nodeSpin.getSelectedItemPosition() == 1;
         s.notifyOrb = notifySpin.getSelectedItemPosition();
+        s.notifStations = nStations.isChecked();
+        s.notifEclipses = nEclipses.isChecked();
+        s.notifLunations = nLunations.isChecked();
+        s.notifSlowIngress = nSlowIngress.isChecked();
+        s.notifQuarters = nQuarters.isChecked();
+        s.notifFastIngress = nFastIngress.isChecked();
+        s.notifMoonIngress = nMoonIngress.isChecked();
+        s.notifVoid = nVoid.isChecked();
+        s.notifHour = nHour.isChecked();
+        s.vocModern = vocSpin.getSelectedItemPosition() == 0;
+        if (pendingHerePlace != null) {
+            s.hereLat = pendingHereLat;
+            s.hereLon = pendingHereLon;
+            s.herePlace = pendingHerePlace;
+            pendingHerePlace = null;
+        }
+        upcoming = null;      // settings may change the timeline
         s.save(this);
 
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
@@ -742,6 +1054,8 @@ public class MainActivity extends Activity {
 
         // Active aspects
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
+        refreshSkyNow(now);
+        if (tab == TAB_UPCOMING) loadUpcoming(false);
         aspectList.removeAllViews();
         aspectsHeader.setText(s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
                 : s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
@@ -896,6 +1210,13 @@ public class MainActivity extends Activity {
             houses.setAlpha(0.7f);
             col.addView(houses);
         }
+        String note = Meanings.note(this, t);
+        TextView nv = text(note.isEmpty() ? "✎ add a note" : "✎ " + note, 13);
+        nv.setAlpha(note.isEmpty() ? 0.4f : 0.85f);
+        if (!note.isEmpty()) nv.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        nv.setTextColor(ACCENT);
+        col.addView(nv);
+        r.setOnClickListener(v -> openNote(t));
         r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return r;
     }

@@ -36,7 +36,28 @@ public final class Settings {
     /** How aspects are grouped, in notifications and the Transits tab. */
     public static final int GROUP_TRANSITING = 0, GROUP_NATAL = 1;
     public int groupBy = GROUP_NATAL;
-    public boolean chartGrid = false;               // Chart tab: aspect grid instead of the wheel
+    public boolean chartGrid = false;
+
+    /** Sky-event notifications. Rare events default on; frequent ones default off. */
+    public boolean notifStations = true;     // ~15 a year
+    public boolean notifEclipses = true;     // 4–6 a year
+    public boolean notifLunations = true;    // New and Full Moons, twice a month
+    public boolean notifSlowIngress = true;  // Jupiter–Pluto, Chiron changing sign: a few a year
+    public boolean notifQuarters = false;    // quarter Moons, twice a month
+    public boolean notifFastIngress = false; // Sun–Mars changing sign: about weekly
+    public boolean notifMoonIngress = false; // every 2–3 days
+    public boolean notifVoid = false;        // void-of-course Moon: every 2–3 days, ongoing while void
+    public boolean notifHour = false;        // planetary hour: changes every hour
+    public boolean vocModern = true;         // void of course counts Uranus–Pluto too
+
+    /** Where you are now, for sunrise, sunset and planetary hours (NaN = use the birthplace). */
+    public double hereLat = Double.NaN, hereLon = Double.NaN;
+    public String herePlace = "";
+
+    public boolean hasHere() { return !Double.isNaN(hereLat) && !Double.isNaN(hereLon); }
+    public double timingLat() { return hasHere() ? hereLat : latitude; }
+    public double timingLon() { return hasHere() ? hereLon : longitude; }
+    public boolean hasTimingLocation() { return hasHere() || hasLocation(); }               // Chart tab: aspect grid instead of the wheel
     public int decans = Ephemeris.DECANS_OFF;      // shown in the app only (positions and the chart ring)
 
     /** Notifications only for aspects within this share of their orb (the app still lists all). */
@@ -106,6 +127,19 @@ public final class Settings {
         s.decans = p.getInt("decans", Ephemeris.DECANS_OFF);
         s.groupBy = p.getInt("groupBy", GROUP_NATAL);
         s.chartGrid = p.getBoolean("chartGrid", false);
+        s.notifStations = p.getBoolean("nStations", true);
+        s.notifEclipses = p.getBoolean("nEclipses", true);
+        s.notifLunations = p.getBoolean("nLunations", true);
+        s.notifSlowIngress = p.getBoolean("nSlowIngress", true);
+        s.notifQuarters = p.getBoolean("nQuarters", false);
+        s.notifFastIngress = p.getBoolean("nFastIngress", false);
+        s.notifMoonIngress = p.getBoolean("nMoonIngress", false);
+        s.notifVoid = p.getBoolean("nVoid", false);
+        s.notifHour = p.getBoolean("nHour", false);
+        s.vocModern = p.getBoolean("vocModern", true);
+        s.hereLat = Double.longBitsToDouble(p.getLong("hereLat", Double.doubleToLongBits(Double.NaN)));
+        s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
+        s.herePlace = p.getString("herePlace", "");
         return s;
     }
 
@@ -135,6 +169,19 @@ public final class Settings {
                 .putInt("decans", decans)
                 .putInt("groupBy", groupBy)
                 .putBoolean("chartGrid", chartGrid)
+                .putBoolean("nStations", notifStations)
+                .putBoolean("nEclipses", notifEclipses)
+                .putBoolean("nLunations", notifLunations)
+                .putBoolean("nSlowIngress", notifSlowIngress)
+                .putBoolean("nQuarters", notifQuarters)
+                .putBoolean("nFastIngress", notifFastIngress)
+                .putBoolean("nMoonIngress", notifMoonIngress)
+                .putBoolean("nVoid", notifVoid)
+                .putBoolean("nHour", notifHour)
+                .putBoolean("vocModern", vocModern)
+                .putLong("hereLat", Double.doubleToLongBits(hereLat))
+                .putLong("hereLon", Double.doubleToLongBits(hereLon))
+                .putString("herePlace", herePlace)
                 .apply();
     }
 }

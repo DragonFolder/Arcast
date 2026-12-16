@@ -232,7 +232,7 @@ public final class TransitEngine {
 
     static boolean isPersonal(int body) { return body <= Ephemeris.MARS; }
 
-    private static double separation(double a, double b) {
+    static double separation(double a, double b) {
         double d = Math.abs(a - b) % 360.0;
         return d > 180 ? 360 - d : d;
     }
@@ -250,7 +250,7 @@ public final class TransitEngine {
         return r;
     }
 
-    private static double orbLimit(Settings s, int body) {
+    static double orbLimit(Settings s, int body) {
         double limit = isPersonal(body) ? s.orbPersonal : s.orbOuter;
         return body == Ephemeris.MOON ? Math.min(limit, 1.0) : limit;
     }

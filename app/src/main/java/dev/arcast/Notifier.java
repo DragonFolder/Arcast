@@ -83,6 +83,10 @@ public final class Notifier {
 
         boolean byNatal = s.groupBy == Settings.GROUP_NATAL;   // show the aspected point first
 
+        // 0) Sky events and the ongoing void / planetary-hour notifications. Posted before the
+        //    groups, so the busiest group stays the newest post (and the status-bar icon).
+        long wake = SkyNotifier.update(c, s, open);
+
         // 1) One-time "exact" alerts, per aspect (Moon included).
         //    While the aspect is exact, the alert sits on the high-priority "Exact" channel. Once it
         //    passes, it is moved quietly to the normal channel so it no longer outranks the groups
@@ -210,6 +214,7 @@ public final class Notifier {
         for (String key : oldActive) {
             if (!nowActive.contains(key)) nm.cancel(key.hashCode());
         }
+        SkyNotifier.scheduleWake(c, wake);
         exactDone.retainAll(allKeys);
         st.edit().putStringSet("active", nowActive).putStringSet("grouped", nowGrouped)
                 .putStringSet("exact", exactDone).apply();
@@ -217,6 +222,7 @@ public final class Notifier {
 
     public static void clearAll(Context c) {
         c.getSystemService(NotificationManager.class).cancelAll();
+        SkyNotifier.scheduleWake(c, 0);
         c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().apply();
     }
 
