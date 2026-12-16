@@ -619,6 +619,19 @@ public class LogicTest {
         for (int h : lanes.hidden) perDay += h;
         assertTrue(hidden == 0 ? perDay == 0 : perDay >= hidden);
         assertEquals(lanes.spans.size(), hidden + shown);
+        // slow transits go to the season band, in the order they came into orb; the rest stay in the weeks
+        List<AspectSpans.Span> slow = AspectSpans.pick(spans, from, to, true);
+        List<AspectSpans.Span> fast = AspectSpans.pick(spans, from, to, false);
+        assertTrue(slow.contains(sat));
+        assertFalse(fast.contains(sat));
+        for (AspectSpans.Span sp : slow) assertTrue(Sky.slow(sp.body));
+        for (AspectSpans.Span sp : fast) assertFalse(Sky.slow(sp.body));
+        for (int i = 1; i < slow.size(); i++) assertTrue(slow.get(i - 1).start <= slow.get(i).start);
+        int covering = 0;
+        for (AspectSpans.Span sp : spans) if (sp.covers(from, to)) covering++;
+        assertEquals(covering, slow.size() + fast.size());
+        AspectSpans.Lanes week = AspectSpans.lanes(fast, wk, wk + 7 * 86_400_000L, wk, 5);
+        assertTrue(week.used <= 5);
     }
 
     @Test public void dayListPutsSlowAspectsFirstAndFollowsNames() {

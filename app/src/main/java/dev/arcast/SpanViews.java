@@ -10,10 +10,12 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
-/** The bars of the Upcoming tab: one aspect's whole span, and a calendar week's aspects. */
+/** The bars of the Upcoming tab: one aspect's whole span, a calendar week's aspects, and the month's slow transits. */
 final class SpanViews {
     static final int HARD = Color.rgb(0xEC, 0x70, 0x96), SOFT = Color.rgb(0x60, 0x9C, 0xEC),
             CONJ = Color.rgb(0xB4, 0x8E, 0xEC);
@@ -105,7 +107,7 @@ final class SpanViews {
      */
     static final class WeekBars extends View {
         interface OnDay { void pick(int day); }
-        static final int MAX_LANES = 4;
+        static final int MAX_LANES = 5;
 
         private final AspectSpans.Lanes lanes;
         private final int[] days;               // day of month per column, 0 for blanks
@@ -199,6 +201,136 @@ final class SpanViews {
             if (e.getAction() != MotionEvent.ACTION_UP || onDay == null) return super.onTouchEvent(e);
             int col = (int) (e.getX() / (getWidth() / 7f));
             if (col >= 0 && col < 7 && days[col] > 0) { onDay.pick(days[col]); performClick(); }
+            return true;
+        }
+
+        @Override public boolean performClick() { return super.performClick(); }
+    }
+
+    /**
+     * The month's slow transits (Jupiter to Pluto, Chiron) in a band above the calendar: one row
+     * each across the month, ◆ and its date where it's exact, the dates it comes into and leaves
+     * orb when they fall in the month. Tapping picks the day under the finger.
+     */
+    static final class SeasonBand extends View {
+        private final List<AspectSpans.Span> spans;
+        private final long from, to, now;
+        private final int daysInMonth;
+        private final boolean names;
+        private final int fg;
+        private final float dp, sp1;
+        private final WeekBars.OnDay onDay;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        SeasonBand(Context c, List<AspectSpans.Span> spans, long from, long to, long now,
+                   boolean names, int fg, WeekBars.OnDay onDay) {
+            super(c);
+            this.spans = spans;
+            this.from = from;
+            this.to = to;
+            this.now = now;
+            this.names = names;
+            this.fg = fg;
+            this.onDay = onDay;
+            Calendar k = Calendar.getInstance();
+            k.setTimeInMillis(from);
+            daysInMonth = k.getActualMaximum(Calendar.DAY_OF_MONTH);
+            dp = c.getResources().getDisplayMetrics().density;
+            sp1 = c.getResources().getDisplayMetrics().scaledDensity;
+            setContentDescription(spans.size() + " slow transits this month");
+        }
+
+        private float top() { return 18 * dp; }
+        private float rowH() { return 30 * dp; }
+        private float barH() { return 16 * dp; }
+        private float left() { return 16 * dp; }
+        private float right() { return getWidth() - 16 * dp; }
+
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(top() + spans.size() * rowH() + 6 * dp));
+        }
+
+        private float x(long t) {
+            double f = (double) (Math.max(from, Math.min(to, t)) - from) / (to - from);
+            return (float) (left() + f * (right() - left()));
+        }
+
+        private String dayOf(long t) {
+            Calendar k = Calendar.getInstance();
+            k.setTimeInMillis(t);
+            return String.valueOf(k.get(Calendar.DAY_OF_MONTH));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            p.setTextSize(10 * sp1);
+            p.setFakeBoldText(true);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setColor(alpha(fg, 0x90));
+            c.drawText("SLOW TRANSITS", left(), 12 * dp, p);
+            p.setFakeBoldText(false);
+            float bh = barH(), half = bh / 2, r = 4 * dp;
+            for (int i = 0; i < spans.size(); i++) {
+                AspectSpans.Span sp = spans.get(i);
+                float y0 = top() + i * rowH(), cy = y0 + half;
+                float xa = x(sp.start), xb = Math.max(x(sp.end), xa + 4 * dp), xn = x(now);
+                int col = color(sp.aspect);
+                RectF box = new RectF(xa, y0, xb, y0 + bh);
+                p.setColor(alpha(col, 0xE0));
+                c.drawRoundRect(box, r, r, p);
+                if (now > sp.start && now > from) {          // the part already past, dimmed
+                    p.setColor(alpha(Color.BLACK, 0x70));
+                    c.save();
+                    c.clipRect(xa, 0, Math.min(xn, xb), getHeight());
+                    c.drawRoundRect(box, r, r, p);
+                    c.restore();
+                }
+                float base = cy - (p.descent() + p.ascent()) / 2;
+                p.setTextSize(10 * sp1);
+                p.setColor(alpha(fg, 0x90));
+                if (sp.start > from) { p.setTextAlign(Paint.Align.RIGHT); c.drawText(dayOf(sp.start), xa - 3 * dp, cy + 4 * dp, p); }
+                if (sp.end < to) { p.setTextAlign(Paint.Align.LEFT); c.drawText(dayOf(sp.end), xb + 3 * dp, cy + 4 * dp, p); }
+                p.setColor(Color.rgb(0x1A, 0x16, 0x24));
+                p.setTextSize(12 * sp1);
+                if (sp.start < from) { p.setTextAlign(Paint.Align.LEFT); c.drawText("‹", xa + 2 * dp, cy + 4 * dp, p); }
+                if (sp.end > to) { p.setTextAlign(Paint.Align.RIGHT); c.drawText("›", xb - 2 * dp, cy + 4 * dp, p); }
+                // label: names if they fit, else glyphs; kept off the ◆
+                p.setTextSize(11 * sp1);
+                p.setTextAlign(Paint.Align.LEFT);
+                String lab = UpcomingTab.barLabel(sp, names);
+                float lx = xa + (sp.start < from ? 12 : 6) * dp;
+                if (names && lx + p.measureText(lab) > xb - 12 * dp) lab = UpcomingTab.barLabel(sp, false);
+                float lw = p.measureText(lab);
+                for (long e : sp.exacts) {
+                    if (e < from || e >= to) continue;
+                    float xe = x(e);
+                    if (xe > lx - 6 * dp && xe < lx + lw + 6 * dp) lx = xe + 8 * dp;
+                }
+                if (lx + lw < xb - 10 * dp) c.drawText(lab, lx, cy - (p.descent() + p.ascent()) / 2, p);
+                for (long e : sp.exacts) {
+                    if (e < from || e >= to) continue;
+                    p.setColor(Color.WHITE);
+                    diamond(c, p, x(e), cy, 4.6f * dp);
+                    p.setTextSize(10 * sp1);
+                    p.setFakeBoldText(true);
+                    p.setTextAlign(Paint.Align.CENTER);
+                    p.setColor(fg);
+                    c.drawText(dayOf(e), x(e), y0 + bh + 11 * dp, p);
+                    p.setFakeBoldText(false);
+                }
+            }
+            if (now >= from && now < to && !spans.isEmpty()) {
+                p.setColor(Ui.ACCENT);
+                float xn = x(now);
+                c.drawRect(xn - dp, top() - 2 * dp, xn + dp, top() + spans.size() * rowH() - 12 * dp, p);
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) return true;
+            if (e.getAction() != MotionEvent.ACTION_UP || onDay == null) return super.onTouchEvent(e);
+            float f = (e.getX() - left()) / (right() - left());
+            int d = 1 + (int) Math.floor(f * daysInMonth);
+            if (d >= 1 && d <= daysInMonth) { onDay.pick(d); performClick(); }
             return true;
         }
 
