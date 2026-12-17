@@ -63,6 +63,12 @@ final class HdTabs {
         head.addView(cell(ui, "", 13, 0x99FFFFFF, ui.dp(26)));
         head.addView(cell(ui, "Design", 11, DESIGN, ui.dp(58)));
         head.addView(cell(ui, "Personality", 11, PERSONALITY, ui.dp(70)));
+        // Plain type for the column names, so "Personality" fits its column on one line
+        for (int i = 0; i < head.getChildCount(); i++) {
+            TextView h = (TextView) head.getChildAt(i);
+            h.setTypeface(Typeface.DEFAULT);
+            h.setSingleLine(true);
+        }
         acts.addView(head);
         for (int b : ORDER) {
             LinearLayout r = ui.row();
@@ -87,7 +93,7 @@ final class HdTabs {
         TextView type = ui.text(HumanDesign.TYPES[ch.type], 18);
         type.setTypeface(Typeface.DEFAULT_BOLD);
         you.addView(type);
-        TextView sub = ui.text(HumanDesign.AUTHORITIES[ch.authority] + " authority · " + ch.profile() + " "
+        TextView sub = ui.text(HumanDesign.AUTHORITIES[ch.authority] + " authority · "
                 + HumanDesign.profileName(ch) + " · strategy: " + HumanDesign.STRATEGIES[ch.type], 14);
         sub.setAlpha(0.8f);
         you.addView(sub);

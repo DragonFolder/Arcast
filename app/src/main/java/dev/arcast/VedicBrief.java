@@ -233,10 +233,11 @@ final class VedicBrief {
         DayBar(Context c, VedicViews.Today t) {
             super(c);
             this.t = t;
-            StringBuilder d = new StringBuilder("Day from " + VedicViews.clock(c, t.p.sunrise) + " to "
-                    + VedicViews.clock(c, t.p.sunset));
-            if (t.p.rahu != null && !t.p.rahuTomorrow) d.append(", Rahu Kaal ").append(range(c, t.p.rahu, false));
-            if (t.p.abhijit != null && !t.p.abhijitTomorrow) d.append(", Abhijit ").append(range(c, t.p.abhijit, false));
+            boolean tm = tomorrow(t);
+            StringBuilder d = new StringBuilder((tm ? "Tomorrow's day from " : "Day from ")
+                    + VedicViews.clock(c, start(t)) + " to " + VedicViews.clock(c, end(t)));
+            if (t.p.rahu != null && t.p.rahuTomorrow == tm) d.append(", Rahu Kaal ").append(range(c, t.p.rahu, false));
+            if (t.p.abhijit != null && t.p.abhijitTomorrow == tm) d.append(", Abhijit ").append(range(c, t.p.abhijit, false));
             setContentDescription(d);
         }
 
@@ -244,16 +245,18 @@ final class VedicBrief {
             Vedic.Panchang p = t.p;
             float w = getWidth(), dp = getResources().getDisplayMetrics().density;
             float top = 18 * dp, h = 10 * dp, r = h / 2;
-            long a = p.sunrise, b = p.sunset;
+            // After sunset the day is over, so the bar shows tomorrow's day with tomorrow's windows
+            boolean tm = tomorrow(t);
+            long a = start(t), b = end(t);
             paint.setColor(Color.rgb(0x3A, 0x33, 0x6E));
             k.drawRoundRect(new RectF(0, top, w, top + h), r, r, paint);
             paint.setTextSize(10 * dp);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setTextAlign(Paint.Align.CENTER);
-            if (p.abhijit != null && !p.abhijitTomorrow) {
+            if (p.abhijit != null && p.abhijitTomorrow == tm) {
                 seg(k, p.abhijit, a, b, w, top, h, Color.rgb(0x8F, 0xE0, 0xB0), "Abhijit");
             }
-            if (p.rahu != null && !p.rahuTomorrow) {
+            if (p.rahu != null && p.rahuTomorrow == tm) {
                 seg(k, p.rahu, a, b, w, top, h, Color.rgb(0xF2, 0x96, 0xAA), "Rahu Kaal");
             }
             if (t.now > a && t.now < b) {
@@ -265,10 +268,18 @@ final class VedicBrief {
             paint.setColor(Brief.DIM);
             float ty = top + h + 14 * dp;
             paint.setTextAlign(Paint.Align.LEFT);
-            k.drawText(VedicViews.clock(getContext(), a), 0, ty, paint);
+            k.drawText((tm ? "Tomorrow " : "") + VedicViews.clock(getContext(), a), 0, ty, paint);
             paint.setTextAlign(Paint.Align.RIGHT);
             k.drawText(VedicViews.clock(getContext(), b), w, ty, paint);
         }
+
+        static boolean tomorrow(VedicViews.Today t) {
+            return t.now >= t.p.sunset && t.p.nextSunset > t.p.nextSunrise && t.p.nextSunrise > t.p.sunset;
+        }
+
+        static long start(VedicViews.Today t) { return tomorrow(t) ? t.p.nextSunrise : t.p.sunrise; }
+
+        static long end(VedicViews.Today t) { return tomorrow(t) ? t.p.nextSunset : t.p.sunset; }
 
         private void seg(Canvas k, long[] s, long a, long b, float w, float top, float h, int color, String label) {
             float x0 = (float) (w * Math.max(0, s[0] - a) / (double) (b - a));

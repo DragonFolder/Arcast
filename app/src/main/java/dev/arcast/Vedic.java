@@ -397,7 +397,7 @@ public final class Vedic {
         /** Weekday 0 = Sunday, from sunrise where there's a location, else the calendar day. */
         public int weekday;
         public Sky.Hour hour;                   // null without a location (or no sunrise)
-        public long sunrise, sunset, nextSunrise;
+        public long sunrise, sunset, nextSunrise, nextSunset;  // nextSunset: 0 unless tomorrow's windows were found
         public long[] rahu, abhijit;            // today's, or tomorrow's once today's has passed
         public boolean rahuTomorrow, abhijitTomorrow;
         public int chog = -1;                   // the Choghadiya now
@@ -476,6 +476,7 @@ public final class Vedic {
             Sky.Hour next = Sky.planetaryHour(p.nextSunrise + MIN, lat, lon);
             if (next != null) {
                 int wd = weekdayOf(next.dayRuler);
+                p.nextSunset = next.sunset;
                 if (now >= p.rahu[1]) { p.rahu = rahuKaal(next.sunrise, next.sunset, wd); p.rahuTomorrow = true; }
                 if (now >= p.abhijit[1]) { p.abhijit = abhijit(next.sunrise, next.sunset); p.abhijitTomorrow = true; }
             }

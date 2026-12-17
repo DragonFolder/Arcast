@@ -166,7 +166,8 @@ final class TransitsTab extends Ui {
             aspectList.addView(t);
         } else {
             if (d.list.isEmpty()) {
-                TextView t = text("Nothing within orb right now.", 15);
+                TextView t = text(vedic ? "No graha is close enough to aspect your natal points right now. "
+                        + "Gochara shows the houses each one is in." : "Nothing within orb right now.", 15);
                 t.setAlpha(0.8f);
                 aspectList.addView(t);
             }
