@@ -1,6 +1,5 @@
 package dev.arcast;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
@@ -380,11 +379,7 @@ final class VedicViews {
         }
         col.addView(pills);
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.setOnClickListener(x -> new AlertDialog.Builder(c)
-                .setTitle(Vedic.glyph(g.body) + " " + Vedic.name(g.body) + " in " + sign(g.sign))
-                .setMessage(explain(c, v, g))
-                .setPositiveButton("Close", null)
-                .show());
+        row.setOnClickListener(x -> VedicBrief.planetSheet(ui.a, v, g));
         return row;
     }
 
@@ -481,19 +476,7 @@ final class VedicViews {
             }
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
-                TextView body = new TextView(a);
-                body.setText(fullPanchang(a, t));
-                body.setTextSize(15);
-                body.setLineSpacing(Math.round(5 * a.getResources().getDisplayMetrics().density), 1f);
-                int pad = Math.round(22 * a.getResources().getDisplayMetrics().density);
-                body.setPadding(pad, pad / 2, pad, 0);
-                ScrollView sv = new ScrollView(a);
-                sv.addView(body);
-                new AlertDialog.Builder(a)
-                        .setTitle("Panchang · " + new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date(t.now)))
-                        .setView(sv)
-                        .setPositiveButton("Close", null)
-                        .show();
+                VedicBrief.show(a, t, snap);
             });
         }).start();
     }

@@ -35,13 +35,17 @@ final class SystemSwitch {
     static final String[] LINES = {
             "Tropical zodiac, planets aspecting your chart",
             "Sidereal (Lahiri), houses from your Moon and Lagna, Panchang",
-            "Not set up yet",
+            "Gates and channels, your Type, today's transits",
             "Not set up yet"};
 
-    /** True for the systems the app can show today. */
-    static boolean ready(int system) {
-        return system == Settings.SYSTEM_WESTERN || system == Settings.SYSTEM_VEDIC;
+    /** True for the systems the app can show now (Human Design once its setup was confirmed). */
+    static boolean ready(Settings s, int system) {
+        return system == Settings.SYSTEM_WESTERN || system == Settings.SYSTEM_VEDIC
+                || (system == Settings.SYSTEM_HD && s.hdSetUp);
     }
+
+    /** True for the systems that have a setup to run (BaZi isn't built yet). */
+    static boolean canSetUp(int system) { return system == Settings.SYSTEM_HD; }
 
     /**
      * A placeholder badge: a rounded square with a tinted fill and a colored outline, holding a
@@ -232,7 +236,7 @@ final class SystemSwitch {
                 end.setTextColor(0xFFC3A2F2);
                 end.setContentDescription("Active");
                 row.setOnClickListener(v -> d.dismiss());
-            } else if (ready(sys)) {
+            } else if (ready(a.s, sys)) {
                 end.setText("Switch");
                 end.setTextColor(0xFFC3A2F2);
                 end.setPadding(dp(a, 8), dp(a, 6), dp(a, 4), dp(a, 6));
@@ -247,7 +251,9 @@ final class SystemSwitch {
                 ob.setCornerRadius(dp(a, 16));
                 end.setBackground(ob);
                 end.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
-                View.OnClickListener soon = v -> Toast.makeText(a, Settings.SYSTEM_NAMES[which]
+                View.OnClickListener soon = canSetUp(which)
+                        ? v -> { d.dismiss(); HdViews.setup(a, () -> onSwitch.accept(which)); }
+                        : v -> Toast.makeText(a, Settings.SYSTEM_NAMES[which]
                         + " is coming in a later update.", Toast.LENGTH_SHORT).show();
                 row.setOnClickListener(soon);
                 end.setOnClickListener(soon);

@@ -98,8 +98,18 @@ public final class Settings implements Cloneable {
     public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3;
     public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi"};
 
-    /** The system the app shows now: Vedic when Vedic aspects are on, else Western. */
-    public int system() { return vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+    /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
+    public int system() { return hdActive ? SYSTEM_HD : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+
+    /** Human Design is the active system (the chart style underneath stays as it was). */
+    public boolean hdActive = false;
+    /** The Type, Authority and Profile were shown once and confirmed, so HD can be switched to. */
+    public boolean hdSetUp = false;
+    /** HD alerts (each with its own switch) and the status-bar icon (the Sun's gate number). */
+    public boolean hdChannel = true, hdSunGate = true, hdCenters = true, hdMoonChannel = false, hdMoonGate = false;
+    public boolean hdStatus = true;
+    /** Tap views open short (a verdict and one line) unless this is on. */
+    public boolean detailedExplanations = false;
 
     /** Western's own choices, kept while Vedic is active so switching back restores them. */
     public int westHouse = Ephemeris.PLACIDUS;
@@ -329,6 +339,15 @@ public final class Settings implements Cloneable {
         s.vRahuKaal = p.getBoolean("vRahuKaal", false);
         s.vNakshatra = p.getBoolean("vNakshatra", false);
         s.vMorning = p.getBoolean("vMorning", false);
+        s.hdActive = p.getBoolean("hdActive", false);
+        s.hdSetUp = p.getBoolean("hdSetUp", false);
+        s.hdChannel = p.getBoolean("hdChannel", true);
+        s.hdSunGate = p.getBoolean("hdSunGate", true);
+        s.hdCenters = p.getBoolean("hdCenters", true);
+        s.hdMoonChannel = p.getBoolean("hdMoonChannel", false);
+        s.hdMoonGate = p.getBoolean("hdMoonGate", false);
+        s.hdStatus = p.getBoolean("hdStatus", true);
+        s.detailedExplanations = p.getBoolean("detailedExplanations", false);
         if (s.migratedToVedic) {
             s.save(c);
             Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
@@ -418,6 +437,15 @@ public final class Settings implements Cloneable {
                 .putBoolean("vRahuKaal", vRahuKaal)
                 .putBoolean("vNakshatra", vNakshatra)
                 .putBoolean("vMorning", vMorning)
+                .putBoolean("hdActive", hdActive)
+                .putBoolean("hdSetUp", hdSetUp)
+                .putBoolean("hdChannel", hdChannel)
+                .putBoolean("hdSunGate", hdSunGate)
+                .putBoolean("hdCenters", hdCenters)
+                .putBoolean("hdMoonChannel", hdMoonChannel)
+                .putBoolean("hdMoonGate", hdMoonGate)
+                .putBoolean("hdStatus", hdStatus)
+                .putBoolean("detailedExplanations", detailedExplanations)
                 .apply();
     }
 }

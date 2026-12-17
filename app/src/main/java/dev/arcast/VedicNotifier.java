@@ -32,7 +32,7 @@ final class VedicNotifier {
     /** Posts what's due and returns the next time worth waking for (0 = none). */
     static long update(Context c, Settings s, PendingIntent open) {
         SharedPreferences st = c.getSharedPreferences(STATE, Context.MODE_PRIVATE);
-        if (!s.vedicAspects) {
+        if (s.system() != Settings.SYSTEM_VEDIC) {
             st.edit().clear().apply();
             return 0;
         }

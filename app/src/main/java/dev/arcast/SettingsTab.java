@@ -53,10 +53,11 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleStyle, secSimpleNotif;
-    private RadioButton simpleWestern, simpleVedic, simpleStyleCustom;
+    private Section secSimpleNotif, secHd;
+    private CheckBox detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox, hdMoonChannelBox,
+            hdMoonGateBox;
     private RadioButton simpleQuiet, simpleBalanced, simpleNone, simpleNotifCustom;
-    private RadioGroup simpleStyleGroup, simpleNotifGroup;
+    private RadioGroup simpleNotifGroup;
     private CheckBox namesSimple, namesAdvanced;
     private boolean syncing;   // true while code (not a tap) is setting the Simple controls
     private FrameLayout widgetPreview;
@@ -159,6 +160,8 @@ final class SettingsTab extends Ui {
         modeHint.setAlpha(0.65f);
         modeHint.setPadding(0, 0, 0, dp(4));
         root.addView(modeHint);
+        detailedBox = check(root, "Detailed explanations: show the full text when you tap a planet, transit or "
+                + "Panchang row (off: a short summary with the details folded)");
 
         // ===== 1. Your birth chart (open until birth data is saved) =====
         secBirth = collapsible(root, "Your birth chart", !s.hasBirth());
@@ -222,16 +225,6 @@ final class SettingsTab extends Ui {
         b.addView(nakNatal);
         b.addView(rerun);
 
-        // ===== Simple: kind of astrology =====
-        secSimpleStyle = collapsible(root, "Kind of astrology", true);
-        simpleStyleGroup = new RadioGroup(a);
-        simpleWestern = radio(simpleStyleGroup, "Western: tropical zodiac, Placidus houses");
-        simpleVedic = radio(simpleStyleGroup, "Vedic (Jyotish): sidereal zodiac (Lahiri), whole-sign houses, "
-                + "graha drishti, the seven planets plus Rahu and Ketu");
-        simpleStyleCustom = radio(simpleStyleGroup, "Custom (changed in Advanced → Chart style)");
-        simpleStyleCustom.setEnabled(false);
-        secSimpleStyle.body.addView(simpleStyleGroup);
-
         // ===== Simple: notifications =====
         secSimpleNotif = collapsible(root, "Notifications", true);
         LinearLayout sn = secSimpleNotif.body;
@@ -246,8 +239,78 @@ final class SettingsTab extends Ui {
         sn.addView(simpleNotifGroup);
         namesSimple = namesBox(sn);
 
+        // ===== Western options: the Arcast widget (the Vedic and HD widgets are in their own sections) =====
+        secWidget = collapsible(root, "Western options", false, this::showWidgetPreview);
+        LinearLayout wg = secWidget.body;
+        TextView widgetHint = text("Used by the Western widget whatever the system. Today's sky, like a weather forecast: a clock with the planetary hour, the slow "
+                + "transit acting most strongly on your chart and when it goes exact, a fast planet going exact today, "
+                + "your busiest natal point, and the next "
+                + "full and new Moons, eclipses, stations and sign changes. It refreshes about every 30 minutes, "
+                + "whenever you open the app, and as each planetary hour begins.", 13);
+        widgetHint.setAlpha(0.75f);
+        widgetHint.setPadding(0, dp(4), 0, dp(10));
+        caption(wg, "Western widget (Arcast)");
+        wg.addView(widgetHint);
+        widgetHourBox = new CheckBox(a);
+        widgetHourBox.setText("Planetary hour next to the clock (for your birthplace, or where you are now "
+                + "in Advanced → Sky timing)");
+        widgetHourBox.setChecked(s.widgetHour);
+        widgetHourBox.setOnCheckedChangeListener((v, on) -> {
+            s.widgetHour = on;
+            Settings.saveWidgetHour(a, on);
+            ArcastWidget.requestUpdate(a);
+            showWidgetPreview();
+        });
+        wg.addView(widgetHourBox);
+        widgetAngelBox = new CheckBox(a);
+        widgetAngelBox.setText("Clock glows on angel numbers: 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and 12:34, "
+                + "AM and PM (on a 24-hour clock 13:11 glows as 1:11 PM, and 22:22 glows too)");
+        widgetAngelBox.setChecked(s.widgetAngel);
+        widgetAngelBox.setOnCheckedChangeListener((v, on) -> {
+            s.widgetAngel = on;
+            Settings.saveWidgetAngel(a, on);
+            ArcastWidget.requestUpdate(a);
+            showAngelAllow();
+        });
+        wg.addView(widgetAngelBox);
+        // Android 12+ needs "Alarms & reminders" for the glow to start and stop on the minute
+        angelAllow = new LinearLayout(a);
+        angelAllow.setOrientation(LinearLayout.VERTICAL);
+        angelAllow.setPadding(dp(32), 0, 0, dp(6));
+        TextView angelWhy = text("For the glow to come on right at 1:11 and go off a minute later, Android needs you "
+                + "to allow Arcast \"Alarms & reminders\". These alarms never wake the phone.", 13);
+        angelWhy.setAlpha(0.75f);
+        angelAllow.addView(angelWhy);
+        Button allowAlarms = new Button(a);
+        allowAlarms.setText("Allow alarms");
+        allowAlarms.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT < 31) return;
+            try {
+                a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + a.getPackageName())));
+            } catch (RuntimeException e) {
+                Toast.makeText(a, "Open Android settings → Apps → Arcast → Alarms & reminders", Toast.LENGTH_LONG).show();
+            }
+        });
+        angelAllow.addView(allowAlarms, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wg.addView(angelAllow);
+        showAngelAllow();
+        widgetPreview = new FrameLayout(a);
+        wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
+        Button addWidget = new Button(a);
+        addWidget.setText("Add Western widget");
+        addWidget.setOnClickListener(v -> pinWidget());
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.topMargin = dp(10);
+        wg.addView(addWidget, wlp);
+
         // ===== Vedic options (Simple and Advanced) =====
         buildVedicSection(root);
+
+        // ===== Human Design options (Simple and Advanced) =====
+        buildHdSection(root);
 
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
@@ -426,79 +489,7 @@ final class SettingsTab extends Ui {
         legend.setPadding(0, dp(8), 0, 0);
         nt.addView(legend);
 
-        // ===== 6. Home-screen widget =====
-        secWidget = collapsible(root, "Home-screen widget", false, this::showWidgetPreview);
-        LinearLayout wg = secWidget.body;
-        TextView widgetHint = text("Today's sky, like a weather forecast: a clock with the planetary hour, the slow "
-                + "transit acting most strongly on your chart and when it goes exact, a fast planet going exact today, "
-                + "your busiest natal point, and the next "
-                + "full and new Moons, eclipses, stations and sign changes. It refreshes about every 30 minutes, "
-                + "whenever you open the app, and as each planetary hour begins.", 13);
-        widgetHint.setAlpha(0.75f);
-        widgetHint.setPadding(0, dp(4), 0, dp(10));
-        wg.addView(widgetHint);
-        widgetHourBox = new CheckBox(a);
-        widgetHourBox.setText("Planetary hour next to the clock (for your birthplace, or where you are now "
-                + "in Advanced → Sky timing)");
-        widgetHourBox.setChecked(s.widgetHour);
-        widgetHourBox.setOnCheckedChangeListener((v, on) -> {
-            s.widgetHour = on;
-            Settings.saveWidgetHour(a, on);
-            ArcastWidget.requestUpdate(a);
-            showWidgetPreview();
-        });
-        wg.addView(widgetHourBox);
-        widgetAngelBox = new CheckBox(a);
-        widgetAngelBox.setText("Clock glows on angel numbers: 1:11, 2:22, 3:33, 4:44, 5:55, 11:11, 12:12 and 12:34, "
-                + "AM and PM (on a 24-hour clock 13:11 glows as 1:11 PM, and 22:22 glows too)");
-        widgetAngelBox.setChecked(s.widgetAngel);
-        widgetAngelBox.setOnCheckedChangeListener((v, on) -> {
-            s.widgetAngel = on;
-            Settings.saveWidgetAngel(a, on);
-            ArcastWidget.requestUpdate(a);
-            showAngelAllow();
-        });
-        wg.addView(widgetAngelBox);
-        // Android 12+ needs "Alarms & reminders" for the glow to start and stop on the minute
-        angelAllow = new LinearLayout(a);
-        angelAllow.setOrientation(LinearLayout.VERTICAL);
-        angelAllow.setPadding(dp(32), 0, 0, dp(6));
-        TextView angelWhy = text("For the glow to come on right at 1:11 and go off a minute later, Android needs you "
-                + "to allow Arcast \"Alarms & reminders\". These alarms never wake the phone.", 13);
-        angelWhy.setAlpha(0.75f);
-        angelAllow.addView(angelWhy);
-        Button allowAlarms = new Button(a);
-        allowAlarms.setText("Allow alarms");
-        allowAlarms.setOnClickListener(v -> {
-            if (Build.VERSION.SDK_INT < 31) return;
-            try {
-                a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                        android.net.Uri.parse("package:" + a.getPackageName())));
-            } catch (RuntimeException e) {
-                Toast.makeText(a, "Open Android settings → Apps → Arcast → Alarms & reminders", Toast.LENGTH_LONG).show();
-            }
-        });
-        angelAllow.addView(allowAlarms, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        wg.addView(angelAllow);
-        showAngelAllow();
-        widgetPreview = new FrameLayout(a);
-        wg.addView(widgetPreview, new LinearLayout.LayoutParams(dp(170), dp(170)));
-        Button addWidget = new Button(a);
-        addWidget.setText("Add Arcast widget");
-        addWidget.setOnClickListener(v -> pinWidget());
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wlp.topMargin = dp(10);
-        wg.addView(addWidget, wlp);
-
         // Picking in Simple sets the Advanced controls underneath, so Save has one place to read from.
-        simpleStyleGroup.setOnCheckedChangeListener((g, id) -> {
-            if (syncing) return;
-            // The ayanamsa stays as picked (Lahiri unless changed); Western gets its own houses back
-            if (id == simpleWestern.getId()) styleControls(Settings.STYLE_WESTERN);
-            else if (id == simpleVedic.getId()) styleControls(Settings.STYLE_VEDIC);
-        });
         simpleNotifGroup.setOnCheckedChangeListener((g, id) -> {
             if (syncing) return;
             int level = id == simpleQuiet.getId() ? Settings.NOTIFY_QUIET
@@ -635,6 +626,77 @@ final class SettingsTab extends Ui {
         nEclipses.setOnCheckedChangeListener((b, on) -> { if (vEclipseBox.isChecked() != on) vEclipseBox.setChecked(on); });
     }
 
+    private void buildHdSection(LinearLayout root) {
+        secHd = collapsible(root, "Human Design options", false);
+        LinearLayout v = secHd.body;
+        TextView why = text("Used when the system is Human Design, and always by the HD widgets.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+
+        caption(v, "Status-bar icon");
+        hdStatusBox = check(v, "Show the Sun's gate number in the status bar");
+
+        caption(v, "Human Design alerts (on by default)");
+        hdChannelBox = check(v, "A transit (the Sun and slower) completes one of your channels");
+        hdSunGateBox = check(v, "The Sun enters a new gate (about weekly)");
+        hdCentersBox = check(v, "A transit defines one of your open centers for a day or longer");
+        caption(v, "Human Design alerts (off by default)");
+        hdMoonChannelBox = check(v, "The Moon completes one of your channels (a few times a day)");
+        hdMoonGateBox = check(v, "The Moon changes gate (about every 10 hours)");
+
+        caption(v, "Human Design widgets (2×2)");
+        LinearLayout pins = row();
+        Button sky = new Button(a);
+        sky.setText("Add HD Sky");
+        sky.setOnClickListener(x -> pin(HdSkyWidget.class, "HD Sky"));
+        Button day = new Button(a);
+        day.setText("Add HD Day");
+        day.setOnClickListener(x -> pin(HdDayWidget.class, "HD Day"));
+        pins.addView(sky, weight1());
+        pins.addView(day, weight1());
+        v.addView(pins);
+    }
+
+    private String hdSummary() {
+        if (!s.hasBirth()) return "Needs your birth data";
+        try {
+            HumanDesign.Chart ch = HumanDesign.chart(s.birthUtcMillis);
+            return HumanDesign.TYPES[ch.type] + " · " + HumanDesign.AUTHORITIES[ch.authority] + " · " + ch.profile();
+        } catch (RuntimeException e) {
+            return "Status icon, alerts and widgets";
+        }
+    }
+
+    private void fillHd() {
+        detailedBox.setChecked(s.detailedExplanations);
+        hdStatusBox.setChecked(s.hdStatus);
+        hdChannelBox.setChecked(s.hdChannel);
+        hdSunGateBox.setChecked(s.hdSunGate);
+        hdCentersBox.setChecked(s.hdCenters);
+        hdMoonChannelBox.setChecked(s.hdMoonChannel);
+        hdMoonGateBox.setChecked(s.hdMoonGate);
+    }
+
+    private void saveHd() {
+        s.detailedExplanations = detailedBox.isChecked();
+        s.hdStatus = hdStatusBox.isChecked();
+        s.hdChannel = hdChannelBox.isChecked();
+        s.hdSunGate = hdSunGateBox.isChecked();
+        s.hdCenters = hdCentersBox.isChecked();
+        s.hdMoonChannel = hdMoonChannelBox.isChecked();
+        s.hdMoonGate = hdMoonGateBox.isChecked();
+    }
+
+    private String hdKey() {
+        StringBuilder k = new StringBuilder();
+        for (CheckBox b : new CheckBox[]{detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
+                hdMoonChannelBox, hdMoonGateBox}) {
+            k.append(b.isChecked() ? '1' : '0');
+        }
+        return k.toString();
+    }
+
     private void fillVedic() {
         vAyanamsaSpin.setSelection(s.ayanamsa);
         (s.houseBasis == Settings.BASIS_MOON ? basisMoon : s.houseBasis == Settings.BASIS_LAGNA ? basisLagna
@@ -700,7 +762,7 @@ final class SettingsTab extends Ui {
         return b;
     }
 
-    /** Simple shows birth details, Western or Vedic, and how much to notify; Advanced shows everything. */
+    /** Simple shows birth details, how much to notify and each system's options; Advanced shows everything. */
     private void setAdvanced(boolean on) {
         if (on != s.advanced) {
             s.advanced = on;
@@ -716,7 +778,6 @@ final class SettingsTab extends Ui {
         modeHint.setText(adv ? "Every option: chart style, what to track, sky timing and each kind of notification."
                 : "Just the essentials. Chart style, orbs, decans, minor aspects and more are in Advanced.");
         int simple = adv ? View.GONE : View.VISIBLE, advanced = adv ? View.VISIBLE : View.GONE;
-        secSimpleStyle.wrap.setVisibility(simple);
         secSimpleNotif.wrap.setVisibility(simple);
         secStyle.wrap.setVisibility(advanced);
         secTrack.wrap.setVisibility(advanced);
@@ -727,11 +788,6 @@ final class SettingsTab extends Ui {
     /** Sets the Simple choices from what the Advanced controls hold now (saved or not). */
     private void syncSimple() {
         syncing = true;
-        int style = Settings.styleOf(zodiacSpin.getSelectedItemPosition(), ayanamsaSpin.getSelectedItemPosition(),
-                houseSpin.getSelectedItemPosition(), aspectSpin.getSelectedItemPosition() == 1);
-        simpleStyleCustom.setVisibility(style == Settings.STYLE_CUSTOM ? View.VISIBLE : View.GONE);
-        (style == Settings.STYLE_WESTERN ? simpleWestern : style == Settings.STYLE_VEDIC ? simpleVedic
-                : simpleStyleCustom).setChecked(true);
         int level = fromNotifControls().notifyLevel();
         simpleNotifCustom.setVisibility(level == Settings.NOTIFY_CUSTOM ? View.VISIBLE : View.GONE);
         (level == Settings.NOTIFY_QUIET ? simpleQuiet : level == Settings.NOTIFY_BALANCED ? simpleBalanced
@@ -822,9 +878,6 @@ final class SettingsTab extends Ui {
                 : "On · within " + Settings.NOTIFY_LABELS[s.notifyOrb]
                 + (s.groupBy == Settings.GROUP_NATAL ? " · by natal point" : " · by transiting planet")
                 + (s.showHousesInNotif() ? " · houses" : "") + (s.showNames ? " · names" : " · symbols"));
-        int style = s.style();
-        secSimpleStyle.summary.setText(style == Settings.STYLE_WESTERN ? "Western" : style == Settings.STYLE_VEDIC
-                ? "Vedic" : "Custom · " + s.chartStyle());
         secSimpleNotif.summary.setText(LEVELS[s.notifyLevel()] + (s.enabled ? s.showNames ? " · planet names" : " · symbols only" : ""));
         secVedic.summary.setText("Houses from " + (s.houseBasis == Settings.BASIS_MOON ? "the Moon"
                 : s.houseBasis == Settings.BASIS_LAGNA ? "the Lagna" : "the Moon and Lagna")
@@ -832,8 +885,9 @@ final class SettingsTab extends Ui {
                 : "Rahu Kaal") + " · " + Ephemeris.AYANAMSA_NAMES[s.ayanamsa].replaceAll(" \\(.*\\)", ""));
         updateSystemRow();
         int widgets = widgetCount();
-        secWidget.summary.setText(widgets == 0 ? "Not on your home screen yet"
-                : widgets == 1 ? "On your home screen" : widgets + " on your home screen");
+        secWidget.summary.setText(widgets == 0 ? "Western widget not on your home screen yet"
+                : widgets == 1 ? "Western widget on your home screen" : widgets + " Western widgets on your home screen");
+        secHd.summary.setText(hdSummary());
     }
 
     private int widgetCount() {
@@ -1034,6 +1088,7 @@ final class SettingsTab extends Ui {
         nHour.setChecked(s.notifHour);
         quietBox.setChecked(s.quietAlerts);
         fillVedic();
+        fillHd();
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
@@ -1118,6 +1173,7 @@ final class SettingsTab extends Ui {
         s.vocModern = vocSpin.getSelectedItemPosition() == 0;
         s.showNames = namesAdvanced.isChecked();
         saveVedic();
+        saveHd();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;
@@ -1135,6 +1191,7 @@ final class SettingsTab extends Ui {
         a.updateSystemChip();
         ArcastWidget.requestUpdate(a);
         VedicWidgets.requestUpdate(a);
+        HdWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
@@ -1163,7 +1220,7 @@ final class SettingsTab extends Ui {
         for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
-        k.append('|').append(pendingHerePlace).append('|').append(vedicKey());
+        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey());
         return k.toString();
     }
 

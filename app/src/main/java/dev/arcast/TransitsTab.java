@@ -36,8 +36,8 @@ import java.util.Locale;
 
 /** Transits tab: sky now, active aspects, planets now. */
 final class TransitsTab extends Ui {
-    private TextView aspectsHeader, skyNow, nakNow;
-    private LinearLayout aspectList, skyGrid, vedicBox;
+    private TextView aspectsHeader, skyNow, nakNow, legend;
+    private LinearLayout aspectList, skyGrid, vedicBox, hdBox;
     private TextView[] groupSeg;
 
     TransitsTab(MainActivity a, Settings s) { super(a, s); }
@@ -55,6 +55,9 @@ final class TransitsTab extends Ui {
         vedicBox = column();
         vedicBox.setVisibility(View.GONE);
         root.addView(vedicBox);
+        hdBox = column();
+        hdBox.setVisibility(View.GONE);
+        root.addView(hdBox);
         groupSeg = segmented(root, "By natal point", "By transiting planet", which -> {
             s.groupBy = which == 0 ? Settings.GROUP_NATAL : Settings.GROUP_TRANSITING;
             s.save(a);
@@ -70,7 +73,7 @@ final class TransitsTab extends Ui {
         section(root, "Planets now");
         skyGrid = column();
         root.addView(skyGrid);
-        TextView legend = text(TransitEngine.RETRO + " = retrograde", 12);
+        legend = text(TransitEngine.RETRO + " = retrograde", 12);
         legend.setAlpha(0.6f);
         legend.setPadding(0, dp(6), 0, 0);
         root.addView(legend);
@@ -88,6 +91,7 @@ final class TransitsTab extends Ui {
         final List<String> cells = new ArrayList<>();
         String nak;                          // null outside the sidereal zodiac
         VedicViews.Today vedic;              // null outside the Vedic system
+        HdViews.Today hd;                    // null outside the Human Design system
     }
 
     /**
@@ -110,7 +114,22 @@ final class TransitsTab extends Ui {
                 android.util.Log.e("TransitsTab", "vedic failed", e);
             }
         }
-        if (s.zodiac == Settings.SIDEREAL && d.vedic == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
+        if (s.system() == Settings.SYSTEM_HD) {
+            try {
+                d.hd = HdViews.compute(s, now, true);
+                d.cells.clear();
+                for (int b : new int[]{HumanDesign.SUN, HumanDesign.EARTH, HumanDesign.MOON, HumanDesign.NNODE,
+                        HumanDesign.SNODE, HumanDesign.MERCURY, HumanDesign.VENUS, HumanDesign.MARS,
+                        HumanDesign.JUPITER, HumanDesign.SATURN, HumanDesign.URANUS, HumanDesign.NEPTUNE,
+                        HumanDesign.PLUTO}) {
+                    d.cells.add(HumanDesign.BODY_GLYPHS[b] + " " + HdViews.gl(d.hd.sky, b) + "  "
+                            + HumanDesign.gateName(d.hd.sky.gate[b]));
+                }
+            } catch (RuntimeException e) {
+                android.util.Log.e("TransitsTab", "hd failed", e);
+            }
+        }
+        if (s.zodiac == Settings.SIDEREAL && d.vedic == null && d.hd == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
         return d;
     }
 
@@ -119,6 +138,14 @@ final class TransitsTab extends Ui {
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
         skyNow.setText(d.skyNow);
         showVedic(d.vedic);
+        boolean hd = d.hd != null;
+        hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
+        if (hd) HdViews.fill(this, hdBox, d.hd, d.s);
+        View segRow = (View) groupSeg[0].getParent();
+        segRow.setVisibility(hd ? View.GONE : View.VISIBLE);
+        aspectsHeader.setVisibility(hd ? View.GONE : View.VISIBLE);
+        aspectList.setVisibility(hd ? View.GONE : View.VISIBLE);
+        legend.setVisibility(hd ? View.GONE : View.VISIBLE);
         aspectList.removeAllViews();
         aspectsHeader.setText(d.s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
                 : d.s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
@@ -216,38 +243,53 @@ final class TransitsTab extends Ui {
         return b.toString();
     }
 
-    /** What a transit means, in plain words and keywords, and your own note for it. */
+    /**
+     * What a transit means, brief first: the one line it comes down to and where it stands, with the
+     * full reading and keywords folded under Details (open with Detailed explanations), and your note.
+     */
     private void openNote(TransitEngine.Transit t) {
-        LinearLayout box = column();
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        TextView reading = text(Meanings.explain(t), 15);
-        reading.setLineSpacing(dp(3), 1f);
-        box.addView(reading);
-        caption(box, "Keywords");
-        TextView meaning = text(Meanings.of(t), 13);
-        meaning.setAlpha(0.8f);
-        meaning.setLineSpacing(dp(3), 1f);
-        box.addView(meaning);
-        caption(box, "Your note (comes back whenever this transit returns)");
+        String full = Meanings.explain(t);
+        int dot = full.indexOf(". ");
+        String first = dot > 0 ? full.substring(0, dot + 1) : full;
+        String state = t.isExact() ? "Exact now, at its strongest." : t.applying ? "Building toward exact."
+                : "Easing off now.";
+        LinearLayout col = column();
+        col.addView(Brief.text(a, t.symbolTitle(false), 17, Brief.TEXT, true));
+        TextView bold = Brief.text(a, first, 16, Brief.TEXT, true);
+        bold.setPadding(0, dp(10), 0, dp(2));
+        bold.setLineSpacing(dp(2), 1f);
+        col.addView(bold);
+        col.addView(Brief.text(a, state, 14, Brief.DIM, false));
+        col.addView(Brief.divider(a));
+        Brief.Accordion acc = new Brief.Accordion(s.detailedExplanations);
+        col.addView(Brief.fold(a, acc, "Details", "reading, keywords", full + "\n\nKeywords: " + Meanings.of(t)));
+        TextView label = Brief.label(a, "Your note (comes back whenever this transit returns)");
+        label.setPadding(0, dp(10), 0, dp(2));
+        col.addView(label);
         EditText note = new EditText(a);
         note.setText(Meanings.note(a, t));
         note.setHint("What this transit means for you…");
-        note.setMinLines(3);
+        note.setTextColor(Brief.TEXT);
+        note.setHintTextColor(Brief.FAINT);
+        note.setMinLines(2);
         note.setGravity(Gravity.TOP);
-        box.addView(note);
-        new AlertDialog.Builder(a)
-                .setTitle(t.symbolTitle(false))
-                .setView(scrolling(box))
-                .setPositiveButton("Save", (d, w) -> { Meanings.setNote(a, t, note.getText().toString()); a.refresh(); })
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    /** The dialog's content in a scroll view, so the note box stays reachable on small screens. */
-    private View scrolling(View content) {
-        ScrollView sv = new ScrollView(a);
-        sv.addView(content);
-        return sv;
+        col.addView(note);
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END);
+        TextView close = Brief.text(a, "Close", 15, Brief.DIM, true);
+        TextView save = Brief.text(a, "Save note", 15, Brief.LILAC, true);
+        close.setPadding(dp(12), dp(10), dp(12), dp(6));
+        save.setPadding(dp(12), dp(10), 0, dp(6));
+        buttons.addView(close);
+        buttons.addView(save);
+        col.addView(buttons);
+        android.app.Dialog d = Brief.sheet(a, col);
+        close.setOnClickListener(x -> d.dismiss());
+        save.setOnClickListener(x -> {
+            Meanings.setNote(a, t, note.getText().toString());
+            d.dismiss();
+            a.refresh();
+        });
     }
 
     /**

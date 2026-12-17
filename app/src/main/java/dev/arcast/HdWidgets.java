@@ -1,0 +1,201 @@
+package dev.arcast;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.View;
+import android.widget.RemoteViews;
+
+/**
+ * Draws the two fixed 2×2 Human Design widgets. Each keeps the HD system whatever the app shows.
+ * HD Sky: the channel today's sky completes for you that ends soonest, its gates, a mini bodygraph,
+ * the centers you borrow and your Type. HD Day: the clock, the Sun's gate as the theme, the Moon's
+ * gate, and what a borrowed center means for how you decide.
+ */
+final class HdWidgets {
+    private HdWidgets() {}
+
+    static final String ACTION_TICK = "dev.arcast.HD_TICK";
+    private static final long MIN = 60_000L;
+
+    static void requestUpdate(Context c) {
+        send(c, HdSkyWidget.class);
+        send(c, HdDayWidget.class);
+    }
+
+    static boolean any(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        if (m == null) return false;
+        for (Class<?> k : new Class<?>[]{HdSkyWidget.class, HdDayWidget.class}) {
+            int[] ids = m.getAppWidgetIds(new ComponentName(c, k));
+            if (ids != null && ids.length > 0) return true;
+        }
+        return false;
+    }
+
+    private static void send(Context c, Class<?> cls) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        if (m == null) return;
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, cls));
+        if (ids == null || ids.length == 0) return;
+        c.sendBroadcast(new Intent(c, cls)
+                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids));
+    }
+
+    private static PendingIntent openApp(Context c) {
+        Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static void draw(Context c, Class<?> cls, int[] ids) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        Settings s = Settings.load(c);
+        long now = System.currentTimeMillis();
+        HdViews.Today t = HdViews.compute(s, now, true);
+        boolean sky = cls == HdSkyWidget.class;
+        for (int id : ids) m.updateAppWidget(id, sky ? sky(c, t) : day(c, t));
+        schedule(c, next(t));
+    }
+
+    /** The next moment either widget's text changes. */
+    static long next(HdViews.Today t) {
+        long n = t.now + 30 * MIN;
+        HumanDesign.Now k = t.sky;
+        for (long e : new long[]{k.sunEnd, k.moonEnd}) if (e > t.now) n = Math.min(n, e);
+        for (HumanDesign.Hit h : k.hits) if (h.end > t.now) n = Math.min(n, h.end);
+        return n;
+    }
+
+    static void schedule(Context c, long at) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 17,
+                new Intent(c, HdDayWidget.class).setAction(ACTION_TICK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0) { am.cancel(pi); return; }
+        long now = System.currentTimeMillis();
+        am.setWindow(AlarmManager.RTC, Math.max(now + 5_000L, at + 2_000L), 30_000L, pi);
+    }
+
+    // ---------- HD Sky ----------
+
+    static RemoteViews sky(Context c, HdViews.Today t) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hd_sky);
+        v.setOnClickPendingIntent(R.id.hs_root, openApp(c));
+        int lilac = c.getColor(R.color.widget_accent), dim = c.getColor(R.color.widget_text_dim);
+        int white = c.getColor(R.color.widget_text);
+        HumanDesign.Now n = t.sky;
+        if (t.chart == null) {
+            v.setTextViewText(R.id.hs_head, "Add your birth date in Arcast");
+            v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+            v.setTextColor(R.id.hs_head, white);
+            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_borrowed_label, R.id.hs_borrowed,
+                    R.id.hs_type, R.id.hs_typeline}) v.setViewVisibility(id, View.GONE);
+            setGraph(c, v, null, n);
+            return v;
+        }
+        HumanDesign.Hit h = n.headline();
+        if (h != null) {
+            int other = HumanDesign.partner(h.channel, h.natalGate);
+            SpannableStringBuilder head = new SpannableStringBuilder(HumanDesign.CHANNEL_NAMES[h.channel]);
+            int at = head.length();
+            head.append(" ").append(String.valueOf(h.natalGate)).append("–").append(String.valueOf(other));
+            head.setSpan(new ForegroundColorSpan(dim), at, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            head.setSpan(new RelativeSizeSpan(0.7f), at, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            v.setTextViewText(R.id.hs_head, head);
+            v.setContentDescription(R.id.hs_head, "Channel " + HumanDesign.CHANNEL_NAMES[h.channel] + ", gates "
+                    + h.natalGate + " and " + other);
+            v.setTextViewText(R.id.hs_gates, h.gates());
+            v.setTextViewText(R.id.hs_till, h.end > 0 ? "complete " + HdViews.till(c, t.now, h.end)
+                    : "complete now");
+        } else {
+            v.setTextViewText(R.id.hs_head, "No channel today");
+            v.setTextColor(R.id.hs_head, white);
+            v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            v.setTextViewText(R.id.hs_gates, "Nothing completes your hanging gates");
+            v.setTextViewText(R.id.hs_till, "☉ " + HdViews.gl(n, HumanDesign.SUN) + " "
+                    + HumanDesign.gateName(n.gate[HumanDesign.SUN]));
+        }
+        setGraph(c, v, t.chart, n);
+
+        StringBuilder b = new StringBuilder();
+        int shown = 0, total = 0;
+        for (int cen : HumanDesign.BORROW_ORDER) {
+            if (!n.borrowed[cen]) continue;
+            total++;
+            if (shown < 2) {
+                b.append(shown > 0 ? "\n" : "").append(HumanDesign.CENTERS[cen]);
+                shown++;
+            }
+        }
+        if (total > 2) b.append(" +").append(total - 2);
+        if (total == 0) {
+            v.setViewVisibility(R.id.hs_borrowed_label, View.GONE);
+            v.setViewVisibility(R.id.hs_borrowed, View.GONE);
+        } else {
+            v.setTextViewText(R.id.hs_borrowed, b);
+        }
+        v.setTextViewText(R.id.hs_type, HumanDesign.TYPES[t.chart.type]);
+        v.setTextViewText(R.id.hs_typeline, HumanDesign.typeLine(t.chart.type));
+        return v;
+    }
+
+    private static void setGraph(Context c, RemoteViews v, HumanDesign.Chart ch, HumanDesign.Now n) {
+        int px = Math.round(78 * c.getResources().getDisplayMetrics().density);
+        try {
+            v.setImageViewBitmap(R.id.hs_graph, HdViews.bodygraph(ch, n, px, c.getColor(R.color.widget_text),
+                    c.getColor(R.color.widget_accent), 0x80FFFFFF));
+            if (ch != null) v.setContentDescription(R.id.hs_graph, HdViews.bodygraphText(ch, n));
+        } catch (RuntimeException e) {
+            v.setViewVisibility(R.id.hs_graph, View.GONE);
+        }
+    }
+
+    // ---------- HD Day ----------
+
+    static RemoteViews day(Context c, HdViews.Today t) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hd_day);
+        v.setOnClickPendingIntent(R.id.hd_root, openApp(c));
+        HumanDesign.Now n = t.sky;
+        int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
+        v.setTextViewText(R.id.hd_theme, gateLine("☉ ", n, HumanDesign.SUN, gold));
+        v.setTextViewText(R.id.hd_theme_left, HdViews.sunLeft(c, t.now, n.sunEnd));
+        v.setTextViewText(R.id.hd_moon, gateLine("☽ ", n, HumanDesign.MOON, lilac));
+        v.setTextViewText(R.id.hd_moon_left, HdViews.till(c, t.now, n.moonEnd));
+        if (t.chart == null) {
+            v.setViewVisibility(R.id.hd_pill, View.GONE);
+            v.setTextViewText(R.id.hd_why, "Add your birth date in Arcast for your own reminders");
+            return v;
+        }
+        int cen = HumanDesign.mainBorrowed(n.borrowed);
+        if (cen >= 0) {
+            v.setTextViewText(R.id.hd_pill, HumanDesign.borrowedPill(cen));
+            v.setTextColor(R.id.hd_pill, lilac);
+            v.setTextViewText(R.id.hd_why, HumanDesign.borrowedWhy(n, cen, t.chart.authority));
+        } else {
+            v.setTextViewText(R.id.hd_pill, HumanDesign.TYPES[t.chart.type]);
+            v.setTextColor(R.id.hd_pill, c.getColor(R.color.widget_text));
+            v.setTextViewText(R.id.hd_why, "Nothing borrowed today: " + HumanDesign.STRATEGIES[t.chart.type]);
+        }
+        return v;
+    }
+
+    private static CharSequence gateLine(String glyph, HumanDesign.Now n, int body, int color) {
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        b.append(glyph).append(HdViews.gl(n, body));
+        b.setSpan(new ForegroundColorSpan(color), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), glyph.length(), b.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.append("  ").append(HumanDesign.gateName(n.gate[body]));
+        return b;
+    }
+}
