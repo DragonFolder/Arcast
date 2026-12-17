@@ -40,7 +40,7 @@ import java.util.Locale;
 
 /** Transits tab: sky now, active aspects, planets now. */
 final class TransitsTab extends Ui {
-    private TextView aspectsHeader, planetsHeader, skyNow, nakNow, legend;
+    private TextView aspectsHeader, planetsHeader, skyNow, nakNow, legend, skyHeader;
     private LinearLayout aspectList, skyGrid, vedicBox, hdBox;
     private TextView[] groupSeg;
 
@@ -52,7 +52,7 @@ final class TransitsTab extends Ui {
         root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
 
-        section(root, "Sky now");
+        skyHeader = section(root, "Sky now");
         skyNow = text("", 14);
         skyNow.setLineSpacing(dp(3), 1f);
         root.addView(skyNow);
@@ -150,10 +150,14 @@ final class TransitsTab extends Ui {
         aspectsHeader.setVisibility(hd ? View.GONE : View.VISIBLE);
         aspectList.setVisibility(hd ? View.GONE : View.VISIBLE);
         legend.setVisibility(hd ? View.GONE : View.VISIBLE);
+        // Human Design mode: the Channels, Centers and Gates views stand alone, so the astrology
+        // "Sky now" and the planets grid (the Gates view lists each planet's gate) step aside.
+        skyHeader.setVisibility(hd ? View.GONE : View.VISIBLE);
+        skyNow.setVisibility(hd ? View.GONE : View.VISIBLE);
         // Vedic mode: the Gochara tab gives each graha's sign and house, so "Planets now" steps aside.
         boolean vedic = d.vedic != null;
-        planetsHeader.setVisibility(vedic ? View.GONE : View.VISIBLE);
-        skyGrid.setVisibility(vedic ? View.GONE : View.VISIBLE);
+        planetsHeader.setVisibility(vedic || hd ? View.GONE : View.VISIBLE);
+        skyGrid.setVisibility(vedic || hd ? View.GONE : View.VISIBLE);
         if (vedic) legend.setVisibility(View.GONE);
         dashaMd = vedic && d.vedic.dasha != null ? d.vedic.dasha.md : -1;
         dashaAd = vedic && d.vedic.dasha != null ? d.vedic.dasha.ad : -1;

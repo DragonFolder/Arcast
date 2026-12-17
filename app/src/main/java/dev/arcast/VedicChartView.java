@@ -15,18 +15,21 @@ import java.util.List;
 
 /**
  * A square Vedic chart (rasi), North Indian (diamond: houses fixed, signs move) or South Indian
- * (grid: signs fixed, houses move). Natal grahas in white, transiting ones in lilac in the same
+ * (grid: signs fixed, houses move). Natal grahas in white (n), transiting ones in lilac (t) in the same
  * houses, each transit with a green, pink or grey dot for good, weak or blocked from the Moon.
  * Tapping a house reports its number (from the Lagna) and sign.
  */
 final class VedicChartView extends View {
     interface OnHouse { void picked(int house, int sign); }
 
+    /** One graha: its symbol, with a small t (transiting) or n (natal) below and ℞ above when retrograde. */
     static final class Mark {
         final String label;
-        final boolean transit;
+        final boolean transit, retro;
         final int dot;          // 0 none, else a color for the transit's state
-        Mark(String label, boolean transit, int dot) { this.label = label; this.transit = transit; this.dot = dot; }
+        Mark(String label, boolean transit, boolean retro, int dot) {
+            this.label = label; this.transit = transit; this.retro = retro; this.dot = dot;
+        }
     }
 
     private boolean north = true;
@@ -179,28 +182,42 @@ final class VedicChartView extends View {
     private void labels(Canvas c, List<Mark> marks, float cx, float cy, int perLine) {
         if (marks.isEmpty()) return;
         int lines = (marks.size() + perLine - 1) / perLine;
-        float lh = txt.getTextSize() * 1.2f;
-        float top = cy - (lines - 1) * lh / 2 + txt.getTextSize() / 3;
+        float ts = txt.getTextSize();
+        Paint tag = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tag.setTextSize(ts * 0.5f);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);
+        tag.setTextAlign(Paint.Align.LEFT);
+        float lh = ts * 1.35f;
+        float top = cy - (lines - 1) * lh / 2 + ts / 3;
+        float gap = ts * 0.3f;
         for (int li = 0; li < lines; li++) {
             int from = li * perLine, to = Math.min(marks.size(), from + perLine);
             float total = 0;
-            float gap = txt.getTextSize() * 0.4f;
-            float[] widths = new float[to - from];
+            float[] widths = new float[to - from], glyphW = new float[to - from];
             for (int k = from; k < to; k++) {
-                widths[k - from] = txt.measureText(marks.get(k).label);
+                Mark m = marks.get(k);
+                glyphW[k - from] = txt.measureText(m.label);
+                float side = Math.max(tag.measureText(m.transit ? "t" : "n"), m.retro ? tag.measureText(TransitEngine.RETRO) : 0);
+                widths[k - from] = glyphW[k - from] + ts * 0.05f + side;
                 total += widths[k - from] + (k > from ? gap : 0);
             }
             float x = cx - total / 2;
             float y = top + li * lh;
             for (int k = from; k < to; k++) {
                 Mark m = marks.get(k);
-                txt.setColor(m.transit ? lilac : fg);
+                int col = m.transit ? lilac : fg;
+                txt.setColor(col);
                 txt.setTextAlign(Paint.Align.LEFT);
                 c.drawText(m.label, x, y, txt);
+                // t or n low beside the symbol, ℞ high, as in the Western notation
+                float sx = x + glyphW[k - from] + ts * 0.05f;
+                tag.setColor(col);
+                c.drawText(m.transit ? "t" : "n", sx, y + ts * 0.15f, tag);
+                if (m.retro) c.drawText(TransitEngine.RETRO, sx, y - ts * 0.45f, tag);
                 if (m.dot != 0) {
                     fill.setColor(m.dot);
                     fill.setAlpha(255);
-                    c.drawCircle(x + widths[k - from] / 2, y + txt.getTextSize() * 0.32f, txt.getTextSize() * 0.13f, fill);
+                    c.drawCircle(x + glyphW[k - from] / 2, y + ts * 0.36f, ts * 0.13f, fill);
                 }
                 x += widths[k - from] + gap;
             }

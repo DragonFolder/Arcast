@@ -109,9 +109,9 @@ final class VedicTabs extends Ui {
 
         LinearLayout today = fold("Today", "today", true, summary(t, TODAY));
         addRows(today, t, TODAY);
-        LinearLayout month = fold("This month", "month", false, summary(t, MONTH));
+        LinearLayout month = fold("This month", "month", true, summary(t, MONTH));
         addRows(month, t, MONTH);
-        LinearLayout lng = fold("Long-term", "long", false, summary(t, LONG));
+        LinearLayout lng = fold("Long-term", "long", true, summary(t, LONG));
         addRows(lng, t, LONG);
 
         TextView key = text("☽ house from your natal Moon · L from your Lagna · bindus of 8 · "
@@ -122,11 +122,11 @@ final class VedicTabs extends Ui {
     }
 
     private boolean open(String key, boolean def) {
-        return a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("vfold_" + key, def);
+        return a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("vfold2_" + key, def);
     }
 
     private void setOpen(String key, boolean open) {
-        a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("vfold_" + key, open).apply();
+        a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("vfold2_" + key, open).apply();
     }
 
     /**

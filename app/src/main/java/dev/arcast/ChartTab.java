@@ -146,11 +146,7 @@ final class ChartTab extends Ui {
             chartView.setVisibility(View.GONE);
             gridView.setVisibility(View.GONE);
             chartCaption.setVisibility(View.GONE);
-            boolean withSky = a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("hdChartSky", false);
-            HdTabs.chart(this, hdBox, d.hd, d.s, withSky, which -> {
-                a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("hdChartSky", which == 1).apply();
-                show(d);
-            });
+            HdTabs.chart(this, hdBox, d.hd, d.s);
             return;
         }
         chartCaption.setVisibility(View.VISIBLE);
@@ -197,12 +193,6 @@ final class ChartTab extends Ui {
 
     private static final int[] GRAHAS = {Ephemeris.SUN, Ephemeris.MOON, Ephemeris.MARS, Ephemeris.MERCURY,
             Ephemeris.JUPITER, Ephemeris.VENUS, Ephemeris.SATURN, Ephemeris.NODE, Ephemeris.KETU};
-    private static final String[] ABBR = new String[Ephemeris.BODIES];
-    static {
-        ABBR[Ephemeris.SUN] = "Su"; ABBR[Ephemeris.MOON] = "Mo"; ABBR[Ephemeris.MARS] = "Ma";
-        ABBR[Ephemeris.MERCURY] = "Me"; ABBR[Ephemeris.JUPITER] = "Ju"; ABBR[Ephemeris.VENUS] = "Ve";
-        ABBR[Ephemeris.SATURN] = "Sa"; ABBR[Ephemeris.NODE] = "Ra"; ABBR[Ephemeris.KETU] = "Ke";
-    }
 
     private static double lon(double[] p, int body) {
         if (p == null) return Double.NaN;
@@ -244,7 +234,7 @@ final class ChartTab extends Ui {
                 if (Double.isNaN(l)) continue;
                 boolean r = d.natalRetroSid != null && b < d.natalRetroSid.length && d.natalRetroSid[b]
                         && b != Ephemeris.NODE && b != Ephemeris.KETU;
-                marks[Ephemeris.signOf(l)].add(new VedicChartView.Mark(ABBR[b] + (r ? TransitEngine.RETRO : ""), false, 0));
+                marks[Ephemeris.signOf(l)].add(new VedicChartView.Mark(Vedic.glyph(b), false, r, 0));
             }
         }
         for (int b : GRAHAS) {
@@ -259,7 +249,7 @@ final class ChartTab extends Ui {
                         : (g.lagnaGood ? VedicViews.GOOD : VedicViews.WEAK);
                 dot = a.getColor(VedicViews.fg(state));
             }
-            marks[Ephemeris.signOf(l)].add(new VedicChartView.Mark(ABBR[b] + (r ? TransitEngine.RETRO : ""), true, dot));
+            marks[Ephemeris.signOf(l)].add(new VedicChartView.Mark(Vedic.glyph(b), true, r, dot));
         }
 
         VedicChartView chart = new VedicChartView(a);
@@ -279,18 +269,6 @@ final class ChartTab extends Ui {
         final double[] natal = d.natalSid, sky = d.skySid;
         chart.setOnHouse((h, sign) -> showHouse(house, t, natal, sky, h, sign, haveLagna));
 
-        String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(d.now));
-        TextView cap = text((d.natalSid != null ? "White: your natal grahas · " : "Set your birth date in Settings to see your natal chart. ")
-                + "Lilac: the sky now, as of " + time + (t.grahas != null
-                ? " · Dot: green good, pink weak, grey blocked, counted from your " + (VedicViews.showMoon(t.v) ? "Moon" : "Lagna") : "")
-                + "\n" + (haveLagna ? "Houses count from your Lagna (1st)."
-                : "No birth time or place, so houses count from your Moon sign (Chandra lagna).")
-                + (north ? " Numbers are the signs (1 Aries … 12 Pisces)." : " Signs stay put; small numbers are your houses.")
-                + " " + TransitEngine.RETRO + " = retrograde.", 12);
-        cap.setAlpha(0.7f);
-        cap.setPadding(dp(8), dp(12), dp(8), 0);
-        cap.setLineSpacing(dp(2), 1f);
-        vedicBox.addView(cap);
     }
 
     /** Who's in one house: natal grahas in a line, and a compact row for each graha there now. */

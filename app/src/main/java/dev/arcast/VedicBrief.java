@@ -195,7 +195,7 @@ final class VedicBrief {
             return box;
         }
         DayBar bar = new DayBar(c, t);
-        box.addView(bar, new LinearLayout.LayoutParams(-1, Brief.dp(c, 52)));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, Brief.dp(c, DayBar.HEIGHT_DP)));
         StringBuilder why = new StringBuilder("▾ ");
         why.append("Sun rises ").append(VedicViews.clock(c, p.sunrise)).append(", sets ")
                 .append(VedicViews.clock(c, p.sunset)).append(".");
@@ -225,7 +225,7 @@ final class VedicBrief {
         return (tomorrow ? "tomorrow " : "") + VedicViews.clock(c, r[0]) + "–" + VedicViews.clock(c, r[1]);
     }
 
-    /** The day-times bar: a track from sunrise to sunset, green Abhijit, pink Rahu Kaal, a dot for now. */
+    /** The day-times bar: sunrise to sunset in 8 parts, green Abhijit, pink Rahu Kaal, a line for now. */
     static final class DayBar extends View {
         private final VedicViews.Today t;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -241,36 +241,102 @@ final class VedicBrief {
             setContentDescription(d);
         }
 
+        static final int HEIGHT_DP = 116;
+        private static final int GREEN = Color.rgb(0x8F, 0xE0, 0xB0), PINK = Color.rgb(0xF2, 0x96, 0xAA);
+
+        /**
+         * The day from sunrise to sunset in its 8 equal parts, with hour ticks below. Abhijit is a
+         * green block with its name and times above the bar; Rahu Kaal fills its part in pink with
+         * its name and times below, so the two never overlap. A white line marks now in daylight.
+         */
         @Override protected void onDraw(Canvas k) {
             Vedic.Panchang p = t.p;
             float w = getWidth(), dp = getResources().getDisplayMetrics().density;
-            float top = 18 * dp, h = 10 * dp, r = h / 2;
+            float sp = getResources().getDisplayMetrics().scaledDensity;
+            Context c = getContext();
             // After sunset the day is over, so the bar shows tomorrow's day with tomorrow's windows
             boolean tm = tomorrow(t);
             long a = start(t), b = end(t);
+            if (b <= a) return;
+            float top = 34 * dp, h = 14 * dp, bottom = top + h, r = 4 * dp;
+            paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.rgb(0x3A, 0x33, 0x6E));
-            k.drawRoundRect(new RectF(0, top, w, top + h), r, r, paint);
-            paint.setTextSize(10 * dp);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            paint.setTextAlign(Paint.Align.CENTER);
-            if (p.abhijit != null && p.abhijitTomorrow == tm) {
-                seg(k, p.abhijit, a, b, w, top, h, Color.rgb(0x8F, 0xE0, 0xB0), "Abhijit");
+            k.drawRoundRect(new RectF(0, top, w, bottom), r, r, paint);
+            boolean rahu = p.rahu != null && p.rahuTomorrow == tm;
+            boolean abh = p.abhijit != null && p.abhijitTomorrow == tm;
+            if (rahu) {
+                paint.setColor(PINK);
+                k.drawRect(x(p.rahu[0], a, b, w), top, x(p.rahu[1], a, b, w), bottom, paint);
             }
-            if (p.rahu != null && p.rahuTomorrow == tm) {
-                seg(k, p.rahu, a, b, w, top, h, Color.rgb(0xF2, 0x96, 0xAA), "Rahu Kaal");
+            // the 8 parts
+            paint.setColor(Color.rgb(0x1E, 0x1A, 0x3A));
+            for (int i = 1; i < 8; i++) {
+                float xi = w * i / 8f;
+                k.drawRect(xi - 0.75f * dp, top, xi + 0.75f * dp, bottom, paint);
+            }
+            if (abh) {
+                paint.setColor(GREEN);
+                k.drawRect(x(p.abhijit[0], a, b, w), top - 3 * dp, x(p.abhijit[1], a, b, w), bottom + 3 * dp, paint);
+            }
+            // hour ticks, with a number every 3 hours
+            paint.setTextSize(10 * sp);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextAlign(Paint.Align.CENTER);
+            boolean h24 = android.text.format.DateFormat.is24HourFormat(c);
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.setTimeInMillis(a);
+            cal.set(java.util.Calendar.MINUTE, 0);
+            cal.set(java.util.Calendar.SECOND, 0);
+            cal.set(java.util.Calendar.MILLISECOND, 0);
+            cal.add(java.util.Calendar.HOUR_OF_DAY, 1);
+            for (int guard = 0; guard < 24 && cal.getTimeInMillis() < b; guard++, cal.add(java.util.Calendar.HOUR_OF_DAY, 1)) {
+                float xh = x(cal.getTimeInMillis(), a, b, w);
+                int hr = cal.get(java.util.Calendar.HOUR_OF_DAY);
+                boolean labelled = hr % 3 == 0;
+                paint.setColor(Brief.DIM);
+                k.drawRect(xh - 0.6f * dp, bottom + 1 * dp, xh + 0.6f * dp, bottom + (labelled ? 6 : 4) * dp, paint);
+                if (!labelled) continue;
+                String lab = String.valueOf(h24 ? hr : (hr % 12 == 0 ? 12 : hr % 12));
+                float lw = paint.measureText(lab) / 2;
+                k.drawText(lab, Math.max(lw, Math.min(w - lw, xh)), bottom + 17 * dp, paint);
             }
             if (t.now > a && t.now < b) {
-                float x = (float) (w * (t.now - a) / (double) (b - a));
+                float xn = x(t.now, a, b, w);
                 paint.setColor(Color.WHITE);
-                k.drawCircle(x, top + r, 4.5f * dp, paint);
+                k.drawRect(xn - 1 * dp, top - 6 * dp, xn + 1 * dp, bottom + 6 * dp, paint);
             }
+            if (abh) label(k, "Abhijit", range(c, p.abhijit, false), GREEN, p.abhijit, a, b, w, 11 * dp, 25 * dp);
+            if (rahu) label(k, "Rahu Kaal", range(c, p.rahu, false), PINK, p.rahu, a, b, w, bottom + 34 * dp, bottom + 47 * dp);
             paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(11 * sp);
             paint.setColor(Brief.DIM);
-            float ty = top + h + 14 * dp;
+            float ty = bottom + 66 * dp;
             paint.setTextAlign(Paint.Align.LEFT);
-            k.drawText((tm ? "Tomorrow " : "") + VedicViews.clock(getContext(), a), 0, ty, paint);
+            k.drawText("☀ " + (tm ? "Tomorrow " : "") + VedicViews.clock(c, a), 0, ty, paint);
             paint.setTextAlign(Paint.Align.RIGHT);
-            k.drawText(VedicViews.clock(getContext(), b), w, ty, paint);
+            k.drawText(VedicViews.clock(c, b) + " ☾", w, ty, paint);
+        }
+
+        private static float x(long time, long a, long b, float w) {
+            return (float) (w * Math.max(0, Math.min(b - a, time - a)) / (double) (b - a));
+        }
+
+        /** A window's name (bold, in its color) and its times under it, centered on the window. */
+        private void label(Canvas k, String name, String times, int color, long[] s, long a, long b, float w,
+                           float nameY, float timesY) {
+            float sp = getResources().getDisplayMetrics().scaledDensity;
+            float cx = (x(s[0], a, b, w) + x(s[1], a, b, w)) / 2;
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextSize(12 * sp);
+            paint.setColor(color);
+            float hw = paint.measureText(name) / 2;
+            k.drawText(name, Math.max(hw, Math.min(w - hw, cx)), nameY, paint);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(10 * sp);
+            paint.setColor(Brief.DIM);
+            hw = paint.measureText(times) / 2;
+            k.drawText(times, Math.max(hw, Math.min(w - hw, cx)), timesY, paint);
         }
 
         static boolean tomorrow(VedicViews.Today t) {
@@ -281,16 +347,7 @@ final class VedicBrief {
 
         static long end(VedicViews.Today t) { return tomorrow(t) ? t.p.nextSunset : t.p.sunset; }
 
-        private void seg(Canvas k, long[] s, long a, long b, float w, float top, float h, int color, String label) {
-            float x0 = (float) (w * Math.max(0, s[0] - a) / (double) (b - a));
-            float x1 = (float) (w * Math.min(b - a, s[1] - a) / (double) (b - a));
-            if (x1 <= x0) return;
-            paint.setColor(color);
-            k.drawRoundRect(new RectF(x0, top, x1, top + h), h / 2, h / 2, paint);
-            float dp = getResources().getDisplayMetrics().density;
-            float cx = Math.max(24 * dp, Math.min(w - 24 * dp, (x0 + x1) / 2));
-            k.drawText(label, cx, top - 5 * dp, paint);
-        }
+    }
     }
 
     // ---------- the planet sheet ----------

@@ -21,6 +21,9 @@ final class AspectSpans {
         long start, end;                 // into orb, out of orb
         boolean openStart, openEnd;      // still in orb at the edge of the search
         final List<Long> exacts = new ArrayList<>();
+        // a bar that isn't an aspect (Human Design): its own short label, longer name and color
+        String label, name;
+        int color;
 
         boolean covers(long from, long to) { return start < to && end > from; }
 

@@ -141,7 +141,7 @@ final class SpanViews {
                 float xa = x(a) + dp, xb = Math.max(x(b) - dp, xa + 4 * dp);
                 boolean whole = sp.start >= lanes.from && sp.end <= lanes.to;
                 boolean past = sp.end < now;
-                int col = color(sp.aspect);
+                int col = sp.color != 0 ? sp.color : color(sp.aspect);
                 p.setColor(past ? alpha(col, 0x70) : alpha(col, 0xE0));
                 float r = whole ? 5 * dp : 2 * dp;
                 c.drawRoundRect(new RectF(xa, y0, xb, y0 + lh), r, r, p);
@@ -314,7 +314,7 @@ final class SpanViews {
                 boolean labeled = false;
                 for (AspectSpans.Span sp : row) {
                     float xa = x(sp.start), xb = Math.max(x(sp.end), xa + 4 * dp);
-                    int col = color(sp.aspect);
+                    int col = sp.color != 0 ? sp.color : color(sp.aspect);
                     RectF box = new RectF(xa, y0, xb, y0 + bh);
                     p.setColor(alpha(col, 0xE0));
                     c.drawRoundRect(box, r, r, p);

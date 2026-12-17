@@ -67,11 +67,9 @@ final class UpcomingTab extends Ui {
         cachedAt = System.currentTimeMillis();
     }
 
-    // Human Design mode: a list of HD changes in place of the astrology calendar
+    // Human Design mode: its own calendar (channels or centers as bars) in place of the astrology one
     private LinearLayout root, hdBox;
-    private List<HdTabs.Event> hdEvents;
-    private long hdAt;
-    private boolean hdLoading;
+    private HdUpcoming hdCal;
 
     View build() {
         ScrollView scroll = new ScrollView(a);
@@ -151,35 +149,10 @@ final class UpcomingTab extends Ui {
     }
 
     private void loadHd(boolean force) {
-        long now = System.currentTimeMillis();
-        if (force || gen != hdGen || now - hdAt > 3600_000L) hdEvents = null;
-        HdTabs.upcoming(this, hdBox, hdEvents, s.hasBirth());
-        if (hdEvents != null || hdLoading) return;
-        hdLoading = true;
-        final Settings snap = Settings.load(a);
-        final int myGen = gen;
-        new Thread(() -> {
-            List<HdTabs.Event> list;
-            try {
-                HumanDesign.Chart ch = snap.hasBirth() ? HumanDesign.chart(snap.birthUtcMillis) : null;
-                list = HdTabs.events(ch, System.currentTimeMillis());
-            } catch (RuntimeException e) {
-                android.util.Log.e("UpcomingTab", "hd events failed", e);
-                list = new java.util.ArrayList<>();
-            }
-            final List<HdTabs.Event> fl = list;
-            a.runOnUiThread(() -> {
-                hdLoading = false;
-                if (a.isFinishing() || a.isDestroyed()) return;
-                hdEvents = fl;
-                hdAt = System.currentTimeMillis();
-                hdGen = myGen;
-                if (s.system() == Settings.SYSTEM_HD) HdTabs.upcoming(this, hdBox, hdEvents, s.hasBirth());
-            });
-        }).start();
+        if (hdCal == null) hdCal = new HdUpcoming(this, hdBox);
+        hdCal.show(force);
     }
 
-    private int hdGen = -1;
 
     private void goToday() {
         Calendar c = Calendar.getInstance();
@@ -559,6 +532,7 @@ final class UpcomingTab extends Ui {
 
     /** A bar's label in the calendar: "♄□♅", or "♄ Saturn □ ♅ Uranus" with names on (when it fits). */
     static String barLabel(AspectSpans.Span sp, boolean names) {
+        if (sp.label != null) return names && sp.name != null ? sp.name : sp.label;
         String g = TransitEngine.ASPECT_GLYPHS[sp.aspect];
         if (names) return point(sp.body) + " " + g + " " + point(sp.natal);
         return Ephemeris.GLYPHS[sp.body] + g + Ephemeris.GLYPHS[sp.natal];

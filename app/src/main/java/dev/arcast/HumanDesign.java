@@ -455,6 +455,37 @@ final class HumanDesign {
         return best;
     }
 
+    /**
+     * The sky's bodies that define a borrowed center: every body (Moon included) sitting in a gate of
+     * a channel that touches the center and is complete with your gates and the sky's, in body order.
+     */
+    static List<Integer> bodiesDefining(Chart natal, Now n, int center) {
+        boolean[] all = natal.gates.clone();
+        for (int b = 0; b < BODIES; b++) all[n.gate[b]] = true;
+        List<Integer> out = new ArrayList<>();
+        for (int ch = 0; ch < CHANNELS.length; ch++) {
+            if (natal.channels[ch]) continue;
+            int a = CHANNELS[ch][0], b = CHANNELS[ch][1];
+            if (CENTER_OF[a] != center && CENTER_OF[b] != center) continue;
+            if (!all[a] || !all[b]) continue;
+            for (int body = 0; body < BODIES; body++) {
+                if ((n.gate[body] == a || n.gate[body] == b) && !out.contains(body)) out.add(body);
+            }
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** The open centers (in your chart) a channel joins, in its gate order; empty when both are defined. */
+    static List<Integer> openCenters(Chart natal, Active x) {
+        List<Integer> out = new ArrayList<>();
+        for (int g : new int[]{x.gateA, x.gateB}) {
+            int c = CENTER_OF[g];
+            if (!natal.centers[c] && !out.contains(c)) out.add(c);
+        }
+        return out;
+    }
+
     /** Bigger = slower. */
     private static int speedRank(int body) {
         switch (body) {

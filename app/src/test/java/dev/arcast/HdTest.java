@@ -233,4 +233,35 @@ public class HdTest {
         assertEquals(HumanDesign.SOLAR, HumanDesign.mainBorrowed(b));
         assertEquals("don't overcommit", HumanDesign.typeLine(HumanDesign.PROJECTOR));
     }
+
+    @Test public void upcomingCalendarBars() {
+        long birth = 631152000000L;                  // 1 Jan 1990, 00:00 UTC
+        HumanDesign.Chart natal = HumanDesign.chart(birth);
+        long from = 1798761600000L, to = from + 31 * DAY;   // Jan 2027
+        HdCalendar.Result r = HdCalendar.compute(natal, from, to);
+        // the Sun moves into a new gate about every 5 to 6 days
+        assertTrue(r.sun.size() >= 4 && r.sun.size() <= 7);
+        for (HdCalendar.Bar x : r.bars) {
+            assertTrue(x.start >= from && x.end <= to && x.start < x.end);
+            long mid = x.start + (x.end - x.start) / 2;
+            boolean[] all = natal.gates.clone();
+            for (int body : HdCalendar.BODIES) all[HumanDesign.gate(HumanDesign.longitude(body, mid))] = true;
+            if (x.kind == HdCalendar.CHANNEL) {
+                assertFalse(natal.channels[x.index]);       // never one you already have
+                int a = HumanDesign.CHANNELS[x.index][0], b = HumanDesign.CHANNELS[x.index][1];
+                assertTrue(all[a] && all[b]);
+                assertEquals(natal.gates[a] || natal.gates[b], x.personal);
+            } else {
+                assertFalse(natal.centers[x.index]);        // never a center defined at birth
+                assertTrue(HumanDesign.centers(HumanDesign.channels(all))[x.index]);
+            }
+        }
+        // the same channel or center never has two bars at once
+        for (HdCalendar.Bar x : r.bars) for (HdCalendar.Bar y : r.bars) {
+            if (x == y || x.kind != y.kind || x.index != y.index) continue;
+            assertTrue(x.end <= y.start || y.end <= x.start);
+        }
+        // with no birth chart, only the sky's own channels
+        for (HdCalendar.Bar x : HdCalendar.compute(null, from, to).bars) assertFalse(x.personal);
+    }
 }

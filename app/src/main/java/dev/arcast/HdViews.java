@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.text.SpannableStringBuilder;
@@ -67,9 +68,10 @@ final class HdViews {
 
     // ---------- the bodygraph ----------
 
-    // Center positions on a 100 × 170 grid, and their shapes
+    // Center positions on a 100 × 170 grid, and their shapes. The Heart sits clear of the
+    // Solar Plexus–Throat line.
     private static final float[][] POS = {
-            {50, 12}, {50, 37}, {50, 62}, {50, 90}, {71, 101}, {50, 129}, {13, 120}, {87, 120}, {50, 158}};
+            {50, 12}, {50, 37}, {50, 62}, {50, 90}, {64, 104}, {50, 129}, {13, 120}, {87, 120}, {50, 158}};
     private static final int TRI_UP = 0, TRI_DOWN = 1, SQUARE = 2, DIAMOND = 3, TRI_LEFT = 4, TRI_RIGHT = 5;
     private static final int[] SHAPE = {TRI_UP, TRI_DOWN, SQUARE, DIAMOND, TRI_UP, SQUARE, TRI_LEFT, TRI_RIGHT, SQUARE};
     private static final float[] SIZE = {16, 16, 15, 19, 12, 16, 15, 15, 15};
@@ -170,26 +172,141 @@ final class HdViews {
         return l;
     }
 
-    /** Fills the HD part of the Transits tab. */
-    static void fill(Ui ui, LinearLayout box, Today t, Settings s) {
-        Context c = ui.a;
-        box.removeAllViews();
-        HumanDesign.Now n = t.sky;
-        ui.section(box, "Human Design today");
-        box.addView(labelled(ui, "Theme", sunLeft(c, t.now, n.sunEnd), themeLine(c, n, t.now)));
-        box.addView(labelled(ui, "Moon", till(c, t.now, n.moonEnd), moonLine(c, n)));
+    static final int VIEW_CHANNELS = 0, VIEW_CENTERS = 1, VIEW_GATES = 2;
 
+    /**
+     * Fills the HD part of the Transits tab: Channels, Centers and Gates buttons at the top, one view
+     * at a time so the tab doesn't run long. Opens on Channels; remembers the last one picked.
+     */
+    static void fill(Ui ui, LinearLayout box, Today t, Settings s) {
+        box.removeAllViews();
+        android.content.SharedPreferences prefs = ui.a.getPreferences(Context.MODE_PRIVATE);
+        int view = prefs.getInt("hdTransitsView", VIEW_CHANNELS);
+        TextView[] seg = ui.segmented3(box, new String[]{"Channels", "Centers", "Gates"}, which -> {
+            prefs.edit().putInt("hdTransitsView", which).apply();
+            fill(ui, box, t, s);
+        });
+        ui.styleSegments(seg, view);
+        LinearLayout body = ui.column();
+        body.setPadding(0, ui.dp(8), 0, 0);
+        box.addView(body);
+        if (view == VIEW_GATES) { gates(ui, body, t); return; }
         if (t.chart == null) {
             TextView none = ui.text("Set your birth date and time in Settings to see your Type and the channels "
                     + "today's sky completes for you.", 15);
             none.setAlpha(0.8f);
             none.setPadding(0, ui.dp(8), 0, 0);
+            body.addView(none);
+            return;
+        }
+        if (view == VIEW_CENTERS) centers(ui, body, t, s); else channels(ui, body, t, s);
+    }
+
+    // ---------- Channels: yours first, as a card; the rest one line each ----------
+
+    private static void channels(Ui ui, LinearLayout box, Today t, Settings s) {
+        Context c = ui.a;
+        HumanDesign.Now n = t.sky;
+        int lilac = c.getColor(R.color.widget_accent);
+        if (n.active.isEmpty()) {
+            TextView none = ui.text("No channels lit by the sky right now: no transit sits in the other half of "
+                    + "one of your hanging gates, and the sky completes none on its own.", 14);
+            none.setAlpha(0.75f);
             box.addView(none);
             return;
         }
+        boolean first = true;
+        for (HumanDesign.Active x : n.active) {
+            LinearLayout card = Brief.card(c);
+            int color = x.personal ? lilac : Color.WHITE;
+            String tag = x.personal ? "yours" : "sky";
+            if (first) {
+                LinearLayout head = ui.row();
+                TextView kind = ui.text(tag.toUpperCase(java.util.Locale.ROOT), 11);
+                kind.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                kind.setTextColor(color);
+                kind.setLetterSpacing(0.06f);
+                head.addView(kind, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView till = ui.text(HdWidgets.lasts(c, t.now, x.end), 12);
+                till.setAlpha(0.75f);
+                head.addView(till);
+                card.addView(head);
+                TextView name = ui.text(x.label(), 22);
+                name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                name.setTextColor(color);
+                name.setPadding(0, ui.dp(2), 0, 0);
+                card.addView(name);
+                TextView gates = ui.text(x.gates(), 14);
+                card.addView(gates);
+                List<Integer> open = HumanDesign.openCenters(t.chart, x);
+                if (!open.isEmpty()) {
+                    StringBuilder o = new StringBuilder("Defines your open ");
+                    for (int i = 0; i < open.size(); i++) {
+                        o.append(i == 0 ? "" : " and ").append(HumanDesign.CENTERS[open.get(i)]);
+                    }
+                    TextView def = ui.text(o, 13);
+                    def.setAlpha(0.75f);
+                    def.setPadding(0, ui.dp(2), 0, 0);
+                    card.addView(def);
+                }
+            } else {
+                LinearLayout r = ui.row();
+                SpannableStringBuilder sb = new SpannableStringBuilder(x.label());
+                sb.setSpan(new ForegroundColorSpan(color), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int at = sb.length();
+                sb.append("  ").append(tag);
+                sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ForegroundColorSpan(0xB3FFFFFF), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                TextView name = new TextView(c);
+                name.setText(sb);
+                name.setTextSize(16);
+                r.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView till = ui.text(HdWidgets.lasts(c, t.now, x.end), 13);
+                till.setAlpha(0.75f);
+                r.addView(till);
+                card.addView(r);
+            }
+            card.setOnClickListener(v -> channelSheet(ui.a, t, x, s.detailedExplanations));
+            box.addView(card);
+            first = false;
+        }
+        TextView hint = ui.text("Lilac: completes a gate of yours · white: the sky's own. Tap a channel for "
+                + "what it means.", 12);
+        hint.setAlpha(0.6f);
+        hint.setPadding(0, ui.dp(4), 0, 0);
+        box.addView(hint);
+    }
+
+    /** A channel's tap view: your own completed channel opens the full view; the sky's gets a short one. */
+    private static void channelSheet(android.app.Activity a, Today t, HumanDesign.Active x, boolean detailed) {
+        for (HumanDesign.Hit h : t.sky.hits) {
+            if (h.channel == x.channel) { hitSheet(a, h, t.now, detailed); return; }
+        }
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(Brief.text(a, x.label(), 19, Brief.TEXT, true));
+        col.addView(Brief.text(a, x.gates() + (x.end > 0 ? " · complete " + till(a, t.now, x.end) : ""), 12,
+                Brief.DIM, false));
+        int ca = HumanDesign.CENTER_OF[x.gateA], cb = HumanDesign.CENTER_OF[x.gateB];
+        TextView bold = Brief.text(a, "The sky joins " + HumanDesign.CENTERS[ca] + " and " + HumanDesign.CENTERS[cb]
+                + " on its own.", 16, Brief.TEXT, true);
+        bold.setPadding(0, Brief.dp(a, 12), 0, Brief.dp(a, 2));
+        col.addView(bold);
+        col.addView(Brief.text(a, "Everyone feels this one, not only you"
+                + (HumanDesign.openCenters(t.chart, x).isEmpty() ? "." : ", and it lights an open center of yours, so "
+                + "you may feel it more. It passes."), 14, Brief.DIM, false));
+        Brief.sheet(a, col);
+    }
+
+    // ---------- Centers: the bodygraph, then each borrowed center and who defines it ----------
+
+    private static void centers(Ui ui, LinearLayout box, Today t, Settings s) {
+        Context c = ui.a;
+        HumanDesign.Now n = t.sky;
         HumanDesign.Chart ch = t.chart;
         LinearLayout top = ui.row();
-        top.setPadding(0, ui.dp(10), 0, 0);
+        top.setPadding(0, ui.dp(6), 0, 0);
         ImageView graph = new ImageView(c);
         graph.setImageBitmap(bodygraph(ch, n, ui.dp(150), 0xFFFFFFFF, c.getColor(R.color.widget_accent), 0x99FFFFFF));
         graph.setContentDescription(bodygraphText(ch, n));
@@ -217,68 +334,126 @@ final class HdViews {
         top.setOnClickListener(v -> typeSheet(ui.a, ch, s.detailedExplanations));
         box.addView(top);
 
-        ui.section(box, "Channels today completes for you");
-        List<HumanDesign.Hit> hits = hitsByEnd(n);
-        if (hits.isEmpty()) {
-            TextView none = ui.text("None right now: no transit sits in the other half of one of your hanging gates.", 14);
+        ui.section(box, "Borrowed today");
+        boolean any = false;
+        for (int cen : HumanDesign.BORROW_ORDER) {
+            if (!n.borrowed[cen]) continue;
+            any = true;
+            LinearLayout col = ui.column();
+            col.setPadding(0, ui.dp(5), 0, ui.dp(7));
+            LinearLayout r = ui.row();
+            TextView name = ui.text(HumanDesign.CENTERS[cen], 16);
+            name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            r.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            StringBuilder who = new StringBuilder();
+            for (int b : HumanDesign.bodiesDefining(ch, n, cen)) {
+                who.append(who.length() > 0 ? ", " : "").append(HumanDesign.BODY_GLYPHS[b]).append(" ")
+                        .append(HumanDesign.BODY_NAMES[b]);
+            }
+            TextView by = ui.text(who, 13);
+            by.setAlpha(0.8f);
+            by.setGravity(Gravity.END);
+            r.addView(by);
+            col.addView(r);
+            TextView why = ui.text(HumanDesign.borrowedWhy(n, cen, ch.authority), 13);
+            why.setAlpha(0.7f);
+            why.setPadding(0, ui.dp(2), 0, 0);
+            col.addView(why);
+            box.addView(col);
+        }
+        if (!any) {
+            TextView none = ui.text("None right now: today's sky doesn't define any of your open centers.", 14);
             none.setAlpha(0.75f);
             box.addView(none);
         }
-        for (HumanDesign.Hit h : hits) box.addView(hitRow(ui, h, t.now, s));
+    }
 
-        int[] order = HumanDesign.BORROW_ORDER;
-        boolean any = false;
-        for (int cen : order) {
-            if (!n.borrowed[cen]) continue;
-            if (!any) ui.section(box, "Borrowed today");
-            any = true;
-            LinearLayout r = ui.column();
-            r.setPadding(0, ui.dp(4), 0, ui.dp(6));
-            TextView pill = VedicViews.pill(c, HumanDesign.borrowedPill(cen), VedicViews.GREY);
-            pill.setTextColor(c.getColor(R.color.widget_accent));
-            pill.setBackgroundResource(R.drawable.pill_neutral);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            r.addView(pill, lp);
-            TextView why = ui.text(HumanDesign.borrowedWhy(n, cen, ch.authority), 14);
-            why.setAlpha(0.85f);
-            why.setPadding(0, ui.dp(3), 0, 0);
-            r.addView(why);
-            box.addView(r);
+    // ---------- Gates: one row per planet, tap for more ----------
+
+    private static final int[] GATE_ORDER = {HumanDesign.SUN, HumanDesign.EARTH, HumanDesign.MOON, HumanDesign.NNODE,
+            HumanDesign.SNODE, HumanDesign.MERCURY, HumanDesign.VENUS, HumanDesign.MARS, HumanDesign.JUPITER,
+            HumanDesign.SATURN, HumanDesign.URANUS, HumanDesign.NEPTUNE, HumanDesign.PLUTO};
+
+    private static void gates(Ui ui, LinearLayout box, Today t) {
+        Context c = ui.a;
+        HumanDesign.Now n = t.sky;
+        for (int b : GATE_ORDER) {
+            LinearLayout item = ui.column();
+            LinearLayout r = ui.row();
+            r.setPadding(0, ui.dp(8), 0, ui.dp(8));
+            TextView glyph = ui.text(HumanDesign.BODY_GLYPHS[b], 17);
+            glyph.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(30), -2));
+            r.addView(glyph);
+            SpannableStringBuilder sb = new SpannableStringBuilder(gl(n, b));
+            int col = b == HumanDesign.SUN ? c.getColor(R.color.widget_gold)
+                    : b == HumanDesign.MOON ? c.getColor(R.color.widget_accent) : 0;
+            if (col != 0) sb.setSpan(new ForegroundColorSpan(col), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.append(" ").append(HumanDesign.gateName(n.gate[b]));
+            if (b == HumanDesign.SUN) {
+                int at = sb.length();
+                sb.append("  theme");
+                sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ForegroundColorSpan(0xB3FFFFFF), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            TextView name = new TextView(c);
+            name.setText(sb);
+            name.setTextSize(16);
+            r.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView chev = ui.text("›", 18);
+            chev.setAlpha(0.5f);
+            r.addView(chev);
+            item.addView(r);
+            TextView more = ui.text("", 13);
+            more.setAlpha(0.75f);
+            more.setPadding(ui.dp(30), 0, 0, ui.dp(8));
+            more.setVisibility(View.GONE);
+            item.addView(more);
+            final int body = b;
+            r.setOnClickListener(v -> {
+                boolean show = more.getVisibility() != View.VISIBLE;
+                if (show && more.getText().length() == 0) more.setText(gateMore(c, t, body));
+                more.setVisibility(show ? View.VISIBLE : View.GONE);
+                chev.setText(show ? "⌄" : "›");
+            });
+            box.addView(item);
         }
+        TextView hint = ui.text("Gate.line for each planet now. Tap one for how long it stays and what it "
+                + "touches in your chart.", 12);
+        hint.setAlpha(0.6f);
+        hint.setPadding(0, ui.dp(6), 0, 0);
+        box.addView(hint);
     }
 
-    private static View labelled(Ui ui, String label, String right, CharSequence value) {
-        LinearLayout col = ui.column();
-        col.setPadding(0, ui.dp(6), 0, 0);
-        LinearLayout head = ui.row();
-        TextView l = ui.text(label.toUpperCase(java.util.Locale.ROOT), 11);
-        l.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        l.setAlpha(0.65f);
-        head.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView r = ui.text(right, 12);
-        r.setAlpha(0.65f);
-        head.addView(r);
-        col.addView(head);
-        TextView val = new TextView(ui.a);
-        val.setText(value);
-        val.setTextSize(17);
-        col.addView(val);
-        return col;
-    }
-
-    private static View hitRow(Ui ui, HumanDesign.Hit h, long now, Settings s) {
-        LinearLayout r = ui.column();
-        r.setPadding(0, ui.dp(6), 0, ui.dp(6));
-        TextView name = ui.text(h.label(), 16);
-        name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        name.setTextColor(ui.a.getColor(R.color.widget_accent));
-        r.addView(name);
-        TextView sub = ui.text(HumanDesign.BODY_GLYPHS[h.body] + " " + HumanDesign.BODY_NAMES[h.body] + " in "
-                + h.gate + " + your " + h.natalGate + (h.end > 0 ? " · " + till(ui.a, now, h.end) : ""), 13);
-        sub.setAlpha(0.75f);
-        r.addView(sub);
-        r.setOnClickListener(v -> hitSheet(ui.a, h, now, s.detailedExplanations));
-        return r;
+    /** What one planet's gate means for you: how long it stays, and whether it echoes or completes your gates. */
+    private static String gateMore(Context c, Today t, int body) {
+        HumanDesign.Now n = t.sky;
+        int g = n.gate[body];
+        long end = body == HumanDesign.SUN ? n.sunEnd : body == HumanDesign.MOON ? n.moonEnd
+                : HumanDesign.gateEnd(body, t.now, g);
+        StringBuilder b = new StringBuilder(HumanDesign.BODY_NAMES[body] + " in gate " + g + " " + HumanDesign.gateName(g)
+                + ", line " + n.line[body]);
+        String till = till(c, t.now, end);
+        b.append(till.isEmpty() ? " for a long while." : ", " + till + ".");
+        HumanDesign.Chart ch = t.chart;
+        if (ch == null) return b.toString();
+        if (ch.gates[g]) b.append("\nYour gate too: the sky echoes it.");
+        for (int i = 0; i < HumanDesign.CHANNELS.length; i++) {
+            if (HumanDesign.CHANNELS[i][0] != g && HumanDesign.CHANNELS[i][1] != g) continue;
+            int p = HumanDesign.partner(i, g);
+            if (ch.channels[i]) continue;
+            if (ch.gates[p] && !ch.gates[g]) {
+                b.append("\nCompletes ").append(HumanDesign.channelLabel(i, p)).append(" with your ").append(p).append(".");
+                continue;
+            }
+            for (int o = 0; o < HumanDesign.BODIES; o++) {
+                if (o == body || n.gate[o] != p) continue;
+                b.append("\nCompletes ").append(HumanDesign.channelLabel(i, g)).append(" with ")
+                        .append(HumanDesign.BODY_GLYPHS[o]).append(" ").append(HumanDesign.BODY_NAMES[o]).append(".");
+                break;
+            }
+        }
+        return b.toString();
     }
 
     static String bodygraphText(HumanDesign.Chart ch, HumanDesign.Now n) {
