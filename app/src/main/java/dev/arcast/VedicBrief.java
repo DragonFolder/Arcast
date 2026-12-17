@@ -346,8 +346,6 @@ final class VedicBrief {
         static long start(VedicViews.Today t) { return tomorrow(t) ? t.p.nextSunrise : t.p.sunrise; }
 
         static long end(VedicViews.Today t) { return tomorrow(t) ? t.p.nextSunset : t.p.sunset; }
-
-    }
     }
 
     // ---------- the planet sheet ----------
