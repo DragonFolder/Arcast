@@ -13,22 +13,11 @@
     android:paddingEnd="12dp"
     android:paddingBottom="8dp">
 
-    <TextView
-        android:id="@+id/hs_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:text="HD Sky"
-        android:textColor="@color/widget_text_dim"
-        android:textSize="10sp"
-        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/hs_head"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
@@ -82,16 +71,6 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/hs_borrowed_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="Borrowed:"
-                android:textColor="@color/widget_text_dim"
-                android:textSize="10sp"
-                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/hs_borrowed"
@@ -99,8 +78,8 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
-                android:maxLines="2"
-                android:text="Sacral\nSolar Plexus"
+                android:maxLines="6"
+                android:text="Borrowed: Sacral, Solar Plexus"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />

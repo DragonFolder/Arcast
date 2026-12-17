@@ -12,13 +12,16 @@ on:
       apk_branch:
         description: "Branch holding the APK to test (apk = main's build, apk-<branch> = another branch's)"
         default: apk
+      script:
+        description: "Check to run: ui-check.sh (every tab and the widget) or ui-modes.sh (Western, Vedic and Human Design)"
+        default: ui-check.sh
 
 permissions:
   contents: write
 
 # One emulator run per APK at a time, so two runs never push the same screens branch at once.
 concurrency:
-  group: ui-screens-${{ inputs.apk_branch || (github.event.workflow_run.head_branch == 'main' && 'apk') || format('apk-{0}', github.event.workflow_run.head_branch) }}
+  group: ui-screens-${{ inputs.script || 'ui-check.sh' }}-${{ inputs.apk_branch || (github.event.workflow_run.head_branch == 'main' && 'apk') || format('apk-{0}', github.event.workflow_run.head_branch) }}
   cancel-in-progress: false
 
 jobs:
@@ -34,6 +37,7 @@ jobs:
         env:
           # Passed through the environment, not pasted into the script, since branch names are free text
           INPUT_APK_BRANCH: ${{ inputs.apk_branch }}
+          INPUT_SCRIPT: ${{ inputs.script }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           # main's builds are on "apk" and their screens go to "screens"; another branch's build is on
@@ -45,6 +49,7 @@ jobs:
           fi
           SCREENS_BRANCH=screens
           if [ "$APK_BRANCH" != "apk" ]; then SCREENS_BRANCH="screens-${APK_BRANCH#apk-}"; fi
+          if [ "$INPUT_SCRIPT" = "ui-modes.sh" ]; then SCREENS_BRANCH="$SCREENS_BRANCH-modes"; fi
           echo "SCREENS_BRANCH=$SCREENS_BRANCH" >> "$GITHUB_ENV"
           git fetch -q origin "$APK_BRANCH"
           git show FETCH_HEAD:Arcast.apk > Arcast.apk
@@ -62,7 +67,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash .github/ui-check.sh
+          script: bash .github/${{ inputs.script == 'ui-modes.sh' && 'ui-modes.sh' || 'ui-check.sh' }}
       - name: Keep the screenshots on the "screens" (or "screens-preview") branch
         if: always()
         run: |

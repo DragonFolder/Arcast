@@ -61,6 +61,8 @@ final class SettingsTab extends Ui {
     private CheckBox namesSimple, namesAdvanced;
     private boolean syncing;   // true while code (not a tap) is setting the Simple controls
     private FrameLayout widgetPreview;
+    /** Live previews of the two Vedic and the two Human Design widgets, side by side. */
+    private FrameLayout[] vedicPreviews, hdPreviews;
     private CheckBox widgetHourBox, widgetAngelBox;
     private LinearLayout angelAllow;
     private boolean housesTouched;
@@ -553,7 +555,7 @@ final class SettingsTab extends Ui {
     }
 
     private void buildVedicSection(LinearLayout root) {
-        secVedic = collapsible(root, "Vedic options", false);
+        secVedic = collapsible(root, "Vedic options", false, this::showVedicPreviews);
         LinearLayout v = secVedic.body;
         TextView why = text("Used when the system is Vedic, and always by the Vedic widgets.", 13);
         why.setAlpha(0.7f);
@@ -594,6 +596,7 @@ final class SettingsTab extends Ui {
         vMorningBox = check(v, "A morning note when the tithi, yoga or karana is one to avoid");
 
         caption(v, "Vedic widgets (2×2)");
+        vedicPreviews = previewRow(v);
         LinearLayout pins = row();
         Button sky = new Button(a);
         sky.setText("Add Vedic Sky");
@@ -627,7 +630,7 @@ final class SettingsTab extends Ui {
     }
 
     private void buildHdSection(LinearLayout root) {
-        secHd = collapsible(root, "Human Design options", false);
+        secHd = collapsible(root, "Human Design options", false, this::showHdPreviews);
         LinearLayout v = secHd.body;
         TextView why = text("Used when the system is Human Design, and always by the HD widgets.", 13);
         why.setAlpha(0.7f);
@@ -646,6 +649,7 @@ final class SettingsTab extends Ui {
         hdMoonGateBox = check(v, "The Moon changes gate (about every 10 hours)");
 
         caption(v, "Human Design widgets (2×2)");
+        hdPreviews = previewRow(v);
         LinearLayout pins = row();
         Button sky = new Button(a);
         sky.setText("Add HD Sky");
@@ -918,6 +922,76 @@ final class SettingsTab extends Ui {
                 } catch (RuntimeException e) {
                     widgetPreview.addView(text("Preview not available.", 13));
                 }
+            });
+        }).start();
+    }
+
+    private static final int PREVIEW_DP = 160;
+
+    /** Two widget-sized frames side by side, for a section's pair of widgets. */
+    private FrameLayout[] previewRow(LinearLayout parent) {
+        LinearLayout r = row();
+        r.setPadding(0, dp(2), 0, dp(8));
+        FrameLayout[] f = {new FrameLayout(a), new FrameLayout(a)};
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(PREVIEW_DP), dp(PREVIEW_DP));
+        r.addView(f[0], lp);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(dp(PREVIEW_DP), dp(PREVIEW_DP));
+        lp2.setMarginStart(dp(8));
+        r.addView(f[1], lp2);
+        parent.addView(r);
+        return f;
+    }
+
+    private void putPreview(FrameLayout frame, android.widget.RemoteViews rv) {
+        frame.removeAllViews();
+        try {
+            frame.addView(rv.apply(a, frame));
+        } catch (RuntimeException e) {
+            frame.addView(text("Preview not available.", 13));
+        }
+    }
+
+    /** Draws the Vedic Sky and Vedic Day widgets as they look right now, off the main thread. */
+    private void showVedicPreviews() {
+        if (vedicPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            long now = System.currentTimeMillis();
+            android.widget.RemoteViews sky = null, day = null;
+            try {
+                VedicViews.Today t = VedicViews.compute(snap, now, snap.hasBirth());
+                sky = VedicWidgets.sky(a, snap.hasBirth() ? t : null, PREVIEW_DP);
+                day = VedicWidgets.day(a, t, PREVIEW_DP);
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "vedic preview failed", e);
+            }
+            final android.widget.RemoteViews fs = sky, fd = day;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (fs != null) putPreview(vedicPreviews[0], fs);
+                if (fd != null) putPreview(vedicPreviews[1], fd);
+            });
+        }).start();
+    }
+
+    /** Draws the HD Sky and HD Day widgets as they look right now, off the main thread. */
+    private void showHdPreviews() {
+        if (hdPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews sky = null, day = null;
+            try {
+                HdViews.Today t = HdViews.compute(snap, System.currentTimeMillis(), true);
+                sky = HdWidgets.sky(a, t);
+                day = HdWidgets.day(a, t);
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "hd preview failed", e);
+            }
+            final android.widget.RemoteViews fs = sky, fd = day;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (fs != null) putPreview(hdPreviews[0], fs);
+                if (fd != null) putPreview(hdPreviews[1], fd);
             });
         }).start();
     }
@@ -1256,6 +1330,8 @@ final class SettingsTab extends Ui {
     /** The quick part of a refresh, on the main thread: the widget preview (it works in the background itself) and the alarms line. */
     void refreshQuick() {
         if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
+        if (secVedic != null && secVedic.body.getVisibility() == View.VISIBLE) showVedicPreviews();
+        if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
         showAngelAllow();
     }
 

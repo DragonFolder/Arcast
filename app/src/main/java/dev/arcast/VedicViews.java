@@ -307,6 +307,82 @@ final class VedicViews {
         return b;
     }
 
+    /**
+     * The Panchang in two lines for the Transits tab: the tithi and nakshatra (with their end times),
+     * then what to watch today (Rahu Kaal or the Choghadiya, an avoided karana or yoga), or the Hora.
+     * The Full Panchang has the rest.
+     */
+    static CharSequence panchangSummary(Context c, Today t, boolean h24) {
+        Vedic.Panchang p = t.p;
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        b.append(Vedic.paksha(p.tithi)).append(" ").append(Vedic.tithiName(p.tithi));
+        if (p.tithiEnd > 0) b.append(" till ").append(clock(c, p.tithiEnd));
+        b.append(" · ").append(Ephemeris.NAKSHATRAS[p.nak]).append(" ").append(Vedic.glyph(Vedic.nakshatraLord(p.nak)));
+        if (p.tara > 0 && Vedic.taraBad(p.tara)) b.append(" (weak tara)");
+        StringBuilder watch = new StringBuilder();
+        for (Warn w : warnings(t, h24)) watch.append(watch.length() > 0 ? " · " : "").append(w.text);
+        if (watch.length() == 0 && p.hour != null) {
+            watch.append(Ephemeris.GLYPHS[p.hour.ruler]).append(" Hora till ").append(clock(c, p.hour.end));
+        }
+        if (watch.length() > 0) b.append("\n").append(watch);
+        return b;
+    }
+
+    /**
+     * One graha on one line, for the Transits tab: glyph (gold for the dasha lord, ℞ above), name,
+     * sign and degree, then its ☽/L house pills and bindus. A tap opens its details.
+     */
+    static View compactRow(Ui ui, Settings v, Vedic.Graha g) {
+        Context c = ui.a;
+        float d = c.getResources().getDisplayMetrics().density;
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Math.round(5 * d), 0, Math.round(5 * d));
+        ImageView glyph = new ImageView(c);
+        try {
+            glyph.setImageBitmap(glyphArt(c, g, 17));
+        } catch (RuntimeException e) {
+            glyph.setImageDrawable(null);
+        }
+        glyph.setContentDescription(Vedic.name(g.body));
+        glyph.setAdjustViewBounds(true);
+        glyph.setScaleType(ImageView.ScaleType.FIT_START);
+        row.addView(glyph, new LinearLayout.LayoutParams(Math.round(34 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        SpannableStringBuilder name = new SpannableStringBuilder(Vedic.name(g.body));
+        name.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int at = name.length();
+        name.append("  ").append(Ephemeris.SIGN_GLYPHS[g.sign]).append(" ")
+                .append(String.valueOf((int) Math.floor(((g.lon % 30) + 30) % 30))).append("°");
+        name.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_text_dim)), at, name.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView title = new TextView(c);
+        title.setText(name);
+        title.setTextSize(15);
+        title.setMaxLines(1);
+        title.setContentDescription(Vedic.name(g.body) + " in " + sign(g.sign));
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        List<View> items = new ArrayList<>();
+        if (showMoon(v)) items.add(pill(c, moonPill(v, g), moonState(v, g)));
+        if (showLagna(v, g)) items.add(pill(c, "L" + g.lagnaHouse, g.lagnaGood ? GOOD : WEAK));
+        if (g.bindus >= 0) items.add(pill(c, g.bindus + "/8", binduGood(g.bindus) ? GOOD : WEAK));
+        for (int i = 0; i < items.size(); i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = Math.round(4 * d);
+            ((TextView) items.get(i)).setTextSize(11);
+            row.addView(items.get(i), lp);
+        }
+        TextView chev = new TextView(c);
+        chev.setText("›");
+        chev.setTextSize(16);
+        chev.setAlpha(0.5f);
+        chev.setPadding(Math.round(8 * d), 0, 0, 0);
+        row.addView(chev);
+        row.setOnClickListener(x -> VedicBrief.planetSheet(ui.a, v, g));
+        return row;
+    }
+
     static TextView pill(Context c, String text, int state) {
         TextView v = new TextView(c);
         v.setText(text);

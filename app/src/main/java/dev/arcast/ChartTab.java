@@ -40,6 +40,7 @@ final class ChartTab extends Ui {
     private AspectGridView gridView;
     private TextView chartCaption;
     private TextView[] chartSeg;
+    private LinearLayout hdBox;          // Human Design mode: the bodygraph in place of the wheel
 
     ChartTab(MainActivity a, Settings s) { super(a, s); }
 
@@ -48,6 +49,9 @@ final class ChartTab extends Ui {
         LinearLayout root = column();
         root.setPadding(dp(12), dp(12), dp(12), dp(20));
         scroll.addView(root);
+        hdBox = column();
+        hdBox.setVisibility(View.GONE);
+        root.addView(hdBox);
         chartSeg = segmented(root, "Wheel", "Grid", which -> {
             s.chartGrid = which == 1;
             s.save(a);
@@ -78,6 +82,7 @@ final class ChartTab extends Ui {
         boolean[] retro, natalRetroNow;
         int[] movers;
         List<TransitEngine.Transit> chartAspects = new ArrayList<>();
+        HdViews.Today hd;                 // Human Design mode only
     }
 
     /** The slow part: where everything is and which transits to draw. Uses its own copy of the settings. */
@@ -86,6 +91,10 @@ final class ChartTab extends Ui {
         Settings s = Settings.load(a);
         d.s = s;
         d.now = now;
+        if (s.system() == Settings.SYSTEM_HD) {      // the bodygraph, not the astrology chart underneath
+            d.hd = HdViews.compute(s, now, false);
+            return d;
+        }
         d.pos = TransitEngine.skyPoints(s, now);
         d.retro = TransitEngine.retrograde(s, now);
         // Chart tab: natal inside, now outside, lines for transits to natal points within orb
@@ -104,12 +113,29 @@ final class ChartTab extends Ui {
 
     /** Wheel (natal inside, now outside) or aspect grid. */
     void show(Data d) {
+        boolean hd = d.hd != null;
+        hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
+        ((View) chartSeg[0].getParent()).setVisibility(hd ? View.GONE : View.VISIBLE);
+        if (hd) {
+            chartView.setVisibility(View.GONE);
+            gridView.setVisibility(View.GONE);
+            chartCaption.setVisibility(View.GONE);
+            boolean withSky = a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("hdChartSky", false);
+            HdTabs.chart(this, hdBox, d.hd, d.s, withSky, which -> {
+                a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("hdChartSky", which == 1).apply();
+                show(d);
+            });
+            return;
+        }
+        chartCaption.setVisibility(View.VISIBLE);
         Settings s = d.s;
         long now = d.now;
         double[] pos = d.pos, natalPts = d.natalPts, cusps = d.cusps;
         boolean[] retro = d.retro, natalRetroNow = d.natalRetroNow;
         List<TransitEngine.Transit> chartAspects = d.chartAspects;
         chartView.setDecans(s.decans);
+        int fd = s.system() == Settings.SYSTEM_WESTERN ? s.finalDispositor() : -1;
+        chartView.setDispositor(fd, a.getColor(R.color.natal_dispositor));
         chartView.setData(natalPts, natalRetroNow, cusps, pos, retro, chartAspects);
         String time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(now));
         styleSegments(chartSeg, s.chartGrid ? 1 : 0);
@@ -136,6 +162,7 @@ final class ChartTab extends Ui {
                     + (s.hasBirth() ? "Lines: transits within orb (red hard, blue soft, violet dot = conjunction)\n" : "")
                     + (s.decans != Ephemeris.DECANS_OFF ? "Outer band: decan rulers, " + Ephemeris.DECAN_SYSTEMS[s.decans] + "\n" : "")
                     + (cusps == null ? "Add your birthplace in Settings to see houses and your Ascendant.\n" : "Your Ascendant is on the left; numbers are your natal houses.\n")
+                    + (fd >= 0 ? "Soft gold: natal " + Ephemeris.NAMES[fd] + ", your final dispositor (every planet's ruler leads back to it)\n" : "")
                     + s.chartStyle());
         }
     }

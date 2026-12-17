@@ -44,20 +44,6 @@
             android:textSize="10sp"
             android:textStyle="bold" />
 
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="HD Day"
-            android:textColor="@color/widget_text_dim"
-            android:textSize="10sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout

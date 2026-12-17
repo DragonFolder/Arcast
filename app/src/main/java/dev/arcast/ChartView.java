@@ -27,6 +27,11 @@ public class ChartView extends View {
 
     private double[] natal;          // 13 points (Sun..Node, ASC, MC), may contain NaN; null = no birth data
     private boolean[] natalRetro;
+    private int dispositor = -1;     // natal final dispositor, drawn in soft gold; -1 none
+    private int gold;
+
+    /** Marks the natal final dispositor (Western mode), or -1 for none. */
+    public void setDispositor(int body, int color) { dispositor = body; gold = color; invalidate(); }
     private double[] cusps;          // 12 house cusps, or null
     private double[] sky;            // positions now (Sun..Node)
     private boolean[] skyRetro;
@@ -118,7 +123,7 @@ public class ChartView extends View {
     private static final int[] BODIES = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Ephemeris.KETU, Ephemeris.CHIRON};
 
     private void drawPlanets(Canvas cv, double[] lons, boolean[] retro, float rEdge,
-                             float rGlyph, float glyphSize, int color, boolean tickOutward) {
+                             float rGlyph, float glyphSize, int color, boolean tickOutward, int goldBody) {
         boolean[] use = new boolean[lons.length];
         for (int i : BODIES) if (i < lons.length) use[i] = !Double.isNaN(lons[i]);
         double[] shown = spread(lons, use, 9.5);
@@ -136,7 +141,7 @@ public class ChartView extends View {
             float rNear = rGlyph + (tickOutward ? -glyphSize * 0.55f : glyphSize * 0.55f);
             cv.drawLine(px(lons[i], rLead), py(lons[i], rLead), px(shown[i], rNear), py(shown[i], rNear), line);
 
-            text.setColor(color);
+            text.setColor(i == goldBody ? gold : color);
             text.setTextSize(glyphSize);
             float gx = px(shown[i], rGlyph), gy = py(shown[i], rGlyph);
             drawText(cv, Ephemeris.GLYPHS[i], gx, gy);
@@ -238,9 +243,9 @@ public class ChartView extends View {
         // Planets: natal on the inner ring (Sun..Node), transits on the outer ring
         if (natal != null) {
             drawPlanets(cv, natal, natalRetro, rNatal, (rTrans + rNatal) / 2,
-                    (rTrans - rNatal) * 0.48f, fg, true);
+                    (rTrans - rNatal) * 0.48f, fg, true, dispositor);
         }
         drawPlanets(cv, sky, skyRetro, rTrans, (rSign + rTrans) / 2,
-                (rSign - rTrans) * 0.48f, ACCENT, true);
+                (rSign - rTrans) * 0.48f, ACCENT, true, -1);
     }
 }

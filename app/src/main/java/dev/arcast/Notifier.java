@@ -78,6 +78,9 @@ public final class Notifier {
         boolean firstCheck = !st.getBoolean("seeded", st.contains("grouped"));
 
         Settings s = Settings.load(c);
+        // Human Design mode has its own alerts (HdNotifier). The aspects of the chart style underneath
+        // (Western aspects or Vedic "sees") are an astrology system's, so none are posted in HD mode.
+        if (s.system() == Settings.SYSTEM_HD) transits = java.util.Collections.emptyList();
         boolean houses = s.showHousesInNotif();
         boolean names = s.showNames;
         double fraction = s.notifyFraction();

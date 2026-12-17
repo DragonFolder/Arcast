@@ -378,6 +378,10 @@ public class ArcastWidget extends AppWidgetProvider {
             int at = b.length();
             b.append(Ephemeris.GLYPHS[f.busiest]).append(" ×").append(String.valueOf(f.busiestCount));
             b.setSpan(new ForegroundColorSpan(white), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (f.busiestNatal && f.busiest == Settings.load(c).finalDispositor()) {
+                b.setSpan(new ForegroundColorSpan(c.getColor(R.color.natal_dispositor)), at,
+                        at + Ephemeris.GLYPHS[f.busiest].length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(R.id.busiest, b);
         }
@@ -400,6 +404,14 @@ public class ArcastWidget extends AppWidgetProvider {
         return v;
     }
 
+    /**
+     * The color for a transit's natal glyph: soft gold when that natal planet is your chart's final
+     * dispositor (traditional rulers, one final dispositor only), else the given color.
+     */
+    static int natalColor(Context c, TransitEngine.Transit t, int otherwise) {
+        return !t.sky && t.natal == Settings.load(c).finalDispositor() ? c.getColor(R.color.natal_dispositor) : otherwise;
+    }
+
     /** "♄ □ ♅" with the aspect colored: pink for hard, blue for soft, lilac for conjunctions. */
     static CharSequence topText(Context c, TransitEngine.Transit t) {
         int kind = TransitEngine.ASPECT_KIND[t.aspect];
@@ -411,7 +423,11 @@ public class ArcastWidget extends AppWidgetProvider {
         int at = b.length();
         b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
         b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        b.append(" ");
+        at = b.length();
+        b.append(Ephemeris.GLYPHS[t.natal]);
+        int gold = natalColor(c, t, 0);
+        if (gold != 0) b.setSpan(new ForegroundColorSpan(gold), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tags(c, b, t.sky ? "t" : "n", t.sky && t.otherRetro);
         return b;
     }
@@ -446,7 +462,7 @@ public class ArcastWidget extends AppWidgetProvider {
         if (t.retro) a.above(TransitEngine.RETRO, pink);
         row.add(a);
         row.add(new GlyphArt.Item(TransitEngine.ASPECT_GLYPHS[t.aspect], color).scale(0.9f));
-        GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], white).below(t.sky ? "t" : "n", dim);
+        GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], natalColor(c, t, white)).below(t.sky ? "t" : "n", dim);
         if (t.sky && t.otherRetro) b.above(TransitEngine.RETRO, pink);
         row.add(b);
         return GlyphArt.draw(c, row, 30, 0.22f);
@@ -464,7 +480,7 @@ public class ArcastWidget extends AppWidgetProvider {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         int natalAt = b.toString().lastIndexOf(Ephemeris.GLYPHS[r.t.natal]);
         if (natalAt >= at) {
-            b.setSpan(new ForegroundColorSpan(white), natalAt, natalAt + Ephemeris.GLYPHS[r.t.natal].length(),
+            b.setSpan(new ForegroundColorSpan(natalColor(c, r.t, white)), natalAt, natalAt + Ephemeris.GLYPHS[r.t.natal].length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

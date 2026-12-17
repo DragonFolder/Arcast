@@ -98,9 +98,9 @@ final class HdWidgets {
             v.setTextViewText(R.id.hs_head, "Add your birth date in Arcast");
             v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             v.setTextColor(R.id.hs_head, white);
-            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_borrowed_label, R.id.hs_borrowed,
+            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_borrowed,
                     R.id.hs_type, R.id.hs_typeline}) v.setViewVisibility(id, View.GONE);
-            setGraph(c, v, null, n);
+            setGraph(c, v, null, n, 78);
             return v;
         }
         HumanDesign.Hit h = n.headline();
@@ -125,32 +125,31 @@ final class HdWidgets {
             v.setTextViewText(R.id.hs_till, "☉ " + HdViews.gl(n, HumanDesign.SUN) + " "
                     + HumanDesign.gateName(n.gate[HumanDesign.SUN]));
         }
-        setGraph(c, v, t.chart, n);
-
-        StringBuilder b = new StringBuilder();
-        int shown = 0, total = 0;
+        // Every borrowed center, in full (never "+2"): the names wrap onto more lines, and the more
+        // there are, the smaller the bodygraph gets and the Type's one-liner steps aside to make room.
+        SpannableStringBuilder b = new SpannableStringBuilder("Borrowed: ");
+        b.setSpan(new ForegroundColorSpan(dim), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int total = 0;
         for (int cen : HumanDesign.BORROW_ORDER) {
             if (!n.borrowed[cen]) continue;
-            total++;
-            if (shown < 2) {
-                b.append(shown > 0 ? "\n" : "").append(HumanDesign.CENTERS[cen]);
-                shown++;
-            }
+            if (total++ > 0) b.append(", ");
+            b.append(HumanDesign.CENTERS[cen]);
         }
-        if (total > 2) b.append(" +").append(total - 2);
+        setGraph(c, v, t.chart, n, total <= 2 ? 78 : total <= 4 ? 66 : 56);
         if (total == 0) {
-            v.setViewVisibility(R.id.hs_borrowed_label, View.GONE);
             v.setViewVisibility(R.id.hs_borrowed, View.GONE);
         } else {
             v.setTextViewText(R.id.hs_borrowed, b);
+            if (total >= 4) v.setTextViewTextSize(R.id.hs_borrowed, android.util.TypedValue.COMPLEX_UNIT_SP, 10);
         }
+        if (total >= 3) v.setViewVisibility(R.id.hs_typeline, View.GONE);
         v.setTextViewText(R.id.hs_type, HumanDesign.TYPES[t.chart.type]);
         v.setTextViewText(R.id.hs_typeline, HumanDesign.typeLine(t.chart.type));
         return v;
     }
 
-    private static void setGraph(Context c, RemoteViews v, HumanDesign.Chart ch, HumanDesign.Now n) {
-        int px = Math.round(78 * c.getResources().getDisplayMetrics().density);
+    private static void setGraph(Context c, RemoteViews v, HumanDesign.Chart ch, HumanDesign.Now n, int dp) {
+        int px = Math.round(dp * c.getResources().getDisplayMetrics().density);
         try {
             v.setImageViewBitmap(R.id.hs_graph, HdViews.bodygraph(ch, n, px, c.getColor(R.color.widget_text),
                     c.getColor(R.color.widget_accent), 0x80FFFFFF));

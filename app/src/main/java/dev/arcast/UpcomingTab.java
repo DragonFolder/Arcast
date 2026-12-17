@@ -67,9 +67,19 @@ final class UpcomingTab extends Ui {
         cachedAt = System.currentTimeMillis();
     }
 
+    // Human Design mode: a list of HD changes in place of the astrology calendar
+    private LinearLayout root, hdBox;
+    private List<HdTabs.Event> hdEvents;
+    private long hdAt;
+    private boolean hdLoading;
+
     View build() {
         ScrollView scroll = new ScrollView(a);
         LinearLayout root = column();
+        this.root = root;
+        hdBox = column();
+        hdBox.setVisibility(View.GONE);
+        root.addView(hdBox);
         root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
         seg = segmented3(root, new String[]{"All", "Sky", "My transits"}, which -> {
@@ -127,12 +137,49 @@ final class UpcomingTab extends Ui {
     /** Called when the tab is shown; force works everything out again. */
     void load(boolean force) {
         if (grid == null) return;
+        boolean hd = s.system() == Settings.SYSTEM_HD;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View v = root.getChildAt(i);
+            v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
+        }
+        if (hd) { loadHd(force); return; }
         styleSegments(seg, filter);
         styleSegments(viewSeg, slowView ? 1 : 0);
         if (force || System.currentTimeMillis() - cachedAt > 15 * 60_000L) drop();
         if (!started) { goToday(); return; }
         refresh();
     }
+
+    private void loadHd(boolean force) {
+        long now = System.currentTimeMillis();
+        if (force || gen != hdGen || now - hdAt > 3600_000L) hdEvents = null;
+        HdTabs.upcoming(this, hdBox, hdEvents, s.hasBirth());
+        if (hdEvents != null || hdLoading) return;
+        hdLoading = true;
+        final Settings snap = Settings.load(a);
+        final int myGen = gen;
+        new Thread(() -> {
+            List<HdTabs.Event> list;
+            try {
+                HumanDesign.Chart ch = snap.hasBirth() ? HumanDesign.chart(snap.birthUtcMillis) : null;
+                list = HdTabs.events(ch, System.currentTimeMillis());
+            } catch (RuntimeException e) {
+                android.util.Log.e("UpcomingTab", "hd events failed", e);
+                list = new java.util.ArrayList<>();
+            }
+            final List<HdTabs.Event> fl = list;
+            a.runOnUiThread(() -> {
+                hdLoading = false;
+                if (a.isFinishing() || a.isDestroyed()) return;
+                hdEvents = fl;
+                hdAt = System.currentTimeMillis();
+                hdGen = myGen;
+                if (s.system() == Settings.SYSTEM_HD) HdTabs.upcoming(this, hdBox, hdEvents, s.hasBirth());
+            });
+        }).start();
+    }
+
+    private int hdGen = -1;
 
     private void goToday() {
         Calendar c = Calendar.getInstance();

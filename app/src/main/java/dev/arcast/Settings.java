@@ -448,4 +448,7 @@ public final class Settings implements Cloneable {
                 .putBoolean("detailedExplanations", detailedExplanations)
                 .apply();
     }
+
+    /** The natal final dispositor by traditional rulers (for Western mode's soft gold), or -1. */
+    int finalDispositor() { return hasBirth() ? Dispositor.finalAt(birthUtcMillis) : -1; }
 }
