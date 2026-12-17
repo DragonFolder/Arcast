@@ -527,15 +527,9 @@ final class HumanDesign {
 
     // ---------- words ----------
 
-    /** One short Type-matched line for the Sky widget. */
+    /** The Sky widget's line beside your Type: your own strategy, restated (never advice tied to the sky). */
     static String typeLine(int type) {
-        switch (type) {
-            case GENERATOR: return "wait for something to respond to";
-            case MANIFESTING_GENERATOR: return "respond, then inform";
-            case MANIFESTOR: return "inform before you act";
-            case PROJECTOR: return "don't overcommit";
-            default: return "give big choices time";
-        }
+        return "your strategy: " + STRATEGIES[type];
     }
 
     /** The pill for a borrowed center. */
@@ -561,37 +555,41 @@ final class HumanDesign {
         return -1;
     }
 
-    /** What to do while an open center is borrowed, matched to how this chart decides. */
-    static String borrowedAdvice(int center, int authority) {
+    /** What you may feel while an open center is borrowed: a description, never a to-do. */
+    static String borrowedFeel(int center) {
         switch (center) {
-            case SOLAR:
-                if (authority == SACRAL_AUTH) return "follow your gut, not the mood";
-                if (authority == SPLENIC) return "trust your instinct, not the mood";
-                return "wait to decide";
-            case SACRAL:
-                if (authority == EMOTIONAL) return "don't say yes in the rush";
-                return "rest before you're spent";
-            case SPLEEN:
-                if (authority == EMOTIONAL) return "don't act on a hunch yet";
-                return "let go of what isn't good for you";
-            case HEART: return "don't promise to prove yourself";
-            case ROOT: return "don't rush to get rid of the pressure";
-            case G: return "don't chase direction, let it find you";
-            case THROAT: return "don't talk just to be noticed";
-            case AJNA: return "don't force certainty";
-            default: return "don't chase every question";
+            case SOLAR: return "you may feel moods that aren't yours";
+            case SACRAL: return "you may feel more energy than usual, and tire after";
+            case SPLEEN: return "you may feel sudden hunches or fears";
+            case HEART: return "you may feel a push to prove yourself";
+            case ROOT: return "you may feel pressure to get things done";
+            case G: return "you may feel pulled toward a new direction";
+            case THROAT: return "you may feel an urge to speak up";
+            case AJNA: return "you may feel more certain than usual";
+            default: return "you may feel questions that won't let go";
         }
     }
 
-    /** "Moon defines your open Solar Plexus: wait to decide". */
+    /** "Moon defines your open Solar Plexus: you may feel moods that aren't yours". */
     static String borrowedWhy(Now n, int center, int authority) {
         return borrowedWhy(n.borrowedBy[center], center, authority);
     }
 
     static String borrowedWhy(int b, int center, int authority) {
         String who = b >= 0 ? BODY_NAMES[b] : "Today's sky";
-        return who + " defines your open " + CENTERS[center] + ": " + borrowedAdvice(center, authority);
+        return who + " defines your open " + CENTERS[center] + ": " + borrowedFeel(center);
     }
+
+    /** The widget's shorter line, feeling first so a cut loses only the cause: "You may feel moods that aren't yours · ☽ on your Solar Plexus". */
+    static String borrowedWidget(Now n, int center) {
+        String f = borrowedFeel(center);
+        int b = n.borrowedBy[center];
+        return Character.toUpperCase(f.charAt(0)) + f.substring(1)
+                + (b >= 0 ? " · " + BODY_GLYPHS[b] + " on your " + CENTERS[center] : "");
+    }
+
+    /** The Earth's gate opposite the Sun: "⊕ 45.3". */
+    static String earthShort(Now n) { return BODY_GLYPHS[EARTH] + " " + n.gate[EARTH] + "." + n.line[EARTH]; }
 
     /** The plain explanation for the tap view, matched to the Type. */
     static String typeExplain(Chart c) {

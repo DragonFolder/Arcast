@@ -223,15 +223,24 @@ public class HdTest {
     }
 
     @Test public void words() {
-        assertEquals("wait to decide", HumanDesign.borrowedAdvice(HumanDesign.SOLAR, HumanDesign.MENTAL));
-        assertEquals("follow your gut, not the mood",
-                HumanDesign.borrowedAdvice(HumanDesign.SOLAR, HumanDesign.SACRAL_AUTH));
+        // what you may feel, never what to do
+        for (int c = 0; c < 9; c++) {
+            String f = HumanDesign.borrowedFeel(c);
+            assertTrue(f, f.startsWith("you may feel "));
+            for (String no : new String[]{"don't", "wait", "decide", "start", "act "}) assertFalse(f, f.contains(no));
+        }
+        assertEquals("Moon defines your open Solar Plexus: you may feel moods that aren't yours",
+                HumanDesign.borrowedWhy(HumanDesign.MOON, HumanDesign.SOLAR, HumanDesign.MENTAL));
         assertEquals("Borrowed emotions", HumanDesign.borrowedPill(HumanDesign.SOLAR));
         boolean[] b = new boolean[9];
         b[HumanDesign.HEAD] = true;
         b[HumanDesign.SOLAR] = true;
         assertEquals(HumanDesign.SOLAR, HumanDesign.mainBorrowed(b));
-        assertEquals("don't overcommit", HumanDesign.typeLine(HumanDesign.PROJECTOR));
+        assertEquals("your strategy: wait for the invitation", HumanDesign.typeLine(HumanDesign.PROJECTOR));
+        // the Earth is always opposite the Sun
+        HumanDesign.Now n = HumanDesign.now(null, 1798761600000L, false);
+        assertEquals(HumanDesign.gate(n.lon[HumanDesign.SUN] + 180), n.gate[HumanDesign.EARTH]);
+        assertEquals("⊕ " + n.gate[HumanDesign.EARTH] + "." + n.line[HumanDesign.EARTH], HumanDesign.earthShort(n));
     }
 
     @Test public void upcomingCalendarBars() {

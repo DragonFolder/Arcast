@@ -127,7 +127,7 @@
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="2"
-                android:text="don't overcommit"
+                android:text="your strategy: wait for the invitation"
                 android:textColor="@color/widget_text_dim"
                 android:textSize="10sp" />
         </LinearLayout>

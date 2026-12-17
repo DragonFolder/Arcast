@@ -151,7 +151,7 @@ final class HdViews {
         b.append("☉ ").append(gl(n, HumanDesign.SUN));
         b.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_gold)), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        b.append(" ").append(HumanDesign.gateName(n.gate[HumanDesign.SUN]));
+        b.append(" ").append(HumanDesign.gateName(n.gate[HumanDesign.SUN])).append(" · ").append(HumanDesign.earthShort(n));
         return b;
     }
 
@@ -385,14 +385,14 @@ final class HdViews {
             glyph.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(30), -2));
             r.addView(glyph);
             SpannableStringBuilder sb = new SpannableStringBuilder(gl(n, b));
-            int col = b == HumanDesign.SUN ? c.getColor(R.color.widget_gold)
+            int col = b == HumanDesign.SUN || b == HumanDesign.EARTH ? c.getColor(R.color.widget_gold)
                     : b == HumanDesign.MOON ? c.getColor(R.color.widget_accent) : 0;
             if (col != 0) sb.setSpan(new ForegroundColorSpan(col), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.append(" ").append(HumanDesign.gateName(n.gate[b]));
-            if (b == HumanDesign.SUN) {
+            if (b == HumanDesign.SUN || b == HumanDesign.EARTH) {
                 int at = sb.length();
-                sb.append("  theme");
+                sb.append(b == HumanDesign.SUN ? "  theme" : "  theme, opposite ☉");
                 sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new ForegroundColorSpan(0xB3FFFFFF), at, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -435,6 +435,14 @@ final class HdViews {
                 + ", line " + n.line[body]);
         String till = till(c, t.now, end);
         b.append(till.isEmpty() ? " for a long while." : ", " + till + ".");
+        if (body == HumanDesign.SUN) {
+            int e = n.gate[HumanDesign.EARTH];
+            b.append("\nThe Earth sits opposite in ").append(e).append(".").append(n.line[HumanDesign.EARTH]).append(" ")
+                    .append(HumanDesign.gateName(e)).append(": the ground under this theme.");
+        } else if (body == HumanDesign.EARTH) {
+            b.append("\nAlways opposite the Sun (").append(HumanDesign.BODY_GLYPHS[HumanDesign.SUN]).append(" ")
+                    .append(gl(n, HumanDesign.SUN)).append("): the ground under its theme.");
+        }
         HumanDesign.Chart ch = t.chart;
         if (ch == null) return b.toString();
         if (ch.gates[g]) b.append("\nYour gate too: the sky echoes it.");
@@ -490,7 +498,6 @@ final class HdViews {
         TextView bold = Brief.text(a, "Strategy: " + HumanDesign.STRATEGIES[ch.type] + ".", 16, Brief.TEXT, true);
         bold.setPadding(0, Brief.dp(a, 12), 0, Brief.dp(a, 2));
         col.addView(bold);
-        col.addView(Brief.text(a, "On transit days: " + HumanDesign.typeLine(ch.type) + ".", 14, Brief.DIM, false));
         col.addView(Brief.divider(a));
         col.addView(Brief.fold(a, acc, "What it means", "your Type", HumanDesign.typeExplain(ch)));
         col.addView(Brief.fold(a, acc, "How you decide", "Authority", HumanDesign.authorityExplain(ch.authority)));
@@ -533,6 +540,21 @@ final class HdViews {
 
     // ---------- setup ----------
 
+    /**
+     * The birth-time warning: the Moon's gate, the lines and the Profile can change with a few minutes
+     * of birth time. In pink, and longer, when the birth time is unknown (noon was used).
+     */
+    static TextView birthTimeNote(Context c, boolean unknown) {
+        TextView w = Brief.text(c, unknown
+                ? "Your birth time is unknown, so this used noon. The Moon's gate, the lines and your Profile can "
+                + "change with a few minutes of birth time, and the Type and centers within hours. Check them "
+                + "against a chart from your recorded birth time."
+                : "The Moon's gate, the lines and your Profile can change with a few minutes of birth time.",
+                unknown ? 13 : 12, unknown ? c.getColor(R.color.pill_weak_text) : Brief.DIM, unknown);
+        w.setPadding(0, Brief.dp(c, 10), 0, 0);
+        return w;
+    }
+
     /** Shows the Type, Authority and Profile from the saved birth data once; confirming switches to HD. */
     static void setup(MainActivity a, Runnable onConfirm) {
         Settings s = a.s;
@@ -553,13 +575,7 @@ final class HdViews {
         col.addView(fact(a, "Type", HumanDesign.TYPES[ch.type]));
         col.addView(fact(a, "Authority", HumanDesign.AUTHORITIES[ch.authority]));
         col.addView(fact(a, "Profile", HumanDesign.profileName(ch)));
-        if (s.timeUnknown) {
-            TextView w = Brief.text(a, "Your birth time is unknown, so this used noon. The Moon's gate and your "
-                    + "Profile can change within hours; check them against a chart you trust.", 13,
-                    a.getColor(R.color.pill_weak_text), false);
-            w.setPadding(0, Brief.dp(a, 10), 0, 0);
-            col.addView(w);
-        }
+        col.addView(birthTimeNote(a, s.timeUnknown));
         TextView hint = Brief.text(a, "If these don't match your chart, check your birth time and time zone in "
                 + "Settings.", 13, Brief.DIM, false);
         hint.setPadding(0, Brief.dp(a, 10), 0, 0);

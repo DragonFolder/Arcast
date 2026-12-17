@@ -206,7 +206,7 @@ final class HdWidgets {
         v.setOnClickPendingIntent(R.id.hd_root, openApp(c));
         HumanDesign.Now n = t.sky;
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
-        v.setTextViewText(R.id.hd_theme, gateLine("☉ ", n, HumanDesign.SUN, gold));
+        v.setTextViewText(R.id.hd_theme, themeLine(n, gold));
         v.setTextViewText(R.id.hd_theme_left, HdViews.sunLeft(c, t.now, n.sunEnd));
         v.setTextViewText(R.id.hd_moon, gateLine("☽ ", n, HumanDesign.MOON, lilac));
         v.setTextViewText(R.id.hd_moon_left, HdViews.till(c, t.now, n.moonEnd));
@@ -219,13 +219,35 @@ final class HdWidgets {
         if (cen >= 0) {
             v.setTextViewText(R.id.hd_pill, HumanDesign.borrowedPill(cen));
             v.setTextColor(R.id.hd_pill, lilac);
-            v.setTextViewText(R.id.hd_why, HumanDesign.borrowedWhy(n, cen, t.chart.authority));
+            v.setTextViewText(R.id.hd_why, HumanDesign.borrowedWidget(n, cen));
         } else {
             v.setTextViewText(R.id.hd_pill, HumanDesign.TYPES[t.chart.type]);
             v.setTextColor(R.id.hd_pill, c.getColor(R.color.widget_text));
-            v.setTextViewText(R.id.hd_why, "Nothing borrowed today: " + HumanDesign.STRATEGIES[t.chart.type]);
+            v.setTextViewText(R.id.hd_why, "Nothing borrowed today · your strategy: " + HumanDesign.STRATEGIES[t.chart.type]);
         }
         return v;
+    }
+
+    /** The THEME row: "☉ 26.3 the Egoist · ⊕ 45.3", the Sun's gate name shortened so the Earth always fits. */
+    static CharSequence themeLine(HumanDesign.Now n, int gold) {
+        String sun = "☉ " + HdViews.gl(n, HumanDesign.SUN);
+        String earth = " · " + HumanDesign.earthShort(n);
+        String name = fitName(HumanDesign.gateName(n.gate[HumanDesign.SUN]), 24 - sun.length() - earth.length() - 1);
+        SpannableStringBuilder b = new SpannableStringBuilder(sun);
+        b.setSpan(new ForegroundColorSpan(gold), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 2, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (!name.isEmpty()) b.append(" ").append(name);
+        int at = b.length();
+        b.append(earth);
+        b.setSpan(new ForegroundColorSpan(gold), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return b;
+    }
+
+    /** A gate name cut to max characters with "…" (empty when there's no room). */
+    static String fitName(String name, int max) {
+        if (name.length() <= max) return name;
+        if (max < 4) return "";
+        return name.substring(0, max - 1).trim() + "…";
     }
 
     private static CharSequence gateLine(String glyph, HumanDesign.Now n, int body, int color) {

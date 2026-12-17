@@ -55,7 +55,8 @@ final class HdNotifier {
         int oldSun = st.getInt("sun", n.gate[sun]);
         if (seeded && s.hdSunGate && oldSun != n.gate[sun]) {
             post(c, nm, open, "sun" + n.gate[sun], String.valueOf(n.gate[sun]),
-                    "☉ Sun enters gate " + n.gate[sun] + ", " + HumanDesign.gateName(n.gate[sun]),
+                    "☉ Sun enters gate " + n.gate[sun] + ", " + HumanDesign.gateName(n.gate[sun])
+                            + " · ⊕ " + n.gate[HumanDesign.EARTH],
                     "The theme " + HdViews.sunLeft(c, now, n.sunEnd) + "."
                             + (t.chart != null && t.chart.gates[n.gate[sun]] ? " It's one of your own gates." : ""));
         }
@@ -129,7 +130,8 @@ final class HdNotifier {
         }
         HumanDesign.Now n = t.sky;
         int sun = n.gate[HumanDesign.SUN];
-        String title = "☉ Gate " + HdViews.gl(n, HumanDesign.SUN) + " · " + HumanDesign.gateName(sun);
+        String title = "☉ Gate " + HdViews.gl(n, HumanDesign.SUN) + " · " + HumanDesign.gateName(sun)
+                + " · " + HumanDesign.earthShort(n);
         String line = "Theme " + HdViews.sunLeft(c, t.now, n.sunEnd) + " · ☽ " + HdViews.gl(n, HumanDesign.MOON)
                 + (n.moonEnd > t.now ? " " + HdViews.till(c, t.now, n.moonEnd) : "");
         Notification nt = new Notification.Builder(c, SkyNotifier.CH_NOW)

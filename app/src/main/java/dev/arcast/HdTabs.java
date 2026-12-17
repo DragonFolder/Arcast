@@ -100,6 +100,7 @@ final class HdTabs {
         you.addView(more);
         you.setOnClickListener(v -> HdViews.typeSheet(ui.a, ch, s.detailedExplanations));
         box.addView(you);
+        box.addView(HdViews.birthTimeNote(ui.a, s.timeUnknown));
 
         ui.section(box, "Your channels");
         boolean any = false;

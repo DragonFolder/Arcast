@@ -81,7 +81,7 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="☉ 26.3 the Egoist"
+        android:text="☉ 26.3 the Egoist · ⊕ 45.3"
         android:textColor="@color/widget_text"
         android:textSize="13sp" />
 
@@ -149,7 +149,7 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="2"
-        android:text="Moon defines your open Solar Plexus: wait to decide"
+        android:text="You may feel moods that aren\'t yours · ☽ on your Solar Plexus"
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp" />
 </LinearLayout>

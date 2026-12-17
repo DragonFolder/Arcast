@@ -307,7 +307,9 @@ final class HdUpcoming {
         if (sun != null) {
             long next = 0;
             for (HdCalendar.SunGate g : res.sun) if (g.time > sun.time) { next = g.time; break; }
-            box.addView(item(c, "☉ enters " + sun.gate + " " + HumanDesign.gateName(sun.gate), c.getColor(R.color.widget_gold),
+            int earth = HumanDesign.gate(HumanDesign.longitude(HumanDesign.EARTH, sun.time + 60_000L));
+            box.addView(item(c, "☉ enters " + sun.gate + " " + HumanDesign.gateName(sun.gate) + " · ⊕ " + earth,
+                    c.getColor(R.color.widget_gold),
                     null, VedicViews.clock(c, sun.time) + " · the theme"
                             + (next > 0 ? " until " + dayFmt.format(new Date(next)) : "")));
         }
