@@ -244,7 +244,7 @@ final class HdViews {
                     for (int i = 0; i < open.size(); i++) {
                         o.append(i == 0 ? "" : " and ").append(HumanDesign.CENTERS[open.get(i)]);
                     }
-                    TextView def = ui.text(o, 13);
+                    TextView def = ui.text(o.toString(), 13);
                     def.setAlpha(0.75f);
                     def.setPadding(0, ui.dp(2), 0, 0);
                     card.addView(def);
@@ -350,7 +350,7 @@ final class HdViews {
                 who.append(who.length() > 0 ? ", " : "").append(HumanDesign.BODY_GLYPHS[b]).append(" ")
                         .append(HumanDesign.BODY_NAMES[b]);
             }
-            TextView by = ui.text(who, 13);
+            TextView by = ui.text(who.toString(), 13);
             by.setAlpha(0.8f);
             by.setGravity(Gravity.END);
             r.addView(by);
