@@ -72,6 +72,7 @@ final class HdWidgets {
         HumanDesign.Now k = t.sky;
         for (long e : new long[]{k.sunEnd, k.moonEnd}) if (e > t.now) n = Math.min(n, e);
         for (HumanDesign.Hit h : k.hits) if (h.end > t.now) n = Math.min(n, h.end);
+        for (HumanDesign.Active x : k.active) if (x.end > t.now) n = Math.min(n, x.end);
         return n;
     }
 
@@ -98,26 +99,54 @@ final class HdWidgets {
             v.setTextViewText(R.id.hs_head, "Add your birth date in Arcast");
             v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             v.setTextColor(R.id.hs_head, white);
-            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_borrowed,
+            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_more, R.id.hs_borrowed,
                     R.id.hs_type, R.id.hs_typeline}) v.setViewVisibility(id, View.GONE);
             setGraph(c, v, null, n, 78);
             return v;
         }
-        HumanDesign.Hit h = n.headline();
+        // Layout A: one headline channel (yours first, then one defining an open center of yours, then
+        // the longest-lasting), its gate names and end; every other channel today on a short line,
+        // yours in lilac, the sky's own (none of your gates) in white. Never "+N".
+        HumanDesign.Active h = n.headline();
+        int others = 0;
         if (h != null) {
-            int other = HumanDesign.partner(h.channel, h.natalGate);
             SpannableStringBuilder head = new SpannableStringBuilder(HumanDesign.CHANNEL_NAMES[h.channel]);
             int at = head.length();
-            head.append(" ").append(String.valueOf(h.natalGate)).append("–").append(String.valueOf(other));
+            head.append(" ").append(String.valueOf(h.gateA)).append("–").append(String.valueOf(h.gateB));
             head.setSpan(new ForegroundColorSpan(dim), at, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             head.setSpan(new RelativeSizeSpan(0.7f), at, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(R.id.hs_head, head);
+            v.setTextColor(R.id.hs_head, h.personal ? lilac : white);
             v.setContentDescription(R.id.hs_head, "Channel " + HumanDesign.CHANNEL_NAMES[h.channel] + ", gates "
-                    + h.natalGate + " and " + other);
+                    + h.gateA + " and " + h.gateB + (h.personal ? ", completing your gate " + h.gateA : ""));
             v.setTextViewText(R.id.hs_gates, h.gates());
             v.setTextViewText(R.id.hs_till, h.end > 0 ? "complete " + HdViews.till(c, t.now, h.end)
-                    : "complete now");
+                    : "complete for now");
+            SpannableStringBuilder more = new SpannableStringBuilder();
+            for (int i = 1; i < n.active.size(); i++) {
+                HumanDesign.Active x = n.active.get(i);
+                if (more.length() > 0) more.append("\n");
+                int from = more.length();
+                more.append(HumanDesign.CHANNEL_NAMES[x.channel]);
+                more.setSpan(new ForegroundColorSpan(x.personal ? lilac : white), from, more.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                more.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, more.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int rest = more.length();
+                more.append(" ").append(String.valueOf(x.gateA)).append("–").append(String.valueOf(x.gateB))
+                        .append(" · ").append(lasts(c, t.now, x.end));
+                more.setSpan(new ForegroundColorSpan(dim), rest, more.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                others++;
+            }
+            if (others == 0) {
+                v.setViewVisibility(R.id.hs_more, View.GONE);
+            } else {
+                v.setViewVisibility(R.id.hs_more, View.VISIBLE);
+                v.setTextViewText(R.id.hs_more, more);
+                if (others >= 4) v.setTextViewTextSize(R.id.hs_more, android.util.TypedValue.COMPLEX_UNIT_SP, 9);
+            }
         } else {
+            v.setViewVisibility(R.id.hs_more, View.GONE);
             v.setTextViewText(R.id.hs_head, "No channel today");
             v.setTextColor(R.id.hs_head, white);
             v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 14);
@@ -135,17 +164,28 @@ final class HdWidgets {
             if (total++ > 0) b.append(", ");
             b.append(HumanDesign.CENTERS[cen]);
         }
-        setGraph(c, v, t.chart, n, total <= 2 ? 78 : total <= 4 ? 66 : 56);
+        // Crowded: the bodygraph shrinks first, then the text
+        float crowd = total / 2f + others;
+        setGraph(c, v, t.chart, n, crowd <= 1 ? 78 : crowd <= 2 ? 66 : crowd <= 3 ? 56 : 48);
         if (total == 0) {
             v.setViewVisibility(R.id.hs_borrowed, View.GONE);
         } else {
             v.setTextViewText(R.id.hs_borrowed, b);
-            if (total >= 4) v.setTextViewTextSize(R.id.hs_borrowed, android.util.TypedValue.COMPLEX_UNIT_SP, 10);
+            if (total >= 4 || crowd > 3) v.setTextViewTextSize(R.id.hs_borrowed, android.util.TypedValue.COMPLEX_UNIT_SP, 10);
         }
-        if (total >= 3) v.setViewVisibility(R.id.hs_typeline, View.GONE);
+        if (total >= 3 || crowd >= 2) v.setViewVisibility(R.id.hs_typeline, View.GONE);
         v.setTextViewText(R.id.hs_type, HumanDesign.TYPES[t.chart.type]);
         v.setTextViewText(R.id.hs_typeline, HumanDesign.typeLine(t.chart.type));
         return v;
+    }
+
+    /** "till 9:40 PM" within the day, otherwise "4 days" (or "for now" when it runs past the search). */
+    static String lasts(Context c, long now, long end) {
+        if (end <= 0) return "for now";
+        long left = end - now;
+        if (left < 20 * 3_600_000L) return HdViews.till(c, now, end);
+        long days = Math.max(1, Math.round(left / 86_400_000.0));
+        return days == 1 ? "1 day" : days + " days";
     }
 
     private static void setGraph(Context c, RemoteViews v, HumanDesign.Chart ch, HumanDesign.Now n, int dp) {

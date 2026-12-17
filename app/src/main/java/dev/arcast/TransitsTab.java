@@ -150,22 +150,15 @@ final class TransitsTab extends Ui {
         aspectsHeader.setVisibility(hd ? View.GONE : View.VISIBLE);
         aspectList.setVisibility(hd ? View.GONE : View.VISIBLE);
         legend.setVisibility(hd ? View.GONE : View.VISIBLE);
-        // Vedic mode: the grahas' rows already give each sign and degree, so "Planets now" steps aside,
-        // and "who sees what" sits behind its own fold at the end (see showVedic).
+        // Vedic mode: the Gochara tab gives each graha's sign and house, so "Planets now" steps aside.
         boolean vedic = d.vedic != null;
         planetsHeader.setVisibility(vedic ? View.GONE : View.VISIBLE);
         skyGrid.setVisibility(vedic ? View.GONE : View.VISIBLE);
-        if (vedic) {
-            legend.setVisibility(View.GONE);
-            aspectsHeader.setVisibility(View.GONE);
-            boolean open = vedicOpen("sees", false);
-            segRow.setVisibility(open ? View.VISIBLE : View.GONE);
-            aspectList.setVisibility(open ? View.VISIBLE : View.GONE);
-            if (seesHeader != null) seesHeader.setText(seesTitle(d.list, open));
-            else lastList = d.list;
-        }
+        if (vedic) legend.setVisibility(View.GONE);
+        dashaMd = vedic && d.vedic.dasha != null ? d.vedic.dasha.md : -1;
+        dashaAd = vedic && d.vedic.dasha != null ? d.vedic.dasha.ad : -1;
         aspectList.removeAllViews();
-        aspectsHeader.setText(d.s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
+        aspectsHeader.setText(vedic ? "WHO SEES YOUR CHART" : d.s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
                 : d.s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
         if (d.list == null) {
             TextView t = text("Set your birth date and time in Settings to see your transits.", 15);
@@ -189,163 +182,61 @@ final class TransitsTab extends Ui {
         fillGrid(skyGrid, d.cells);
     }
 
+    /** Dasha lords in Vedic mode (marked on their rows), or -1. */
+    private int dashaMd = -1, dashaAd = -1;
+
     /**
-     * Vedic mode, grouped by how fast things change so the tab needs little scrolling:
-     * Today (a two-line Panchang and the Moon) opens by itself; This month (Sun, Mercury, Venus, Mars)
-     * and Long-term (the dasha, Jupiter, Saturn, Rahu, Ketu) fold away, each showing its planets'
-     * ☽ houses in the header while closed. Each graha is one compact row; a tap opens its details.
-     * Who sees what (graha drishti) folds away at the end. Folds remember being opened or closed.
+     * Vedic mode: what the planets are doing beyond their houses (those are on the Gochara tab):
+     * your dasha, then the sign changes coming up, one compact line each, soonest first. Who sees
+     * your chart (graha drishti) follows as the aspect list.
      */
-    private TextView seesHeader;
-
-    private static final int[] TODAY = {Ephemeris.MOON};
-    private static final int[] MONTH = {Ephemeris.SUN, Ephemeris.MERCURY, Ephemeris.VENUS, Ephemeris.MARS};
-    private static final int[] LONG = {Ephemeris.JUPITER, Ephemeris.SATURN, Ephemeris.NODE, Ephemeris.KETU};
-
-    private boolean vedicOpen(String key, boolean def) {
-        return a.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean("vfold_" + key, def);
-    }
-
-    private void setVedicOpen(String key, boolean open) {
-        a.getPreferences(android.content.Context.MODE_PRIVATE).edit().putBoolean("vfold_" + key, open).apply();
-    }
-
     private void showVedic(VedicViews.Today t) {
         vedicBox.removeAllViews();
-        seesHeader = null;
         vedicBox.setVisibility(t == null ? View.GONE : View.VISIBLE);
         if (t == null) return;
-        boolean h24 = android.text.format.DateFormat.is24HourFormat(a);
-
-        // ---- Today ----
-        LinearLayout today = fold("Today", "today", true, t.grahas == null ? null : summary(t, TODAY));
-        TextView lines = text("", 14);
-        lines.setLineSpacing(dp(3), 1f);
-        lines.setText(VedicViews.panchangSummary(a, t, h24));
-        today.addView(lines);
-        TextView full = text("Full Panchang ›", 14);
-        full.setTextColor(ACCENT);
-        full.setTypeface(Typeface.DEFAULT_BOLD);
-        full.setPadding(0, dp(6), 0, dp(4));
-        full.setOnClickListener(x -> VedicViews.showPanchang(a, s));
-        today.addView(full);
-        if (t.grahas == null) {
-            TextView none = text("Set your birth date in Settings to see your houses, bindus and dasha.", 14);
-            none.setAlpha(0.8f);
-            vedicBox.addView(none);
-            return;
-        }
-        addRows(today, t, TODAY);
-
-        // ---- This month ----
-        LinearLayout month = fold("This month", "month", false, summary(t, MONTH));
-        addRows(month, t, MONTH);
-
-        // ---- Long-term ----
-        LinearLayout lng = fold("Long-term", "long", false, summary(t, LONG));
         if (t.dasha != null) {
+            section(vedicBox, "Your dasha");
             SpannableStringBuilder dl = new SpannableStringBuilder(VedicViews.dashaLine(t.dasha));
             dl.setSpan(new ForegroundColorSpan(a.getColor(R.color.widget_gold)), 0, dl.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             dl.setSpan(new StyleSpan(Typeface.BOLD), 0, dl.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             dl.append(" until ").append(VedicViews.date(t.dasha.adEnd));
             TextView dv = text("", 14);
             dv.setText(dl);
-            dv.setPadding(0, dp(2), 0, dp(2));
-            lng.addView(dv);
+            vedicBox.addView(dv);
         }
-        addRows(lng, t, LONG);
-
-        TextView key = text("☽ house from your natal Moon · L from your Lagna · bindus of 8 · "
-                + "green good, pink weak, grey blocked by vedha. Tap a planet for more.", 12);
-        key.setAlpha(0.6f);
-        key.setPadding(0, dp(8), 0, 0);
-        vedicBox.addView(key);
-
-        // ---- Who sees what: the drishti list below, behind its own fold ----
-        seesHeader = foldHeader("", vedicOpen("sees", false));
-        seesHeader.setOnClickListener(x -> {
-            boolean open = !vedicOpen("sees", false);
-            setVedicOpen("sees", open);
-            ((View) groupSeg[0].getParent()).setVisibility(open ? View.VISIBLE : View.GONE);
-            aspectList.setVisibility(open ? View.VISIBLE : View.GONE);
-            seesHeader.setText(seesTitle(lastList, open));
-        });
-        vedicBox.addView(seesHeader);
-    }
-
-    private List<TransitEngine.Transit> lastList;
-
-    private String seesTitle(List<TransitEngine.Transit> list, boolean open) {
-        lastList = list;
-        int n = list == null ? 0 : list.size();
-        return (open ? "▾  " : "▸  ") + "WHO SEES YOUR CHART" + (list == null ? "" : "  (" + n + ")");
-    }
-
-    private TextView foldHeader(String title, boolean open) {
-        TextView h = text(title, 12);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
-        h.setTextColor(ACCENT);
-        h.setLetterSpacing(0.08f);
-        h.setPadding(0, dp(16), 0, dp(6));
-        return h;
-    }
-
-    /**
-     * A section that folds: an accent header with a chevron (and, while closed, a glance at what's in
-     * it), and the body below. Returns the body.
-     */
-    private LinearLayout fold(String title, String key, boolean def, CharSequence closedGlance) {
-        boolean open = vedicOpen(key, def);
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, dp(14), 0, dp(6));
-        TextView t = text((open ? "▾  " : "▸  ") + title.toUpperCase(Locale.US), 12);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(ACCENT);
-        t.setLetterSpacing(0.08f);
-        head.addView(t);
-        TextView glance = text("", 13);
-        glance.setAlpha(0.75f);
-        glance.setGravity(Gravity.END);
-        if (closedGlance != null) glance.setText(closedGlance);
-        glance.setVisibility(open || closedGlance == null ? View.GONE : View.VISIBLE);
-        head.addView(glance, weight1());
-        LinearLayout body = column();
-        body.setVisibility(open ? View.VISIBLE : View.GONE);
-        head.setOnClickListener(x -> {
-            boolean now = body.getVisibility() != View.VISIBLE;
-            setVedicOpen(key, now);
-            body.setVisibility(now ? View.VISIBLE : View.GONE);
-            t.setText((now ? "▾  " : "▸  ") + title.toUpperCase(Locale.US));
-            glance.setVisibility(now || closedGlance == null ? View.GONE : View.VISIBLE);
-        });
-        vedicBox.addView(head);
-        vedicBox.addView(body);
-        return body;
-    }
-
-    /** "♂☽2 ♀☽11 …": each planet's glyph and its house from the Moon (or Lagna), for a closed fold. */
-    private CharSequence summary(VedicViews.Today t, int[] bodies) {
-        SpannableStringBuilder b = new SpannableStringBuilder();
-        for (int body : bodies) {
-            Vedic.Graha g = VedicViews.graha(t, body);
-            if (g == null) continue;
-            if (b.length() > 0) b.append("  ");
-            b.append(Vedic.glyph(body));
-            boolean moon = VedicViews.showMoon(t.v);
-            int state = moon ? VedicViews.moonState(t.v, g) : (g.lagnaGood ? VedicViews.GOOD : VedicViews.WEAK);
-            int at = b.length();
-            b.append(moon ? "☽" + g.moonHouse : "L" + g.lagnaHouse);
-            b.setSpan(new ForegroundColorSpan(a.getColor(VedicViews.fg(state))), at, b.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        return b;
-    }
-
-    private void addRows(LinearLayout into, VedicViews.Today t, int[] bodies) {
-        for (int body : bodies) {
-            Vedic.Graha g = VedicViews.graha(t, body);
-            if (g != null) into.addView(VedicViews.compactRow(this, t.v, g));
+        if (t.grahas == null) return;
+        List<Vedic.Graha> next = new ArrayList<>();
+        for (Vedic.Graha g : t.grahas) if (g.until > t.now) next.add(g);
+        if (next.isEmpty()) return;
+        next.sort((x, y) -> Long.compare(x.until, y.until));
+        section(vedicBox, "Sign changes coming");
+        boolean h24 = android.text.format.DateFormat.is24HourFormat(a);
+        java.text.SimpleDateFormat soon = new java.text.SimpleDateFormat(h24 ? "EEE d MMM, HH:mm" : "EEE d MMM, h:mm a",
+                Locale.getDefault());
+        java.text.SimpleDateFormat later = new java.text.SimpleDateFormat("d MMM yyyy", Locale.getDefault());
+        for (Vedic.Graha g : next) {
+            int to;
+            try {
+                to = Ephemeris.signOf(Vedic.grahaLons(t.v, g.until + 3_600_000L)[g.body]);
+            } catch (RuntimeException e) {
+                continue;
+            }
+            LinearLayout r = row();
+            r.setPadding(0, dp(4), 0, dp(4));
+            SpannableStringBuilder line = new SpannableStringBuilder();
+            line.append(Vedic.glyph(g.body)).append(" ").append(Vedic.name(g.body));
+            line.setSpan(new StyleSpan(Typeface.BOLD), 0, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            line.append("  → ").append(Ephemeris.SIGN_GLYPHS[to]).append(" ").append(Sky.SIGN_NAMES[to]);
+            TextView name = text("", 15);
+            name.setText(line);
+            name.setMaxLines(1);
+            r.addView(name, weight1());
+            boolean withinMonth = g.until - t.now < 30L * 86_400_000L;
+            TextView when = text((withinMonth ? soon : later).format(new java.util.Date(g.until)), 13);
+            when.setAlpha(0.7f);
+            r.addView(when);
+            r.setOnClickListener(x -> VedicBrief.planetSheet(a, t.v, g));
+            vedicBox.addView(r);
         }
     }
 
@@ -487,6 +378,13 @@ final class TransitsTab extends Ui {
         if (byNatal && !top.sky && body == finalDispositor()) {
             nm.setSpan(new ForegroundColorSpan(a.getColor(R.color.natal_dispositor)), gAt, gAt + glyph.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!byNatal && body >= 0 && (body == dashaMd || body == dashaAd)) {
+            int at = nm.length();
+            nm.append(body == dashaMd ? "  dasha lord" : "  sub-period lord");
+            nm.setSpan(new ForegroundColorSpan(a.getColor(R.color.widget_gold)), at, nm.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            nm.setSpan(new android.text.style.RelativeSizeSpan(0.7f), at, nm.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         TextView name = text("", 17);
         name.setText(nm);

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HD Sky (2×2): the closest channel today's sky completes for you, its gate names and end time,
+<!-- HD Sky (2×2): the channel that leads today (yours first), its gate names and end time, every other channel on a short line,
      a mini bodygraph, the centers you borrow, and your Type. The sample text is the picker's
      preview; HdWidgets fills in the real values. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -48,6 +48,20 @@
         android:text="complete till 9:40 PM"
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp" />
+
+    <TextView
+        android:id="@+id/hs_more"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="6"
+        android:text="Rhythm 5–15 · till 2:10 AM"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="10sp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"

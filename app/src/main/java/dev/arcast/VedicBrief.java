@@ -55,6 +55,14 @@ final class VedicBrief {
     }
 
     static void show(MainActivity a, VedicViews.Today t, Settings s) {
+        String place = s.hasHere() ? s.herePlace : s.place;
+        String sub = new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date(t.now))
+                + (place == null || place.isEmpty() ? "" : " · " + place);
+        Brief.page(a, "Full Panchang", sub, panchangBody(a, t, s));
+    }
+
+    /** The Panchang, brief first: the verdict, one row per limb, the day's times. Also the Panchang tab. */
+    static LinearLayout panchangBody(Activity a, VedicViews.Today t, Settings s) {
         Vedic.Panchang p = t.p;
         boolean detailed = s.detailedExplanations;
         Brief.Accordion acc = new Brief.Accordion(detailed);
@@ -148,11 +156,7 @@ final class VedicBrief {
         foot.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         foot.setPadding(0, Brief.dp(a, 10), 0, Brief.dp(a, 16));
         list.addView(foot, new LinearLayout.LayoutParams(-1, -2));
-
-        String place = s.hasHere() ? s.herePlace : s.place;
-        String sub = new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date(t.now))
-                + (place == null || place.isEmpty() ? "" : " · " + place);
-        Brief.page(a, "Full Panchang", sub, list);
+        return list;
     }
 
     /** One limb: label and "till" time, the name and its chip, and the why under it (folded). */

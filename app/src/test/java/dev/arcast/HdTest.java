@@ -173,6 +173,55 @@ public class HdTest {
         for (HumanDesign.Hit h : HumanDesign.now(full, t, false).hits) assertTrue(h.channel != ch);
     }
 
+    private static HumanDesign.Active act(int ch, boolean personal, boolean open, long end, int slowest) {
+        HumanDesign.Active x = new HumanDesign.Active();
+        x.channel = ch;
+        x.personal = personal;
+        x.definesOpen = open;
+        x.end = end;
+        x.slowest = slowest;
+        return x;
+    }
+
+    @Test public void headlineOrder() {
+        long now = 1_000_000_000L, hour = 3_600_000L;
+        HumanDesign.Active skyLong = act(0, false, true, now + 500 * hour, HumanDesign.SATURN);
+        HumanDesign.Active mineMoon = act(1, true, false, now + 5 * hour, HumanDesign.MOON);
+        HumanDesign.Active mineOpenMoon = act(2, true, true, now + 3 * hour, HumanDesign.MOON);
+        HumanDesign.Active mineOpenSun = act(3, true, true, now + 90 * hour, HumanDesign.SUN);
+        HumanDesign.Active mineOpenFar = act(4, true, true, 0, HumanDesign.SATURN);   // end unknown: longest
+        java.util.List<HumanDesign.Active> l = new java.util.ArrayList<>(java.util.Arrays.asList(
+                skyLong, mineMoon, mineOpenMoon, mineOpenSun, mineOpenFar));
+        l.sort(HumanDesign.HEADLINE_ORDER);
+        // yours before the sky's own; defining an open center first; then the one that lasts longer
+        assertEquals(java.util.Arrays.asList(mineOpenFar, mineOpenSun, mineOpenMoon, mineMoon, skyLong), l);
+
+        // same end: the slower planet wins
+        HumanDesign.Active a = act(5, true, true, now + 10 * hour, HumanDesign.MOON);
+        HumanDesign.Active b = act(6, true, true, now + 10 * hour, HumanDesign.MARS);
+        assertTrue(HumanDesign.HEADLINE_ORDER.compare(b, a) < 0);
+    }
+
+    @Test public void activeChannelsMatchTheSky() {
+        long birth = java.time.ZonedDateTime.of(1990, 6, 15, 14, 30, 0, 0, java.time.ZoneOffset.UTC)
+                .toInstant().toEpochMilli();
+        HumanDesign.Chart c = HumanDesign.chart(birth);
+        long t = java.time.ZonedDateTime.of(2026, 12, 18, 0, 0, 0, 0, java.time.ZoneOffset.UTC)
+                .toInstant().toEpochMilli();
+        HumanDesign.Now n = HumanDesign.now(c, t, true);
+        java.util.Set<Integer> fromHits = new java.util.HashSet<>();
+        for (HumanDesign.Hit h : n.hits) fromHits.add(h.channel);
+        java.util.Set<Integer> personal = new java.util.HashSet<>();
+        for (int i = 0; i < n.active.size(); i++) {
+            HumanDesign.Active x = n.active.get(i);
+            assertFalse(c.channels[x.channel]);
+            if (x.personal) personal.add(x.channel);
+            if (i > 0) assertTrue(HumanDesign.HEADLINE_ORDER.compare(n.active.get(i - 1), x) <= 0);
+            if (x.end > 0) assertTrue(x.end > t);
+        }
+        assertEquals(fromHits, personal);   // every personal channel is a hit on a hanging gate, and back
+    }
+
     @Test public void words() {
         assertEquals("wait to decide", HumanDesign.borrowedAdvice(HumanDesign.SOLAR, HumanDesign.MENTAL));
         assertEquals("follow your gut, not the mood",

@@ -18,7 +18,8 @@ import re, sys
 xml = open('/tmp/ui.xml', encoding='utf-8').read()
 for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
     attrs = m.group(1)
-    if 'text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs:
+    if ('text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs
+            or 'content-desc="' + sys.argv[1] + '"' in attrs):
         x1, y1, x2, y2 = map(int, m.groups()[1:])
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break

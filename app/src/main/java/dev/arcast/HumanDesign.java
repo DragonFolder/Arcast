@@ -291,11 +291,40 @@ final class HumanDesign {
         String gates() { return natalGate + " " + GATE_NAMES[natalGate] + " + " + gate + " " + GATE_NAMES[gate]; }
     }
 
+    /**
+     * A channel the sky turns on today. Personal: it completes one of your hanging gates. Otherwise the
+     * sky completes it on its own and it touches none of your gates.
+     */
+    static final class Active {
+        int channel, gateA, gateB;      // gateA is your gate for a personal channel
+        boolean personal, definesOpen;  // definesOpen: one of its centers is open in your chart
+        long end;                       // when it stops being complete (0 = not worked out or far off)
+        int slowest = -1;               // the slowest body holding it on, for ties
+
+        String label() { return CHANNEL_NAMES[channel] + " " + gateA + "–" + gateB; }
+        String gates() { return gateA + " " + GATE_NAMES[gateA] + " + " + gateB + " " + GATE_NAMES[gateB]; }
+    }
+
+    /**
+     * Which channel leads the HD Sky widget: yours (completing a hanging gate) before the sky's own;
+     * then one that defines an open center of yours; then the one that lasts longer (an unknown end
+     * counts as longest), then the slower planet.
+     */
+    static final java.util.Comparator<Active> HEADLINE_ORDER = (x, y) -> {
+        if (x.personal != y.personal) return x.personal ? -1 : 1;
+        if (x.definesOpen != y.definesOpen) return x.definesOpen ? -1 : 1;
+        long ex = x.end <= 0 ? Long.MAX_VALUE : x.end, ey = y.end <= 0 ? Long.MAX_VALUE : y.end;
+        if (ex != ey) return ex > ey ? -1 : 1;
+        return Integer.compare(speedRank(y.slowest), speedRank(x.slowest));
+    };
+
     static final class Now {
         long utc;
         double[] lon = new double[BODIES];
         int[] gate = new int[BODIES], line = new int[BODIES];
         final List<Hit> hits = new ArrayList<>();
+        /** Every channel today's sky turns on that isn't yours already, headline first (see HEADLINE_ORDER). */
+        final List<Active> active = new ArrayList<>();
         /** Centers open in the chart but defined with today's transits; "slow" leaves the Moon out. */
         boolean[] borrowed = new boolean[9], borrowedSlow = new boolean[9];
         /** The body behind each borrowed center (-1 = none); the slow set leaves the Moon out. */
@@ -304,12 +333,8 @@ final class HumanDesign {
 
         boolean anyBorrowed() { for (boolean b : borrowed) if (b) return true; return false; }
 
-        /** The personal hit that ends soonest, or null. */
-        Hit headline() {
-            Hit best = null;
-            for (Hit h : hits) if (best == null || (h.end > 0 && (best.end == 0 || h.end < best.end))) best = h;
-            return best;
-        }
+        /** The channel that leads, by HEADLINE_ORDER, or null. */
+        Active headline() { return active.isEmpty() ? null : active.get(0); }
     }
 
     /**
@@ -347,6 +372,7 @@ final class HumanDesign {
                 n.hits.add(h);
             }
         }
+        activeChannels(natal, n, withEnds);
         borrowed(natal, n, false, n.borrowed);
         borrowed(natal, n, true, n.borrowedSlow);
         java.util.Arrays.fill(n.borrowedBy, -1);
@@ -356,6 +382,50 @@ final class HumanDesign {
             if (n.borrowedSlow[c]) n.borrowedSlowBy[c] = bodyBehind(natal, n, c, true);
         }
         return n;
+    }
+
+    /** Fills n.active: every channel on today that isn't yours, in HEADLINE_ORDER. */
+    private static void activeChannels(Chart natal, Now n, boolean withEnds) {
+        java.util.Map<String, Long> gateEnds = new java.util.HashMap<>();
+        for (int ch = 0; ch < CHANNELS.length; ch++) {
+            if (natal.channels[ch]) continue;
+            int a = CHANNELS[ch][0], b = CHANNELS[ch][1];
+            boolean skyA = false, skyB = false;
+            for (int body = 0; body < BODIES; body++) {
+                if (n.gate[body] == a) skyA = true;
+                if (n.gate[body] == b) skyB = true;
+            }
+            boolean onA = natal.gates[a] || skyA, onB = natal.gates[b] || skyB;
+            if (!onA || !onB) continue;
+            Active x = new Active();
+            x.channel = ch;
+            x.personal = natal.gates[a] || natal.gates[b];
+            if (x.personal && !natal.gates[a]) { x.gateA = b; x.gateB = a; } else { x.gateA = a; x.gateB = b; }
+            x.definesOpen = !natal.centers[CENTER_OF[a]] || !natal.centers[CENTER_OF[b]];
+            // It stays complete while every gate it needs from the sky stays lit: the earliest of the
+            // latest ends among the bodies lighting each of those gates.
+            long end = Long.MAX_VALUE;
+            boolean known = withEnds;
+            for (int g : new int[]{a, b}) {
+                if (natal.gates[g]) continue;
+                long latest = 0;
+                boolean far = false;
+                for (int body = 0; body < BODIES; body++) {
+                    if (n.gate[body] != g) continue;
+                    if (x.slowest < 0 || speedRank(body) > speedRank(x.slowest)) x.slowest = body;
+                    if (!withEnds) continue;
+                    String key = body + ":" + g;
+                    Long e = gateEnds.get(key);
+                    if (e == null) { e = gateEnd(body, n.utc, g); gateEnds.put(key, e); }
+                    if (e == 0) far = true; else latest = Math.max(latest, e);
+                }
+                if (far) continue;          // this gate stays lit past the search span
+                end = Math.min(end, latest);
+            }
+            x.end = !known || end == Long.MAX_VALUE ? 0 : end;
+            n.active.add(x);
+        }
+        n.active.sort(HEADLINE_ORDER);
     }
 
     private static void borrowed(Chart natal, Now n, boolean skipMoon, boolean[] out) {

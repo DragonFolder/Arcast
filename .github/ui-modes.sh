@@ -6,12 +6,29 @@ set -x
 mkdir -p shots
 PKG=dev.arcast
 n=0
+unblock() {                  # the emulator's launcher often shows "isn't responding": press Wait
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null
+  python3 - <<'EOF' | xargs -r adb shell input tap
+import re
+xml = open('/tmp/ui.xml', encoding='utf-8').read()
+if "isn't responding" in xml or "isn&apos;t responding" in xml:
+    for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+        if 'text="Wait"' in m.group(1):
+            x1, y1, x2, y2 = map(int, m.groups()[1:])
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+EOF
+  sleep 1
+}
 shot() {                     # shot <name>: screenshot to shots/NN-name.png
   n=$((n + 1))
   sleep "${2:-2}"
+  unblock
   adb exec-out screencap -p > "shots/$(printf %02d $n)-$1.png"
 }
 tap_text() {                 # tap the first on-screen element whose text is exactly $1
+  unblock
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null
   python3 - "$1" <<'EOF' | xargs -r adb shell input tap
@@ -19,13 +36,15 @@ import re, sys
 xml = open('/tmp/ui.xml', encoding='utf-8').read()
 for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
     attrs = m.group(1)
-    if 'text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs:
+    if ('text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs
+            or 'content-desc="' + sys.argv[1] + '"' in attrs):
         x1, y1, x2, y2 = map(int, m.groups()[1:])
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
 EOF
 }
 tap_prefix() {               # tap the first on-screen element whose text starts with $1
+  unblock
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null
   python3 - "$1" <<'EOF' | xargs -r adb shell input tap
@@ -81,6 +100,7 @@ adb push /tmp/arcast.xml /data/local/tmp/arcast.xml
 adb shell chmod 644 /data/local/tmp/arcast.xml
 adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/arcast.xml shared_prefs/arcast.xml'"
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1   # fewer "isn't responding" dialogs in the way
 
 pin() {                      # pin <button text>: the Add button in Settings, then the launcher's dialog
   tap_text "$1"; sleep 2; tap_text "Wait"
@@ -114,20 +134,28 @@ tap_text "Settings"; sleep 2
 tap_text "Western options"; shot western-settings-preview 5
 tap_text "Western options"
 
-# ---------- Vedic ----------
+# ---------- Vedic: Panchang, Gochara, Transits, Chart, Upcoming ----------
 tap_text "Transits"; sleep 1
 switch_to "Western" "Vedic"
-tap_text "Transits"; shot vedic-transits 6
+tap_text "Panchang"; shot vedic-panchang 6
+swipe_up; shot vedic-panchang-lower 2
+swipe_down; swipe_down
+tap_text "Gochara"; shot vedic-gochara 4
 tap_prefix "Moon"; shot vedic-moon-sheet 2
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap_text "▸  THIS MONTH"; shot vedic-month-open 2
 tap_text "▸  LONG-TERM"; shot vedic-long-open 2
-swipe_up; shot vedic-transits-lower 2
-tap_prefix "▸  WHO SEES"; shot vedic-sees-open 2
-swipe_up; shot vedic-transits-bottom 2
-swipe_down; swipe_down; swipe_down
-tap_text "Full Panchang ›"; shot vedic-full-panchang 3
-adb shell input keyevent KEYCODE_BACK; sleep 1
+swipe_up; shot vedic-gochara-lower 2
+swipe_down; swipe_down
+tap_text "Chart"; shot vedic-chart 4
+adb shell input tap 540 700; shot vedic-chart-house 2
+swipe_up; shot vedic-chart-lower 2
+swipe_down; swipe_down
+tap_text "North (diamond)"; shot vedic-chart-north 2
+adb shell input tap 540 700; shot vedic-chart-north-house 2
+swipe_up; shot vedic-chart-north-lower 2
+swipe_down; swipe_down
+tap_text "South (grid)"; sleep 1
 tabs vedic
 tap_text "Settings"; sleep 2
 tap_text "Vedic options"; sleep 4
