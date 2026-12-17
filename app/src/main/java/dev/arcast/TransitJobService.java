@@ -20,6 +20,7 @@ public class TransitJobService extends JobService {
         if (s.enabled && s.canRun()) Notifier.update(c, list);
         else Notifier.clearAll(c);
         ArcastWidget.requestUpdate(c);
+        VedicWidgets.requestUpdate(c);
         return list;
     }
 

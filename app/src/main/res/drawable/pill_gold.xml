@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A rounded pill behind a short label in the Vedic widgets. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/pill_gold_bg" />
+    <corners android:radius="9dp" />
+</shape>

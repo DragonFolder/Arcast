@@ -16,4 +16,15 @@
     <!-- The clock glows lilac on angel numbers (1:11, 2:22 …) -->
     <color name="widget_glow">#FFC9A6FF</color>
     <color name="widget_glow_text">#FFF4ECFF</color>
+    <!-- Vedic widgets: house pills (green good, pink weak, grey blocked by vedha), the dasha lord in gold -->
+    <color name="pill_good_bg">#FF2E5A4A</color>
+    <color name="pill_good_text">#FF8FE0B0</color>
+    <color name="pill_weak_bg">#FF5E2F45</color>
+    <color name="pill_weak_text">#FFF296AA</color>
+    <color name="pill_grey_bg">#FF3E3C52</color>
+    <color name="pill_grey_text">#FFB4B2C4</color>
+    <color name="pill_gold_bg">#FF5E4C26</color>
+    <color name="pill_gold_text">#FFF0C66A</color>
+    <color name="pill_neutral_bg">#FF34305E</color>
+    <color name="widget_gold">#FFF0C66A</color>
 </resources>

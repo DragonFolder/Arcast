@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private static final String PERM = "android.permission.POST_NOTIFICATIONS";
     private static final String UI_STATE = "ui_state";
     private ColorStateList normalTextColors;
+    private LinearLayout systemChip;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,12 +69,67 @@ public class MainActivity extends Activity {
 
     private void startApp(Bundle state) {
         buildUi();
+        systemChip = (LinearLayout) SystemSwitch.installChip(this, s.system(), this::showSystemSheet);
         settingsTab.fillFields();
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
         if (state != null) tab = state.getInt("tab", TAB_TRANSITS);
         else tab = s.canRun() ? TAB_TRANSITS : TAB_SETTINGS;
         showTab(tab);
         refresh();
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (transitsTab != null) handleIntent(intent);
+    }
+
+    /** The Vedic Day widget opens the full Panchang. */
+    private void handleIntent(android.content.Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(VedicWidgets.EXTRA_PANCHANG, false)) return;
+        intent.removeExtra(VedicWidgets.EXTRA_PANCHANG);
+        VedicViews.showPanchang(this, s);
+    }
+
+    // ---------- the system switch ----------
+
+    /** Opens the "Choose a system" sheet (from the top bar or the System row in Settings). */
+    void showSystemSheet() {
+        SystemSwitch.showSheet(this, s.system(), this::switchSystem);
+    }
+
+    /** Shows another system; unsaved settings are asked about first. Widgets keep their own system. */
+    void switchSystem(int system) {
+        if (system == s.system() || !SystemSwitch.ready(system)) return;
+        Runnable go = () -> {
+            s.applyStyle(system == Settings.SYSTEM_VEDIC ? Settings.STYLE_VEDIC : Settings.STYLE_WESTERN);
+            s.save(this);
+            Notifier.startQuietly(this);       // the new system's aspects show once, without sounds
+            upcomingChanged();
+            settingsTab.fillFields();
+            updateSystemChip();
+            if (s.enabled && s.canRun()) TransitJobService.schedule(this);
+            refresh();
+            ArcastWidget.requestUpdate(this);
+            VedicWidgets.requestUpdate(this);
+            Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
+        };
+        if (settingsTab == null || !settingsTab.hasUnsavedChanges()) { go.run(); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Save your changes first?")
+                .setMessage("You changed some settings but haven't saved them yet.")
+                .setPositiveButton("Save", (d, w) -> { if (settingsTab.save()) go.run(); })
+                .setNegativeButton("Discard", (d, w) -> { settingsTab.discardChanges(); go.run(); })
+                .setNeutralButton("Keep editing", null)
+                .show();
+    }
+
+    /** Redraws the top-bar chip and the System row after the system changes (also after Save in Settings). */
+    void updateSystemChip() {
+        if (systemChip != null) SystemSwitch.fillChip(this, systemChip, s.system());
+        if (settingsTab != null) settingsTab.updateSystemRow();
     }
 
     @Override
@@ -86,7 +142,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (transitsTab != null) refresh();
-        ArcastWidget.requestUpdate(this);   // the home-screen widget catches up whenever the app opens
+        ArcastWidget.requestUpdate(this);   // the home-screen widgets catch up whenever the app opens
+        VedicWidgets.requestUpdate(this);
     }
 
 

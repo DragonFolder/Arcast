@@ -45,5 +45,29 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/arcast_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".VedicSkyWidget"
+            android:exported="false"
+            android:label="@string/vedic_sky_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vedic_sky_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".VedicDayWidget"
+            android:exported="false"
+            android:label="@string/vedic_day_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vedic_day_widget_info" />
+        </receiver>
     </application>
 </manifest>

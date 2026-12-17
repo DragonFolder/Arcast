@@ -37,7 +37,7 @@ import java.util.Locale;
 /** Transits tab: sky now, active aspects, planets now. */
 final class TransitsTab extends Ui {
     private TextView aspectsHeader, skyNow, nakNow;
-    private LinearLayout aspectList, skyGrid;
+    private LinearLayout aspectList, skyGrid, vedicBox;
     private TextView[] groupSeg;
 
     TransitsTab(MainActivity a, Settings s) { super(a, s); }
@@ -52,6 +52,9 @@ final class TransitsTab extends Ui {
         skyNow = text("", 14);
         skyNow.setLineSpacing(dp(3), 1f);
         root.addView(skyNow);
+        vedicBox = column();
+        vedicBox.setVisibility(View.GONE);
+        root.addView(vedicBox);
         groupSeg = segmented(root, "By natal point", "By transiting planet", which -> {
             s.groupBy = which == 0 ? Settings.GROUP_NATAL : Settings.GROUP_TRANSITING;
             s.save(a);
@@ -84,6 +87,7 @@ final class TransitsTab extends Ui {
         List<TransitEngine.Transit> list;   // null when there's no chart to check yet
         final List<String> cells = new ArrayList<>();
         String nak;                          // null outside the sidereal zodiac
+        VedicViews.Today vedic;              // null outside the Vedic system
     }
 
     /**
@@ -99,7 +103,14 @@ final class TransitsTab extends Ui {
         double[] pos = TransitEngine.skyPoints(s, now);
         boolean[] retro = TransitEngine.retrograde(s, now);
         for (int i : TransitEngine.movers(s)) d.cells.add(cellD(s, i, pos[i], TransitEngine.canRetro(i) && retro[i]));
-        if (s.zodiac == Settings.SIDEREAL) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
+        if (s.vedicAspects) {
+            try {
+                d.vedic = VedicViews.compute(s, now, true);
+            } catch (RuntimeException e) {
+                android.util.Log.e("TransitsTab", "vedic failed", e);
+            }
+        }
+        if (s.zodiac == Settings.SIDEREAL && d.vedic == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
         return d;
     }
 
@@ -107,6 +118,7 @@ final class TransitsTab extends Ui {
     void show(Data d) {
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
         skyNow.setText(d.skyNow);
+        showVedic(d.vedic);
         aspectList.removeAllViews();
         aspectsHeader.setText(d.s.aspectMode == Settings.MODE_SKY ? "ASPECTS IN THE SKY"
                 : d.s.aspectMode == Settings.MODE_BOTH ? "ACTIVE ASPECTS" : "TRANSITS TO YOUR CHART");
@@ -130,6 +142,39 @@ final class TransitsTab extends Ui {
         nakNow.setVisibility(d.nak != null ? View.VISIBLE : View.GONE);
         if (d.nak != null) nakNow.setText(d.nak);
         fillGrid(skyGrid, d.cells);
+    }
+
+    /** Vedic mode: today's Panchang, a Full Panchang button and a card for each graha. */
+    private void showVedic(VedicViews.Today t) {
+        vedicBox.removeAllViews();
+        vedicBox.setVisibility(t == null ? View.GONE : View.VISIBLE);
+        if (t == null) return;
+        section(vedicBox, "Panchang today");
+        TextView lines = text("", 14);
+        lines.setLineSpacing(dp(3), 1f);
+        lines.setText(VedicViews.panchangLines(a, t));
+        vedicBox.addView(lines);
+        android.widget.Button full = new android.widget.Button(a);
+        full.setText("Full Panchang");
+        full.setAllCaps(false);
+        full.setOnClickListener(x -> VedicViews.showPanchang(a, s));
+        vedicBox.addView(full);
+        section(vedicBox, "Gochara (from your natal Moon)");
+        if (t.grahas == null) {
+            TextView none = text("Set your birth date in Settings to see your houses, bindus and dasha.", 15);
+            none.setAlpha(0.8f);
+            vedicBox.addView(none);
+            return;
+        }
+        for (int body : VedicViews.CARD_ORDER) {
+            Vedic.Graha g = VedicViews.graha(t, body);
+            if (g != null) vedicBox.addView(VedicViews.card(this, t.v, g));
+        }
+        TextView key = text("☽ house from your natal Moon · L from your Lagna · bindus of 8 · "
+                + "green good, pink weak, grey blocked by vedha. Tap a planet for more.", 12);
+        key.setAlpha(0.6f);
+        key.setPadding(0, dp(6), 0, 0);
+        vedicBox.addView(key);
     }
 
     /** The "Sky now" lines: lunar phase, void-of-course Moon, planetary day and hour. */

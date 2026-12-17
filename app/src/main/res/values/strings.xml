@@ -3,4 +3,8 @@
     <string name="app_name">Arcast</string>
     <string name="widget_label">Arcast forecast</string>
     <string name="widget_description">Today\'s sky: the aspect acting most strongly on your chart, your busiest natal point, and the next full and new Moons, eclipses, stations and sign changes.</string>
+    <string name="vedic_sky_label">Arcast Vedic Sky</string>
+    <string name="vedic_sky_description">Vedic transits: the slow planet\'s sign change, its houses from your Moon and Lagna, its bindus, what it sees, and your dasha.</string>
+    <string name="vedic_day_label">Arcast Vedic Day</string>
+    <string name="vedic_day_description">Today\'s Panchang: the Hora, tithi, nakshatra, tara, Chandra bala, and Rahu Kaal or Choghadiya. Tap for the full Panchang.</string>
 </resources>
