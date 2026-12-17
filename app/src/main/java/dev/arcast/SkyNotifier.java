@@ -33,7 +33,7 @@ public final class SkyNotifier {
     static final String CH_EVENTS = "sky_events";
     static final String CH_NOW = "sky_now";
     private static final String STATE = "sky_state";
-    private static final int ID_VOID = 0x5C01, ID_HOUR = 0x5C02;
+    static final int ID_VOID = 0x5C01, ID_HOUR = 0x5C02;
     private static final long HOUR = 3_600_000L, DAY = 86_400_000L;
 
     static void ensureChannels(Context c) {
@@ -63,7 +63,10 @@ public final class SkyNotifier {
             case Sky.SOLAR_ECLIPSE: case Sky.LUNAR_ECLIPSE: return s.notifEclipses;
             case Sky.NEW_MOON: case Sky.FULL_MOON: return s.notifLunations;
             case Sky.FIRST_QUARTER: case Sky.LAST_QUARTER: return s.notifQuarters;
-            case Sky.INGRESS: return Sky.slow(e.body) ? s.notifSlowIngress : s.notifFastIngress;
+            case Sky.INGRESS:
+                // In Vedic mode, Jupiter and Saturn changing sign come as Vedic alerts (with houses)
+                if (s.vedicAspects && s.vSlowSign && (e.body == Ephemeris.JUPITER || e.body == Ephemeris.SATURN)) return false;
+                return Sky.slow(e.body) ? s.notifSlowIngress : s.notifFastIngress;
             case Sky.MOON_INGRESS: return s.notifMoonIngress;
             default: return false;
         }
@@ -169,8 +172,10 @@ public final class SkyNotifier {
             }
         } else nm.cancel(ID_VOID);
 
-        // 3) Planetary hour (ongoing, quiet)
-        if (s.notifHour && s.hasTimingLocation()) {
+        // 3) Planetary hour (ongoing, quiet). In Vedic mode VedicNotifier shows the Hora / RK icon instead.
+        if (s.vedicAspects) {
+            // nothing here
+        } else if (s.notifHour && s.hasTimingLocation()) {
             Sky.Hour h = Sky.planetaryHour(now, s.timingLat(), s.timingLon());
             if (h != null) {
                 String n1 = Ephemeris.NAMES[h.ruler];

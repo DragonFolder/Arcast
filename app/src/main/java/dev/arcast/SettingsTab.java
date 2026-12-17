@@ -19,6 +19,8 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.ImageView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -72,6 +74,13 @@ final class SettingsTab extends Ui {
     /** Before a birth chart is saved, the date and time count only once they're picked (no 1995-09-01 12:00 by default). */
     private boolean datePicked, timePicked;
     private Spinner vocSpin;
+    // System and Vedic options
+    private LinearLayout systemRow;
+    private Section secVedic;
+    private Spinner vAyanamsaSpin;
+    private RadioButton basisBoth, basisMoon, basisLagna, windowSouth, windowNorth, iconHora, iconTara;
+    private CheckBox vedhaBox, vStatusBox, vDashaBox, vSadeSatiBox, vSlowSignBox, vEclipseBox, vChandrashtamaBox,
+            vRahuKaalBox, vNakshatraBox, vMorningBox;
 
     SettingsTab(MainActivity a, Settings s) { super(a, s); }
 
@@ -132,6 +141,17 @@ final class SettingsTab extends Ui {
         root.setPadding(dp(20), dp(4), dp(20), dp(12));
         scroll.addView(root);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // ===== System: the same sheet as the top bar =====
+        systemRow = row();
+        systemRow.setPadding(0, dp(10), 0, dp(10));
+        TypedValue stv = new TypedValue();
+        if (a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, stv, true)) {
+            systemRow.setBackgroundResource(stv.resourceId);
+        }
+        systemRow.setOnClickListener(v -> a.showSystemSheet());
+        root.addView(systemRow);
+        updateSystemRow();
 
         // ===== Simple or Advanced =====
         modeSeg = segmented(root, "Simple", "Advanced", i -> setAdvanced(i == 1));
@@ -226,6 +246,9 @@ final class SettingsTab extends Ui {
         sn.addView(simpleNotifGroup);
         namesSimple = namesBox(sn);
 
+        // ===== Vedic options (Simple and Advanced) =====
+        buildVedicSection(root);
+
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
         LinearLayout cs = secStyle.body;
@@ -274,6 +297,7 @@ final class SettingsTab extends Ui {
             nodeSpin.setSelection(0);
             if (decanSpin.getSelectedItemPosition() != Ephemeris.DECANS_OFF) decanSpin.setSelection(Ephemeris.DECANS_CHALDEAN);
             styleControls(Settings.STYLE_WESTERN);
+            houseSpin.setSelection(Ephemeris.PLACIDUS);
             Toast.makeText(a, "Tropical, Placidus, mean node, Western aspects – tap Save to apply", Toast.LENGTH_SHORT).show();
         });
         vedic.setOnClickListener(v -> {
@@ -471,16 +495,9 @@ final class SettingsTab extends Ui {
         // Picking in Simple sets the Advanced controls underneath, so Save has one place to read from.
         simpleStyleGroup.setOnCheckedChangeListener((g, id) -> {
             if (syncing) return;
-            if (id == simpleWestern.getId()) {
-                zodiacSpin.setSelection(Settings.TROPICAL);
-                houseSpin.setSelection(Ephemeris.PLACIDUS);
-                styleControls(Settings.STYLE_WESTERN);
-            } else if (id == simpleVedic.getId()) {
-                zodiacSpin.setSelection(Settings.SIDEREAL);
-                ayanamsaSpin.setSelection(0);
-                houseSpin.setSelection(Ephemeris.WHOLE_SIGN);
-                styleControls(Settings.STYLE_VEDIC);
-            }
+            // The ayanamsa stays as picked (Lahiri unless changed); Western gets its own houses back
+            if (id == simpleWestern.getId()) styleControls(Settings.STYLE_WESTERN);
+            else if (id == simpleVedic.getId()) styleControls(Settings.STYLE_VEDIC);
         });
         simpleNotifGroup.setOnCheckedChangeListener((g, id) -> {
             if (syncing) return;
@@ -492,6 +509,8 @@ final class SettingsTab extends Ui {
             toNotifControls(t);
         });
 
+        wireVedic();
+
         // Save stays pinned under the scrolling settings.
         Button save = new Button(a);
         save.setText("Save");
@@ -501,6 +520,175 @@ final class SettingsTab extends Ui {
         lp.setMargins(dp(16), dp(4), dp(16), dp(8));
         page.addView(save, lp);
         return page;
+    }
+
+    // ---------- System row and Vedic options ----------
+
+    /** The System row at the top: the active system's badge and name; tapping opens the sheet. */
+    void updateSystemRow() {
+        if (systemRow == null) return;
+        systemRow.removeAllViews();
+        ImageView badge = new ImageView(a);
+        badge.setImageDrawable(new SystemSwitch.Badge(s.system()));
+        systemRow.addView(badge, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout words = column();
+        words.setPadding(dp(12), 0, dp(8), 0);
+        TextView t = text("System", 17);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        words.addView(t);
+        TextView l = text(Settings.SYSTEM_NAMES[s.system()] + " · widgets keep their own system", 13);
+        l.setAlpha(0.65f);
+        words.addView(l);
+        systemRow.addView(words, weight1());
+        TextView change = text("Change ▾", 15);
+        change.setTextColor(ACCENT);
+        systemRow.addView(change);
+    }
+
+    private RadioButton[] radios(LinearLayout root, String... labels) {
+        RadioGroup g = new RadioGroup(a);
+        RadioButton[] out = new RadioButton[labels.length];
+        for (int i = 0; i < labels.length; i++) out[i] = radio(g, labels[i]);
+        root.addView(g);
+        return out;
+    }
+
+    private TextView hint(LinearLayout root, String t) {
+        TextView h = text(t, 12);
+        h.setAlpha(0.65f);
+        h.setPadding(dp(32), 0, 0, dp(2));
+        root.addView(h);
+        return h;
+    }
+
+    private void buildVedicSection(LinearLayout root) {
+        secVedic = collapsible(root, "Vedic options", false);
+        LinearLayout v = secVedic.body;
+        TextView why = text("Used when the system is Vedic, and always by the Vedic widgets.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+
+        caption(v, "Ayanamsa");
+        vAyanamsaSpin = spinner(Ephemeris.AYANAMSA_NAMES);
+        v.addView(vAyanamsaSpin);
+
+        caption(v, "Count houses from");
+        RadioButton[] basis = radios(v, "Both the Moon and the Lagna (☽ and L pills)", "The natal Moon only (☽)",
+                "The Lagna only (L)");
+        basisBoth = basis[0]; basisMoon = basis[1]; basisLagna = basis[2];
+
+        vedhaBox = check(v, "Vedha: grey out a good house that another planet blocks");
+        hint(v, "Counted from the Moon. The Sun and Saturn don't block each other, nor do the Moon and Mercury.");
+
+        caption(v, "Daily window");
+        RadioButton[] win = radios(v, "South Indian: Rahu Kaal", "North Indian: Abhijit muhurta and Choghadiya");
+        windowSouth = win[0]; windowNorth = win[1];
+
+        caption(v, "Status-bar icon");
+        vStatusBox = check(v, "Show a Vedic icon in the status bar (“RK” during Rahu Kaal)");
+        RadioButton[] icon = radios(v, "The Hora's planet", "Today's tara (1–9)");
+        iconHora = icon[0]; iconTara = icon[1];
+        vStatusBox.setOnCheckedChangeListener((b, on) -> { iconHora.setEnabled(on); iconTara.setEnabled(on); });
+
+        caption(v, "Vedic alerts (on by default)");
+        vDashaBox = check(v, "Dasha and antardasha changes");
+        vSadeSatiBox = check(v, "Sade Sati starting or changing phase");
+        vSlowSignBox = check(v, "Jupiter, Saturn, Rahu and Ketu changing sign (with ☽ and L houses)");
+        vEclipseBox = check(v, "Eclipses");
+        vChandrashtamaBox = check(v, "Chandrashtama: the Moon in the 8th from your natal Moon");
+        caption(v, "Vedic alerts (off by default)");
+        vRahuKaalBox = check(v, "Rahu Kaal starting (daily)");
+        vNakshatraBox = check(v, "Moon changing nakshatra, with the tara (about daily)");
+        vMorningBox = check(v, "A morning note when the tithi, yoga or karana is one to avoid");
+
+        caption(v, "Vedic widgets (2×2)");
+        LinearLayout pins = row();
+        Button sky = new Button(a);
+        sky.setText("Add Vedic Sky");
+        sky.setOnClickListener(x -> pin(VedicSkyWidget.class, "Vedic Sky"));
+        Button day = new Button(a);
+        day.setText("Add Vedic Day");
+        day.setOnClickListener(x -> pin(VedicDayWidget.class, "Vedic Day"));
+        pins.addView(sky, weight1());
+        pins.addView(day, weight1());
+        v.addView(pins);
+    }
+
+    /** Keeps the Vedic ayanamsa and eclipse controls in step with their twins in Advanced. */
+    private void wireVedic() {
+        vAyanamsaSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (ayanamsaSpin.getSelectedItemPosition() != pos) ayanamsaSpin.setSelection(pos);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        AdapterView.OnItemSelectedListener old = ayanamsaSpin.getOnItemSelectedListener();
+        ayanamsaSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (vAyanamsaSpin.getSelectedItemPosition() != pos) vAyanamsaSpin.setSelection(pos);
+                if (old != null) old.onItemSelected(parent, view, pos, id);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        vEclipseBox.setOnCheckedChangeListener((b, on) -> { if (nEclipses.isChecked() != on) nEclipses.setChecked(on); });
+        nEclipses.setOnCheckedChangeListener((b, on) -> { if (vEclipseBox.isChecked() != on) vEclipseBox.setChecked(on); });
+    }
+
+    private void fillVedic() {
+        vAyanamsaSpin.setSelection(s.ayanamsa);
+        (s.houseBasis == Settings.BASIS_MOON ? basisMoon : s.houseBasis == Settings.BASIS_LAGNA ? basisLagna
+                : basisBoth).setChecked(true);
+        vedhaBox.setChecked(s.vedha);
+        (s.dailyWindow == Settings.WINDOW_NORTH ? windowNorth : windowSouth).setChecked(true);
+        vStatusBox.setChecked(s.vedicStatus);
+        (s.statusTara ? iconTara : iconHora).setChecked(true);
+        iconHora.setEnabled(s.vedicStatus);
+        iconTara.setEnabled(s.vedicStatus);
+        vDashaBox.setChecked(s.vDasha);
+        vSadeSatiBox.setChecked(s.vSadeSati);
+        vSlowSignBox.setChecked(s.vSlowSign);
+        vEclipseBox.setChecked(s.notifEclipses);
+        vChandrashtamaBox.setChecked(s.vChandrashtama);
+        vRahuKaalBox.setChecked(s.vRahuKaal);
+        vNakshatraBox.setChecked(s.vNakshatra);
+        vMorningBox.setChecked(s.vMorning);
+    }
+
+    private void saveVedic() {
+        s.houseBasis = basisMoon.isChecked() ? Settings.BASIS_MOON : basisLagna.isChecked() ? Settings.BASIS_LAGNA
+                : Settings.BASIS_BOTH;
+        s.vedha = vedhaBox.isChecked();
+        s.dailyWindow = windowNorth.isChecked() ? Settings.WINDOW_NORTH : Settings.WINDOW_SOUTH;
+        s.vedicStatus = vStatusBox.isChecked();
+        s.statusTara = iconTara.isChecked();
+        s.vDasha = vDashaBox.isChecked();
+        s.vSadeSati = vSadeSatiBox.isChecked();
+        s.vSlowSign = vSlowSignBox.isChecked();
+        s.vChandrashtama = vChandrashtamaBox.isChecked();
+        s.vRahuKaal = vRahuKaalBox.isChecked();
+        s.vNakshatra = vNakshatraBox.isChecked();
+        s.vMorning = vMorningBox.isChecked();
+    }
+
+    private String vedicKey() {
+        StringBuilder k = new StringBuilder();
+        for (CompoundButton b : new CompoundButton[]{basisBoth, basisMoon, basisLagna, vedhaBox, windowSouth, windowNorth,
+                vStatusBox, iconHora, iconTara, vDashaBox, vSadeSatiBox, vSlowSignBox, vChandrashtamaBox, vRahuKaalBox,
+                vNakshatraBox, vMorningBox}) {
+            k.append(b.isChecked() ? '1' : '0');
+        }
+        return k.toString();
+    }
+
+    private void pin(Class<?> provider, String name) {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(a);
+        if (m != null && m.isRequestPinAppWidgetSupported()) {
+            m.requestPinAppWidget(new android.content.ComponentName(a, provider), null, null);
+        } else {
+            Toast.makeText(a, "Long-press your home screen, tap Widgets, and look for Arcast " + name + ".",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private CheckBox namesBox(LinearLayout root) {
@@ -553,12 +741,16 @@ final class SettingsTab extends Ui {
 
     /** The Vedic and Western presets also set the aspects, Chiron, Uranus–Pluto and minor aspects (unsaved until Save). */
     private void styleControls(int style) {
-        Settings t = new Settings();
+        Settings t = s.copy();              // keeps Western's remembered houses and bodies
+        t.zodiac = zodiacSpin.getSelectedItemPosition();
+        t.houseSystem = houseSpin.getSelectedItemPosition();
         t.vedicAspects = aspectSpin.getSelectedItemPosition() == 1;
         t.includeChiron = chironBox.isChecked();
         t.outerPlanets = outersBox.isChecked();
         t.minorAspects = minorBox.isChecked();
         t.applyStyle(style);
+        zodiacSpin.setSelection(t.zodiac);
+        houseSpin.setSelection(t.houseSystem);
         aspectSpin.setSelection(t.vedicAspects ? 1 : 0);
         chironBox.setChecked(t.includeChiron);
         outersBox.setChecked(t.outerPlanets);
@@ -634,6 +826,11 @@ final class SettingsTab extends Ui {
         secSimpleStyle.summary.setText(style == Settings.STYLE_WESTERN ? "Western" : style == Settings.STYLE_VEDIC
                 ? "Vedic" : "Custom · " + s.chartStyle());
         secSimpleNotif.summary.setText(LEVELS[s.notifyLevel()] + (s.enabled ? s.showNames ? " · planet names" : " · symbols only" : ""));
+        secVedic.summary.setText("Houses from " + (s.houseBasis == Settings.BASIS_MOON ? "the Moon"
+                : s.houseBasis == Settings.BASIS_LAGNA ? "the Lagna" : "the Moon and Lagna")
+                + (s.vedha ? " · vedha" : "") + " · " + (s.dailyWindow == Settings.WINDOW_NORTH ? "Abhijit, Choghadiya"
+                : "Rahu Kaal") + " · " + Ephemeris.AYANAMSA_NAMES[s.ayanamsa].replaceAll(" \\(.*\\)", ""));
+        updateSystemRow();
         int widgets = widgetCount();
         secWidget.summary.setText(widgets == 0 ? "Not on your home screen yet"
                 : widgets == 1 ? "On your home screen" : widgets + " on your home screen");
@@ -657,7 +854,7 @@ final class SettingsTab extends Ui {
         if (widgetPreview == null) return;
         final Settings snap = Settings.load(a);
         new Thread(() -> {
-            Forecast f = Forecast.make(snap, System.currentTimeMillis());
+            Forecast f = Forecast.make(snap.western(), System.currentTimeMillis());
             final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
@@ -836,6 +1033,7 @@ final class SettingsTab extends Ui {
         nVoid.setChecked(s.notifVoid);
         nHour.setChecked(s.notifHour);
         quietBox.setChecked(s.quietAlerts);
+        fillVedic();
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
@@ -885,6 +1083,13 @@ final class SettingsTab extends Ui {
         s.place = placeField.getText().toString().trim();
         s.orbPersonal = Math.max(0.1, Math.min(10, parseOr(orbPField.getText().toString(), 1.0)));
         s.orbOuter = Math.max(0.1, Math.min(10, parseOr(orbOField.getText().toString(), 1.5)));
+        if (!s.vedicAspects && aspectSpin.getSelectedItemPosition() == 1) {
+            // Going Vedic here: remember Western's houses and bodies for the way back
+            s.westHouse = s.houseSystem;
+            s.westChiron = s.includeChiron;
+            s.westOuter = s.outerPlanets;
+            s.westMinor = s.minorAspects;
+        }
         s.includeMoon = moonBox.isChecked();
         s.includeChiron = chironBox.isChecked();
         s.outerPlanets = outersBox.isChecked();
@@ -912,6 +1117,7 @@ final class SettingsTab extends Ui {
         s.quietAlerts = quietBox.isChecked();
         s.vocModern = vocSpin.getSelectedItemPosition() == 0;
         s.showNames = namesAdvanced.isChecked();
+        saveVedic();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;
@@ -926,6 +1132,9 @@ final class SettingsTab extends Ui {
         if (s.enabled && s.canRun()) TransitJobService.schedule(a);
         else TransitJobService.cancel(a);
         a.refresh();
+        a.updateSystemChip();
+        ArcastWidget.requestUpdate(a);
+        VedicWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
@@ -954,7 +1163,7 @@ final class SettingsTab extends Ui {
         for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
-        k.append('|').append(pendingHerePlace);
+        k.append('|').append(pendingHerePlace).append('|').append(vedicKey());
         return k.toString();
     }
 

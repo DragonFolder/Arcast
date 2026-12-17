@@ -10,8 +10,8 @@ android {
         applicationId 'dev.arcast'
         minSdk 26
         targetSdk 34
-        versionCode 41
-        versionName '0.40'
+        versionCode 42
+        versionName '0.41'
     }
 
     // One fixed signing key for every build. Android only installs an update over an existing

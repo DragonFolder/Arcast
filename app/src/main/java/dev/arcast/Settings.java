@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 /** Persisted user settings (birth data, orbs, toggles). */
-public final class Settings {
+public final class Settings implements Cloneable {
     private static final String FILE = "arcast";
 
     public int year = 1995, month = 9, day = 1, hour = 12, minute = 0; // local birth time
@@ -57,8 +57,14 @@ public final class Settings {
 
     public void applyStyle(int style) {
         if (style == STYLE_VEDIC) {
+            if (!vedicAspects) {         // leaving Western: remember its choices for the way back
+                westHouse = houseSystem;
+                westChiron = includeChiron;
+                westOuter = outerPlanets;
+                westMinor = minorAspects;
+            }
+            // The ayanamsa stays as picked (Lahiri unless they changed it)
             zodiac = SIDEREAL;
-            ayanamsa = 0;
             houseSystem = Ephemeris.WHOLE_SIGN;
             vedicAspects = true;
             includeChiron = false;
@@ -66,10 +72,13 @@ public final class Settings {
             minorAspects = false;
         } else if (style == STYLE_WESTERN) {
             zodiac = TROPICAL;
-            houseSystem = Ephemeris.PLACIDUS;
             if (vedicAspects) {          // coming from Vedic: bring back what it turned off
-                includeChiron = true;
-                outerPlanets = true;
+                houseSystem = westHouse;
+                includeChiron = westChiron;
+                outerPlanets = westOuter;
+                minorAspects = westMinor;
+            } else {
+                houseSystem = Ephemeris.PLACIDUS;
             }
             vedicAspects = false;
         }
@@ -78,10 +87,62 @@ public final class Settings {
     /** Which preset the current chart style matches, or STYLE_CUSTOM if it was changed in Advanced. */
     public static int styleOf(int zodiac, int ayanamsa, int houseSystem, boolean vedicAspects) {
         if (zodiac == TROPICAL && houseSystem == Ephemeris.PLACIDUS && !vedicAspects) return STYLE_WESTERN;
-        if (zodiac == SIDEREAL && ayanamsa == 0 && houseSystem == Ephemeris.WHOLE_SIGN && vedicAspects) return STYLE_VEDIC;
+        // Any ayanamsa counts: Lahiri is the default, and the Vedic settings let them pick another
+        if (zodiac == SIDEREAL && houseSystem == Ephemeris.WHOLE_SIGN && vedicAspects) return STYLE_VEDIC;
         return STYLE_CUSTOM;
     }
     public int style() { return styleOf(zodiac, ayanamsa, houseSystem, vedicAspects); }
+
+    // ---------- systems: the app shows one at a time, widgets keep their own ----------
+
+    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3;
+    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi"};
+
+    /** The system the app shows now: Vedic when Vedic aspects are on, else Western. */
+    public int system() { return vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+
+    /** Western's own choices, kept while Vedic is active so switching back restores them. */
+    public int westHouse = Ephemeris.PLACIDUS;
+    public boolean westChiron = true, westOuter = true, westMinor = false;
+
+    public Settings copy() {
+        try {
+            return (Settings) clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** These settings as Western sees them (for the Western widget, whatever the app shows). */
+    public Settings western() {
+        Settings w = copy();
+        if (w.vedicAspects) w.applyStyle(STYLE_WESTERN);
+        return w;
+    }
+
+    /** These settings as Vedic sees them (for the Vedic widgets and alerts). */
+    public Settings vedic() {
+        Settings v = copy();
+        if (!v.vedicAspects || v.zodiac != SIDEREAL) v.applyStyle(STYLE_VEDIC);
+        return v;
+    }
+
+    // ---------- Vedic options ----------
+
+    /** Houses in Vedic mode counted from the natal Moon, the Lagna, or both (the default). */
+    public static final int BASIS_BOTH = 0, BASIS_MOON = 1, BASIS_LAGNA = 2;
+    public int houseBasis = BASIS_BOTH;
+    /** Vedha: a good-house transit blocked by a planet in its vedha house shows grey. */
+    public boolean vedha = true;
+    /** The daily window: South Indian (Rahu Kaal) or North Indian (Abhijit muhurta and Choghadiya). */
+    public static final int WINDOW_SOUTH = 0, WINDOW_NORTH = 1;
+    public int dailyWindow = WINDOW_SOUTH;
+    /** Vedic status-bar icon: the Hora's glyph ("RK" during Rahu Kaal), or today's tara. */
+    public boolean vedicStatus = true;
+    public boolean statusTara = false;
+    /** Vedic alerts. Eclipses use notifEclipses. */
+    public boolean vDasha = true, vSadeSati = true, vSlowSign = true, vChandrashtama = true;
+    public boolean vRahuKaal = false, vNakshatra = false, vMorning = false;
 
     /** How much to notify, as picked in the setup and in Simple settings. */
     public static final int NOTIFY_QUIET = 0, NOTIFY_BALANCED = 1, NOTIFY_NONE = 2, NOTIFY_CUSTOM = 3;
@@ -252,6 +313,22 @@ public final class Settings {
         s.hereLat = Double.longBitsToDouble(p.getLong("hereLat", Double.doubleToLongBits(Double.NaN)));
         s.hereLon = Double.longBitsToDouble(p.getLong("hereLon", Double.doubleToLongBits(Double.NaN)));
         s.herePlace = p.getString("herePlace", "");
+        s.westHouse = p.getInt("westHouse", Ephemeris.PLACIDUS);
+        s.westChiron = p.getBoolean("westChiron", true);
+        s.westOuter = p.getBoolean("westOuter", true);
+        s.westMinor = p.getBoolean("westMinor", false);
+        s.houseBasis = p.getInt("houseBasis", BASIS_BOTH);
+        s.vedha = p.getBoolean("vedha", true);
+        s.dailyWindow = p.getInt("dailyWindow", WINDOW_SOUTH);
+        s.vedicStatus = p.getBoolean("vedicStatus", true);
+        s.statusTara = p.getBoolean("statusTara", false);
+        s.vDasha = p.getBoolean("vDasha", true);
+        s.vSadeSati = p.getBoolean("vSadeSati", true);
+        s.vSlowSign = p.getBoolean("vSlowSign", true);
+        s.vChandrashtama = p.getBoolean("vChandrashtama", true);
+        s.vRahuKaal = p.getBoolean("vRahuKaal", false);
+        s.vNakshatra = p.getBoolean("vNakshatra", false);
+        s.vMorning = p.getBoolean("vMorning", false);
         if (s.migratedToVedic) {
             s.save(c);
             Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
@@ -325,6 +402,22 @@ public final class Settings {
                 .putLong("hereLat", Double.doubleToLongBits(hereLat))
                 .putLong("hereLon", Double.doubleToLongBits(hereLon))
                 .putString("herePlace", herePlace)
+                .putInt("westHouse", westHouse)
+                .putBoolean("westChiron", westChiron)
+                .putBoolean("westOuter", westOuter)
+                .putBoolean("westMinor", westMinor)
+                .putInt("houseBasis", houseBasis)
+                .putBoolean("vedha", vedha)
+                .putInt("dailyWindow", dailyWindow)
+                .putBoolean("vedicStatus", vedicStatus)
+                .putBoolean("statusTara", statusTara)
+                .putBoolean("vDasha", vDasha)
+                .putBoolean("vSadeSati", vSadeSati)
+                .putBoolean("vSlowSign", vSlowSign)
+                .putBoolean("vChandrashtama", vChandrashtama)
+                .putBoolean("vRahuKaal", vRahuKaal)
+                .putBoolean("vNakshatra", vNakshatra)
+                .putBoolean("vMorning", vMorning)
                 .apply();
     }
 }

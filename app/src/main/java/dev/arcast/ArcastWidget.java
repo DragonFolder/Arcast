@@ -18,6 +18,8 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
+import android.text.style.SubscriptSpan;
+import android.text.style.SuperscriptSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -156,7 +158,7 @@ public class ArcastWidget extends AppWidgetProvider {
 
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        Forecast f = Forecast.make(Settings.load(c), System.currentTimeMillis());
+        Forecast f = Forecast.make(Settings.load(c).western(), System.currentTimeMillis());   // keeps its own system
         for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f)));
         scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
         boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
@@ -324,6 +326,8 @@ public class ArcastWidget extends AppWidgetProvider {
 
         // The strongest slow transit now (or, with none live, a fast one)
         v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 32);
+        v.setViewVisibility(R.id.top, View.VISIBLE);
+        v.setViewVisibility(R.id.top_img, View.GONE);
         v.setTextColor(R.id.when, dim);
         if (!f.ready) {
             v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 20);
@@ -336,12 +340,23 @@ public class ArcastWidget extends AppWidgetProvider {
         } else {
             TransitEngine.Transit t = f.top.t;
             v.setTextViewText(R.id.top, topText(c, t));
+            // A1: the picture stacks the small t / n tags and ℞ on each glyph
+            try {
+                v.setImageViewBitmap(R.id.top_img, topArt(c, t));
+                v.setViewVisibility(R.id.top_img, View.VISIBLE);
+                v.setViewVisibility(R.id.top, View.GONE);
+            } catch (RuntimeException e) {
+                android.util.Log.w("ArcastWidget", "headline art failed", e);
+            }
             String when = when(c, f.top, f.now);
             v.setTextViewText(R.id.when, when);
             boolean soon = f.top.exactNow || (f.top.exactAt > 0 && f.top.exactAt - f.now < Forecast.DAY);
             v.setTextColor(R.id.when, soon ? accent : dim);
-            v.setContentDescription(R.id.top, Ephemeris.NAMES[t.transiting] + " " + TransitEngine.ASPECT_NAMES[t.aspect]
-                    + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal] + ", " + when);
+            String said = (t.retro ? "retrograde " : "") + Ephemeris.NAMES[t.transiting] + " "
+                    + TransitEngine.ASPECT_NAMES[t.aspect] + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal]
+                    + ", " + when;
+            v.setContentDescription(R.id.top, said);
+            v.setContentDescription(R.id.top_img, said);
         }
 
         // A fast planet going exact today
@@ -391,17 +406,50 @@ public class ArcastWidget extends AppWidgetProvider {
         int color = c.getColor(kind == 2 || kind == 3 ? R.color.widget_hard
                 : kind == 1 || kind == 4 ? R.color.widget_soft : R.color.widget_accent);
         SpannableStringBuilder b = new SpannableStringBuilder(Ephemeris.GLYPHS[t.transiting]);
-        if (t.retro) {
-            int at = b.length();
-            b.append(TransitEngine.RETRO);
-            b.setSpan(new RelativeSizeSpan(0.45f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
+        tags(c, b, "t", t.retro);
         b.append(" ");
         int at = b.length();
         b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
         b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        tags(c, b, t.sky ? "t" : "n", t.sky && t.otherRetro);
         return b;
+    }
+
+    /** A1 in a line of text: ℞ raised and the t / n tag lowered, both small, after a glyph. */
+    static void tags(Context c, SpannableStringBuilder b, String tag, boolean retro) {
+        if (retro) {
+            int at = b.length();
+            b.append(TransitEngine.RETRO);
+            b.setSpan(new RelativeSizeSpan(0.45f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new SuperscriptSpan(), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_hard)), at, b.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        int at = b.length();
+        b.append(tag);
+        b.setSpan(new RelativeSizeSpan(0.45f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new SubscriptSpan(), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_text_dim)), at, b.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /** The headline as a picture: each planet glyph with t / n below at the right and ℞ above. */
+    static Bitmap topArt(Context c, TransitEngine.Transit t) {
+        int kind = TransitEngine.ASPECT_KIND[t.aspect];
+        int color = c.getColor(kind == 2 || kind == 3 ? R.color.widget_hard
+                : kind == 1 || kind == 4 ? R.color.widget_soft : R.color.widget_accent);
+        int white = c.getColor(R.color.widget_text), dim = c.getColor(R.color.widget_text_dim),
+                pink = c.getColor(R.color.widget_hard);
+        java.util.List<GlyphArt.Item> row = GlyphArt.items();
+        GlyphArt.Item a = new GlyphArt.Item(Ephemeris.GLYPHS[t.transiting], white).below("t", dim);
+        if (t.retro) a.above(TransitEngine.RETRO, pink);
+        row.add(a);
+        row.add(new GlyphArt.Item(TransitEngine.ASPECT_GLYPHS[t.aspect], color).scale(0.9f));
+        GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], white).below(t.sky ? "t" : "n", dim);
+        if (t.sky && t.otherRetro) b.above(TransitEngine.RETRO, pink);
+        row.add(b);
+        return GlyphArt.draw(c, row, 30, 0.22f);
     }
 
     /**
@@ -414,8 +462,11 @@ public class ArcastWidget extends AppWidgetProvider {
         b.append(topText(c, r.t));
         b.setSpan(new ForegroundColorSpan(white), at, at + Ephemeris.GLYPHS[r.t.transiting].length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int natalAt = b.length() - Ephemeris.GLYPHS[r.t.natal].length();
-        b.setSpan(new ForegroundColorSpan(white), natalAt, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int natalAt = b.toString().lastIndexOf(Ephemeris.GLYPHS[r.t.natal]);
+        if (natalAt >= at) {
+            b.setSpan(new ForegroundColorSpan(white), natalAt, natalAt + Ephemeris.GLYPHS[r.t.natal].length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.append(" · ");
         at = b.length();

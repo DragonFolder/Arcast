@@ -142,6 +142,16 @@
             android:textColor="@color/widget_text"
             android:textSize="32sp" />
 
+        <!-- The headline with its t / n tags and ℞ marks, drawn as a picture (see GlyphArt) -->
+        <ImageView
+            android:id="@+id/top_img"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="yes"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/when"
             android:layout_width="match_parent"
