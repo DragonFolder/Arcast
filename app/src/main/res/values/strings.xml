@@ -10,5 +10,9 @@
     <string name="hd_sky_label">Arcast HD Sky</string>
     <string name="hd_sky_description">Human Design transits: the channel today\'s sky completes for you, your bodygraph with borrowed centers, and your Type.</string>
     <string name="hd_day_label">Arcast HD Day</string>
+    <string name="bazi_day_label">Arcast BaZi Day</string>
+    <string name="bazi_day_description">Today in BaZi: the clock, the day pillar and its Ten God, a clash with your branches, the two-hour pillar and the Tong Shu day officer.</string>
+    <string name="bazi_season_label">Arcast BaZi Season</string>
+    <string name="bazi_season_description">The longer BaZi cycles: this month\'s, year\'s and luck pillar with their Ten Gods, the next solar term and your Day Master.</string>
     <string name="hd_day_description">Today in Human Design: the Sun\'s gate as the theme, the Moon\'s gate, and what a borrowed center means for how you decide.</string>
 </resources>

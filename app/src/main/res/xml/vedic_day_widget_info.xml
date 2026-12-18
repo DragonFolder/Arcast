@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Fixed 2×2: not resizable (the Vedic set is two small widgets, not one big one). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="dev.arcast.WidgetOptionsActivity"
     android:description="@string/vedic_day_description"
     android:initialLayout="@layout/widget_vedic_day"
     android:minWidth="110dp"
@@ -10,4 +11,5 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

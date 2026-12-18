@@ -65,11 +65,12 @@ public final class SkyNotifier {
             case Sky.FIRST_QUARTER: case Sky.LAST_QUARTER: return s.notifQuarters;
             case Sky.INGRESS:
                 // Sign changes are astrology's; Human Design follows gates instead (the Sun's gate alert)
-                if (s.system() == Settings.SYSTEM_HD) return false;
+                if (s.system() == Settings.SYSTEM_HD || s.system() == Settings.SYSTEM_BAZI) return false;
                 // In Vedic mode, Jupiter and Saturn changing sign come as Vedic alerts (with houses)
                 if (s.system() == Settings.SYSTEM_VEDIC && s.vSlowSign && (e.body == Ephemeris.JUPITER || e.body == Ephemeris.SATURN)) return false;
                 return Sky.slow(e.body) ? s.notifSlowIngress : s.notifFastIngress;
-            case Sky.MOON_INGRESS: return s.notifMoonIngress && s.system() != Settings.SYSTEM_HD;
+            case Sky.MOON_INGRESS: return s.notifMoonIngress && s.system() != Settings.SYSTEM_HD
+                    && s.system() != Settings.SYSTEM_BAZI;
             default: return false;
         }
     }
@@ -175,8 +176,8 @@ public final class SkyNotifier {
         } else nm.cancel(ID_VOID);
 
         // 3) Planetary hour (ongoing, quiet). In Vedic mode VedicNotifier shows the Hora / RK icon instead,
-        //    and in Human Design mode HdNotifier shows the Sun's gate.
-        if (s.vedicAspects || s.hdActive) {
+        //    in Human Design mode HdNotifier shows the Sun's gate, and in BaZi BaziNotifier the hour's animal.
+        if (s.vedicAspects || s.hdActive || s.baziActive) {
             // nothing here
         } else if (s.notifHour && s.hasTimingLocation()) {
             Sky.Hour h = Sky.planetaryHour(now, s.timingLat(), s.timingLon());

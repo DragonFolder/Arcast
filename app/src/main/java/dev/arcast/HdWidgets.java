@@ -104,7 +104,7 @@ final class HdWidgets {
             v.setTextViewText(R.id.hs_head, "Add your birth date in Arcast");
             v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             v.setTextColor(R.id.hs_head, white);
-            for (int id : new int[]{R.id.hs_gates, R.id.hs_till, R.id.hs_more, R.id.hs_borrowed,
+            for (int id : new int[]{R.id.hs_gates_row, R.id.hs_till, R.id.hs_more, R.id.hs_borrowed,
                     R.id.hs_type, R.id.hs_typeline}) v.setViewVisibility(id, View.GONE);
             setGraph(c, v, null, n, 78);
             return v;
@@ -124,7 +124,12 @@ final class HdWidgets {
             v.setTextColor(R.id.hs_head, h.personal ? lilac : white);
             v.setContentDescription(R.id.hs_head, "Channel " + HumanDesign.CHANNEL_NAMES[h.channel] + ", gates "
                     + h.gateA + " and " + h.gateB + (h.personal ? ", completing your gate " + h.gateA : ""));
-            v.setTextViewText(R.id.hs_gates, h.gates());
+            // Each gate with its hexagram, all the same size: your gate white, the sky's lilac
+            v.setTextViewText(R.id.hs_gates, h.gateA + " " + HumanDesign.GATE_NAMES[h.gateA]);
+            v.setTextViewText(R.id.hs_gates_b, h.gateB + " " + HumanDesign.GATE_NAMES[h.gateB]);
+            v.setViewVisibility(R.id.hs_gates_b, View.VISIBLE);
+            hex(c, v, R.id.hs_hex_a, h.gateA, 0, white);
+            hex(c, v, R.id.hs_hex_b, h.gateB, 0, h.personal ? lilac : white);
             v.setTextViewText(R.id.hs_till, h.end > 0 ? "complete " + HdViews.till(c, t.now, h.end)
                     : "complete for now");
             SpannableStringBuilder more = new SpannableStringBuilder();
@@ -156,6 +161,7 @@ final class HdWidgets {
             v.setTextColor(R.id.hs_head, white);
             v.setTextViewTextSize(R.id.hs_head, android.util.TypedValue.COMPLEX_UNIT_SP, 14);
             v.setTextViewText(R.id.hs_gates, "Nothing completes your hanging gates");
+            v.setViewVisibility(R.id.hs_gates_b, View.GONE);
             v.setTextViewText(R.id.hs_till, "☉ " + HdViews.gl(n, HumanDesign.SUN) + " "
                     + HumanDesign.gateName(n.gate[HumanDesign.SUN]));
         }
@@ -211,7 +217,13 @@ final class HdWidgets {
         v.setOnClickPendingIntent(R.id.hd_root, openApp(c));
         HumanDesign.Now n = t.sky;
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
+        int white = c.getColor(R.color.widget_text), dim = c.getColor(R.color.widget_text_dim);
         v.setTextViewText(R.id.hd_theme, themeLine(n, gold));
+        v.setTextViewText(R.id.hd_earth, gateLine("⊕ ", n, HumanDesign.EARTH, dim));
+        // Each gate's hexagram, all the same size, with the active line in gold
+        hex(c, v, R.id.hd_hex_sun, n.gate[HumanDesign.SUN], n.line[HumanDesign.SUN], white);
+        hex(c, v, R.id.hd_hex_earth, n.gate[HumanDesign.EARTH], n.line[HumanDesign.EARTH], dim);
+        hex(c, v, R.id.hd_hex_moon, n.gate[HumanDesign.MOON], n.line[HumanDesign.MOON], lilac);
         v.setTextViewText(R.id.hd_theme_left, HdViews.sunLeft(c, t.now, n.sunEnd));
         v.setTextViewText(R.id.hd_moon, gateLine("☽ ", n, HumanDesign.MOON, lilac));
         v.setTextViewText(R.id.hd_moon_left, HdViews.till(c, t.now, n.moonEnd));
@@ -233,19 +245,19 @@ final class HdWidgets {
         return v;
     }
 
-    /** The THEME row: "☉ 26.3 the Egoist · ⊕ 45.3", the Sun's gate name shortened so the Earth always fits. */
+    /** The THEME row: "☉ 26.3 the Egoist"; the Earth has its own row under it. */
     static CharSequence themeLine(HumanDesign.Now n, int gold) {
-        String sun = "☉ " + HdViews.gl(n, HumanDesign.SUN);
-        String earth = " · " + HumanDesign.earthShort(n);
-        String name = fitName(HumanDesign.gateName(n.gate[HumanDesign.SUN]), 24 - sun.length() - earth.length() - 1);
-        SpannableStringBuilder b = new SpannableStringBuilder(sun);
-        b.setSpan(new ForegroundColorSpan(gold), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 2, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (!name.isEmpty()) b.append(" ").append(name);
-        int at = b.length();
-        b.append(earth);
-        b.setSpan(new ForegroundColorSpan(gold), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return b;
+        return gateLine("☉ ", n, HumanDesign.SUN, gold);
+    }
+
+    /** A gate's hexagram into an ImageView; hidden if the bitmap can't be made. */
+    private static void hex(Context c, RemoteViews v, int id, int gate, int activeLine, int color) {
+        try {
+            v.setImageViewBitmap(id, HdViews.hexagram(c, gate, activeLine, color, c.getColor(R.color.widget_gold)));
+            v.setViewVisibility(id, View.VISIBLE);
+        } catch (RuntimeException e) {
+            v.setViewVisibility(id, View.GONE);
+        }
     }
 
     /** A gate name cut to max characters with "…" (empty when there's no room). */

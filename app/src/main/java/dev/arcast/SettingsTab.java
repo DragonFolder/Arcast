@@ -53,7 +53,16 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleNotif, secHd;
+    private Section secSimpleNotif, secHd, secBazi;
+    // BaZi options
+    private RadioButton[] bzStyleRadios, bzSexRadios;
+    private CheckBox bzStemCombineBox, bzStemClashBox, hdColorsBox;
+    private CheckBox bzDay23Box, bzClashBox, bzTermBox, bzYearBox, bzLuckBox, bzCombineBox, bzHourBox, bzTongShuBox,
+            bzStatusBox;
+    private FrameLayout[] baziPreviews;
+    /** In Human Design and BaZi the Western notification section is hidden, so this switch turns all alerts on or off. */
+    private Switch alertsSwitch;
+    private View modeRow;
     private CheckBox detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox, hdMoonChannelBox,
             hdMoonGateBox;
     private RadioButton simpleQuiet, simpleBalanced, simpleNone, simpleNotifCustom;
@@ -159,12 +168,17 @@ final class SettingsTab extends Ui {
 
         // ===== Simple or Advanced =====
         modeSeg = segmented(root, "Simple", "Advanced", i -> setAdvanced(i == 1));
+        modeRow = (View) modeSeg[0].getParent();
         modeHint = text("", 12);
         modeHint.setAlpha(0.65f);
         modeHint.setPadding(0, 0, 0, dp(4));
         root.addView(modeHint);
         detailedBox = check(root, "Detailed explanations: show the full text when you tap a planet, transit or "
                 + "Panchang row (off: a short summary with the details folded)");
+        alertsSwitch = new Switch(a);
+        alertsSwitch.setText("Arcast notifications");
+        alertsSwitch.setPadding(0, dp(6), 0, dp(6));
+        root.addView(alertsSwitch);
 
         // ===== 1. Your birth chart (open until birth data is saved) =====
         secBirth = collapsible(root, "Your birth chart", !s.hasBirth());
@@ -331,6 +345,9 @@ final class SettingsTab extends Ui {
         // ===== Human Design options (Simple and Advanced) =====
         buildHdSection(root);
 
+        // ===== BaZi options (Simple and Advanced) =====
+        buildBaziSection(root);
+
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
         LinearLayout cs = secStyle.body;
@@ -470,6 +487,8 @@ final class SettingsTab extends Ui {
         enabledSwitch.setText("Show aspects in the status bar");
         enabledSwitch.setPadding(0, dp(4), 0, dp(4));
         nt.addView(enabledSwitch);
+        enabledSwitch.setOnCheckedChangeListener((v, on) -> { if (alertsSwitch.isChecked() != on) alertsSwitch.setChecked(on); });
+        alertsSwitch.setOnCheckedChangeListener((v, on) -> { if (enabledSwitch.isChecked() != on) enabledSwitch.setChecked(on); });
         caption(nt, "Notify when an aspect is within");
         notifySpin = spinner(Settings.NOTIFY_LABELS);
         nt.addView(notifySpin);
@@ -555,6 +574,7 @@ final class SettingsTab extends Ui {
         TextView change = text("Change ▾", 15);
         change.setTextColor(ACCENT);
         systemRow.addView(change);
+        applySystem();
     }
 
     private RadioButton[] radios(LinearLayout root, String... labels) {
@@ -571,6 +591,158 @@ final class SettingsTab extends Ui {
         h.setPadding(dp(32), 0, 0, dp(2));
         root.addView(h);
         return h;
+    }
+
+    private void buildBaziSection(LinearLayout root) {
+        secBazi = collapsible(root, "BaZi options", false, this::showBaziPreviews);
+        LinearLayout v = secBazi.body;
+        TextView why = text("Used when the system is BaZi, and by the BaZi widgets unless a widget has its own style.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+
+        caption(v, "Write the pillars in");
+        bzStyleRadios = radios(v, "English (Yang Fire · Wood Tiger)", "Chinese (丙寅)", "Pinyin (Bing Yin)",
+                "Emoji (⚪🔥 · 🌳🐅)");
+        hint(v, "Ten Gods stay in English in every style. Emoji look a little different on each phone brand.");
+
+        caption(v, "For your luck pillars");
+        TextView sexWhy = text(BaziViews.WHY_SEX, 12);
+        sexWhy.setAlpha(0.65f);
+        v.addView(sexWhy);
+        bzSexRadios = radios(v, "Male", "Female", "Not set (no luck pillars)");
+
+        caption(v, "Day");
+        bzDay23Box = check(v, "The day pillar changes at 11 PM (the Rat hour), not midnight");
+
+        caption(v, "Status-bar icon");
+        bzStatusBox = check(v, "Show the animal of the current two-hour pillar");
+
+        caption(v, "BaZi alerts (on by default)");
+        bzClashBox = check(v, "Tomorrow clashes your day or year branch (the evening before)");
+        bzTermBox = check(v, "A new solar term starts a new month pillar");
+        bzYearBox = check(v, "The year pillar changes at Li Chun");
+        bzLuckBox = check(v, "Your luck pillar changes (a month before, then on the day)");
+        caption(v, "BaZi alerts (off by default)");
+        bzCombineBox = check(v, "Today combines with your day or year branch");
+        bzStemCombineBox = check(v, "Today's stem combines with your Day Master (gold pill on the widget)");
+        bzStemClashBox = check(v, "Today's stem clashes with your Day Master (gold pill on the widget)");
+        bzHourBox = check(v, "Each new two-hour pillar");
+        bzTongShuBox = check(v, "Tong Shu morning note: the day officer, what it suits and what to avoid");
+
+        caption(v, "BaZi widgets (2×2)");
+        baziPreviews = previewRow(v);
+        LinearLayout pins = row();
+        Button day = new Button(a);
+        day.setText("Add BaZi Day");
+        day.setOnClickListener(x -> pin(BaziDayWidget.class, "BaZi Day"));
+        Button season = new Button(a);
+        season.setText("Add BaZi Season");
+        season.setOnClickListener(x -> pin(BaziSeasonWidget.class, "BaZi Season"));
+        pins.addView(day, weight1());
+        pins.addView(season, weight1());
+        v.addView(pins);
+        hint(v, "Long-press a widget on your home screen to give it its own style.");
+    }
+
+    private static final int[] STYLE_ORDER = {Bazi.STYLE_ENGLISH, Bazi.STYLE_CHINESE, Bazi.STYLE_PINYIN,
+            Bazi.STYLE_EMOJI};
+
+    private String baziSummary() {
+        String style = Bazi.STYLE_NAMES[s.bzStyle];
+        if (!s.hasBirth()) return "Needs your birth data · " + style;
+        try {
+            BaziViews.Today t = BaziViews.compute(s, System.currentTimeMillis());
+            return Bazi.dayMaster(t.dm(), Bazi.STYLE_PINYIN) + " · " + style
+                    + (s.bzSex < 0 ? " · luck direction not set" : "");
+        } catch (RuntimeException e) {
+            return "Style, alerts and widgets";
+        }
+    }
+
+    private void fillBazi() {
+        for (int i = 0; i < STYLE_ORDER.length; i++) bzStyleRadios[i].setChecked(STYLE_ORDER[i] == s.bzStyle);
+        (s.bzSex == Bazi.MALE ? bzSexRadios[0] : s.bzSex == Bazi.FEMALE ? bzSexRadios[1] : bzSexRadios[2]).setChecked(true);
+        bzDay23Box.setChecked(s.bzDay23);
+        bzStatusBox.setChecked(s.bzStatus);
+        bzClashBox.setChecked(s.bzClash);
+        bzTermBox.setChecked(s.bzTerm);
+        bzYearBox.setChecked(s.bzYear);
+        bzLuckBox.setChecked(s.bzLuck);
+        bzCombineBox.setChecked(s.bzCombine);
+        bzStemCombineBox.setChecked(s.bzStemCombine);
+        bzStemClashBox.setChecked(s.bzStemClash);
+        bzHourBox.setChecked(s.bzHour);
+        bzTongShuBox.setChecked(s.bzTongShu);
+    }
+
+    private void saveBazi() {
+        for (int i = 0; i < STYLE_ORDER.length; i++) if (bzStyleRadios[i].isChecked()) s.bzStyle = STYLE_ORDER[i];
+        s.bzSex = bzSexRadios[0].isChecked() ? Bazi.MALE : bzSexRadios[1].isChecked() ? Bazi.FEMALE : -1;
+        s.bzDay23 = bzDay23Box.isChecked();
+        s.bzStatus = bzStatusBox.isChecked();
+        s.bzClash = bzClashBox.isChecked();
+        s.bzTerm = bzTermBox.isChecked();
+        s.bzYear = bzYearBox.isChecked();
+        s.bzLuck = bzLuckBox.isChecked();
+        s.bzCombine = bzCombineBox.isChecked();
+        s.bzStemCombine = bzStemCombineBox.isChecked();
+        s.bzStemClash = bzStemClashBox.isChecked();
+        s.bzHour = bzHourBox.isChecked();
+        s.bzTongShu = bzTongShuBox.isChecked();
+    }
+
+    private String baziKey() {
+        StringBuilder k = new StringBuilder();
+        for (CompoundButton b : new CompoundButton[]{bzStyleRadios[0], bzStyleRadios[1], bzStyleRadios[2],
+                bzStyleRadios[3], bzSexRadios[0],
+                bzSexRadios[1], bzSexRadios[2], bzDay23Box, bzStatusBox, bzClashBox, bzTermBox, bzYearBox, bzLuckBox,
+                bzCombineBox, bzHourBox, bzTongShuBox, bzStemCombineBox, bzStemClashBox}) {
+            k.append(b.isChecked() ? '1' : '0');
+        }
+        return k.toString();
+    }
+
+    /** Draws the BaZi Day and Season widgets as they look right now, off the main thread. */
+    private void showBaziPreviews() {
+        if (baziPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews day = null, season = null;
+            try {
+                BaziViews.Today t = BaziViews.compute(snap, System.currentTimeMillis());
+                day = BaziWidgets.day(a, t, snap.bzStyle);
+                season = BaziWidgets.season(a, t, snap.bzStyle);
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "bazi preview failed", e);
+            }
+            final android.widget.RemoteViews fd = day, fs = season;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (fd != null) putPreview(baziPreviews[0], fd);
+                if (fs != null) putPreview(baziPreviews[1], fs);
+            });
+        }).start();
+    }
+
+    /** General settings always show; each system's own sections show only while that system is active. */
+    private void applySystem() {
+        if (secBazi == null || secNotif == null) return;
+        int sys = s.system();
+        boolean astro = sys == Settings.SYSTEM_WESTERN || sys == Settings.SYSTEM_VEDIC;
+        boolean adv = s.advanced;
+        modeRow.setVisibility(astro ? View.VISIBLE : View.GONE);
+        modeHint.setVisibility(astro ? View.VISIBLE : View.GONE);
+        alertsSwitch.setVisibility(astro ? View.GONE : View.VISIBLE);
+        secSimpleNotif.wrap.setVisibility(astro && !adv ? View.VISIBLE : View.GONE);
+        secStyle.wrap.setVisibility(astro && adv ? View.VISIBLE : View.GONE);
+        secTrack.wrap.setVisibility(astro && adv ? View.VISIBLE : View.GONE);
+        secTiming.wrap.setVisibility(astro && adv ? View.VISIBLE : View.GONE);
+        secNotif.wrap.setVisibility(astro && adv ? View.VISIBLE : View.GONE);
+        secWidget.wrap.setVisibility(sys == Settings.SYSTEM_WESTERN ? View.VISIBLE : View.GONE);
+        secVedic.wrap.setVisibility(sys == Settings.SYSTEM_VEDIC ? View.VISIBLE : View.GONE);
+        secHd.wrap.setVisibility(sys == Settings.SYSTEM_HD ? View.VISIBLE : View.GONE);
+        secBazi.wrap.setVisibility(sys == Settings.SYSTEM_BAZI ? View.VISIBLE : View.GONE);
     }
 
     private void buildVedicSection(LinearLayout root) {
@@ -671,6 +843,10 @@ final class SettingsTab extends Ui {
         hdSteadyBox = check(v, "Your steadiest days in the Moon cycle, when the Moon defines the most of your "
                 + "centers (off by default)");
 
+        caption(v, "Chart view");
+        hdColorsBox = check(v, "Show your four Colors (Determination, Motivation, Environment, Perspective)");
+        hint(v, "These need an exact birth time: a few minutes can change them.");
+
         caption(v, "Chart to use");
         String[] samples = new String[HumanDesign.TYPES.length + 1];
         samples[0] = "Your chart";
@@ -716,6 +892,7 @@ final class SettingsTab extends Ui {
         hdMoonGateBox.setChecked(s.hdMoonGate);
         hdDoneBox.setChecked(s.hdDecisionDone);
         hdSteadyBox.setChecked(s.hdSteadyDays);
+        hdColorsBox.setChecked(s.hdColors);
         hdSampleSpin.setSelection(s.hdSample + 1);
     }
 
@@ -729,6 +906,7 @@ final class SettingsTab extends Ui {
         s.hdMoonGate = hdMoonGateBox.isChecked();
         s.hdDecisionDone = hdDoneBox.isChecked();
         s.hdSteadyDays = hdSteadyBox.isChecked();
+        s.hdColors = hdColorsBox.isChecked();
         int sample = hdSampleSpin.getSelectedItemPosition() - 1;
         if (sample != s.hdSample) s.hdDecisionStart = 0;   // a decision belongs to the chart it started on
         s.hdSample = sample;
@@ -737,7 +915,7 @@ final class SettingsTab extends Ui {
     private String hdKey() {
         StringBuilder k = new StringBuilder();
         for (CheckBox b : new CheckBox[]{detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
-                hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox}) {
+                hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox, hdColorsBox}) {
             k.append(b.isChecked() ? '1' : '0');
         }
         k.append(hdSampleSpin.getSelectedItemPosition());
@@ -824,12 +1002,7 @@ final class SettingsTab extends Ui {
         styleSegments(modeSeg, adv ? 1 : 0);
         modeHint.setText(adv ? "Every option: chart style, what to track, sky timing and each kind of notification."
                 : "Just the essentials. Chart style, orbs, decans, minor aspects and more are in Advanced.");
-        int simple = adv ? View.GONE : View.VISIBLE, advanced = adv ? View.VISIBLE : View.GONE;
-        secSimpleNotif.wrap.setVisibility(simple);
-        secStyle.wrap.setVisibility(advanced);
-        secTrack.wrap.setVisibility(advanced);
-        secTiming.wrap.setVisibility(advanced);
-        secNotif.wrap.setVisibility(advanced);
+        applySystem();
     }
 
     /** Sets the Simple choices from what the Advanced controls hold now (saved or not). */
@@ -935,6 +1108,7 @@ final class SettingsTab extends Ui {
         secWidget.summary.setText(widgets == 0 ? "Western widget not on your home screen yet"
                 : widgets == 1 ? "Western widget on your home screen" : widgets + " Western widgets on your home screen");
         secHd.summary.setText(hdSummary());
+        secBazi.summary.setText(baziSummary());
     }
 
     private int widgetCount() {
@@ -1221,6 +1395,8 @@ final class SettingsTab extends Ui {
         if (profectionBox.isChecked() != s.profectionLine) profectionBox.setChecked(s.profectionLine);
         fillVedic();
         fillHd();
+        fillBazi();
+        alertsSwitch.setChecked(s.enabled);
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
         vocSpin.setSelection(s.vocModern ? 0 : 1);
@@ -1316,6 +1492,7 @@ final class SettingsTab extends Ui {
         s.progressionAlerts = nProgressions.isChecked();
         saveVedic();
         saveHd();
+        saveBazi();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;
@@ -1363,7 +1540,7 @@ final class SettingsTab extends Ui {
         for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
-        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey());
+        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey());
         return k.toString();
     }
 
@@ -1401,6 +1578,7 @@ final class SettingsTab extends Ui {
         if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
         if (secVedic != null && secVedic.body.getVisibility() == View.VISIBLE) showVedicPreviews();
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
+        if (secBazi != null && secBazi.body.getVisibility() == View.VISIBLE) showBaziPreviews();
         showAngelAllow();
     }
 

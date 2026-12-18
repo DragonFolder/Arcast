@@ -109,6 +109,8 @@ final class HdTabs {
             box.addView(HdViews.birthTimeNote(ui.a, s.timeUnknown));
         }
 
+        if (s.hdColors && s.hdSample < 0 && ch.dColor[HumanDesign.SUN] > 0) colors(ui, box, ch, s);
+
         ui.section(box, "Your channels");
         boolean any = false;
         for (int i = 0; i < HumanDesign.CHANNELS.length; i++) {
@@ -144,5 +146,42 @@ final class HdTabs {
         v.setTypeface(Typeface.MONOSPACE);
         v.setLayoutParams(new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT));
         return v;
+    }
+
+    /** Your four Colors, off by default (Settings → Human Design options), with the birth-time warning. */
+    private static void colors(Ui ui, LinearLayout box, HumanDesign.Chart ch, Settings s) {
+        ui.section(box, "Your Colors");
+        int ds = ch.dColor[HumanDesign.SUN], ps = ch.pColor[HumanDesign.SUN];
+        int dn = ch.dColor[HumanDesign.NNODE], pn = ch.pColor[HumanDesign.NNODE];
+        String[][] rows = {
+                {"Determination", "Design Sun, color " + ds, HumanDesign.DETERMINATION[ds - 1]},
+                {"Motivation", "Personality Sun, color " + ps, HumanDesign.MOTIVATION[ps - 1]},
+                {"Environment", "Design Node, color " + dn, HumanDesign.ENVIRONMENT[dn - 1]},
+                {"Perspective", "Personality Node, color " + pn, HumanDesign.PERSPECTIVE[pn - 1]}};
+        for (String[] r : rows) {
+            LinearLayout row = ui.row();
+            row.setPadding(0, ui.dp(4), 0, ui.dp(4));
+            LinearLayout left = ui.column();
+            TextView what = ui.text(r[0], 15);
+            what.setTypeface(Typeface.DEFAULT_BOLD);
+            left.addView(what);
+            TextView from = ui.text(r[1], 12);
+            from.setAlpha(0.6f);
+            left.addView(from);
+            row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView val = ui.text(r[2], 15);
+            val.setTextColor(ui.a.getColor(R.color.widget_gold));
+            row.addView(val);
+            row.setContentDescription(r[0] + ": " + r[2] + ", from the " + r[1]);
+            box.addView(row);
+        }
+        TextView warn = Brief.text(ui.a, s.timeUnknown
+                ? "Your birth time is unknown, so these used noon and are very likely wrong. Colors change every "
+                + "few minutes of birth time; check them against a chart from your recorded birth time."
+                : "Colors change with a few minutes of birth time (the Personality Node with a few hours), so check "
+                + "them against a chart from your recorded birth time.", 12,
+                s.timeUnknown ? 0xFFF08CB4 : 0xB8FFFFFF, false);
+        warn.setPadding(0, ui.dp(4), 0, 0);
+        box.addView(warn);
     }
 }

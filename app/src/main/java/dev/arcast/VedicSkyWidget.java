@@ -28,4 +28,9 @@ public class VedicSkyWidget extends AppWidgetProvider {
             }
         }).start();
     }
+
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) WidgetOptions.clear(c, id);   // its own options go with it
+    }
 }

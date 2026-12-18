@@ -52,6 +52,51 @@ final class HumanDesign {
         return Math.max(1, Math.min(6, (int) Math.floor(off / LINE) + 1));
     }
 
+    /** The Color (1–6) at a tropical longitude: each line splits into six. */
+    static int color(double lon) {
+        double off = rev(lon - START);
+        off -= Math.floor(off / LINE) * LINE;
+        return Math.max(1, Math.min(6, (int) Math.floor(off / (LINE / 6)) + 1));
+    }
+
+    /** The four Colors: Design Sun, Personality Sun, Design Node, Personality Node. */
+    static final String[] DETERMINATION = {"Appetite", "Taste", "Thirst", "Touch", "Sound", "Light"};
+    static final String[] MOTIVATION = {"Fear", "Hope", "Desire", "Need", "Guilt", "Innocence"};
+    static final String[] ENVIRONMENT = {"Caves", "Markets", "Kitchens", "Mountains", "Valleys", "Shores"};
+    static final String[] PERSPECTIVE = {"Survival", "Possibility", "Power", "Wanting", "Probability", "Personal"};
+
+    /**
+     * Each gate's I Ching hexagram as six lines from the bottom (line 1) up, 1 = solid (yang), 0 = broken.
+     * Built from the King Wen order of lower and upper trigrams.
+     */
+    static int[] hexagram(int gate) {
+        for (int u = 0; u < 8; u++) {
+            for (int l = 0; l < 8; l++) {
+                if (KING_WEN[u][l] == gate) {
+                    int[] out = new int[6];
+                    System.arraycopy(TRIGRAMS[l], 0, out, 0, 3);
+                    System.arraycopy(TRIGRAMS[u], 0, out, 3, 3);
+                    return out;
+                }
+            }
+        }
+        return new int[6];
+    }
+
+    /** Qian, Zhen, Kan, Gen, Kun, Xun, Li, Dui; lines from the bottom up. */
+    private static final int[][] TRIGRAMS = {
+            {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}};
+    /** King Wen numbers: rows are the upper trigram, columns the lower, both in TRIGRAMS order. */
+    private static final int[][] KING_WEN = {
+            {1, 25, 6, 33, 12, 44, 13, 10},
+            {34, 51, 40, 62, 16, 32, 55, 54},
+            {5, 3, 29, 39, 8, 48, 63, 60},
+            {26, 27, 4, 52, 23, 18, 22, 41},
+            {11, 24, 7, 15, 2, 46, 36, 19},
+            {9, 42, 59, 53, 20, 57, 37, 61},
+            {14, 21, 64, 56, 35, 50, 30, 38},
+            {43, 17, 47, 31, 45, 28, 49, 58}};
+
     /** Where a gate starts, tropical degrees. */
     static double gateStart(int gate) {
         for (int i = 0; i < 64; i++) if (WHEEL[i] == gate) return rev(START + i * GATE);
@@ -231,6 +276,8 @@ final class HumanDesign {
 
     static final class Chart {
         final int[] pGate = new int[BODIES], pLine = new int[BODIES], dGate = new int[BODIES], dLine = new int[BODIES];
+        /** Colors (1–6) from the birth chart; 0 for a sample chart built from gates. */
+        final int[] pColor = new int[BODIES], dColor = new int[BODIES];
         final boolean[] gates = new boolean[65];
         boolean[] channels, centers;
         int type, authority;
@@ -261,6 +308,8 @@ final class HumanDesign {
             c.pLine[b] = line(p[b]);
             c.dGate[b] = gate(d[b]);
             c.dLine[b] = line(d[b]);
+            c.pColor[b] = color(p[b]);
+            c.dColor[b] = color(d[b]);
             c.gates[c.pGate[b]] = true;
             c.gates[c.dGate[b]] = true;
         }

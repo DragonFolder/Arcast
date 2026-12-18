@@ -119,8 +119,13 @@ public class MainActivity extends Activity {
         Runnable go = () -> {
             if (system == Settings.SYSTEM_HD) {
                 s.hdActive = true;            // the chart style underneath stays as it was
+                s.baziActive = false;
+            } else if (system == Settings.SYSTEM_BAZI) {
+                s.baziActive = true;          // like Human Design, the chart style underneath stays as it was
+                s.hdActive = false;
             } else {
                 s.hdActive = false;
+                s.baziActive = false;
                 s.applyStyle(system == Settings.SYSTEM_VEDIC ? Settings.STYLE_VEDIC : Settings.STYLE_WESTERN);
             }
             s.save(this);
@@ -133,6 +138,7 @@ public class MainActivity extends Activity {
             ArcastWidget.requestUpdate(this);
             VedicWidgets.requestUpdate(this);
             HdWidgets.requestUpdate(this);
+            BaziWidgets.requestUpdate(this);
             Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
         };
         if (settingsTab == null || !settingsTab.hasUnsavedChanges()) { go.run(); return; }
@@ -170,6 +176,7 @@ public class MainActivity extends Activity {
         ArcastWidget.requestUpdate(this);   // the home-screen widgets catch up whenever the app opens
         VedicWidgets.requestUpdate(this);
         HdWidgets.requestUpdate(this);
+        BaziWidgets.requestUpdate(this);
     }
 
 

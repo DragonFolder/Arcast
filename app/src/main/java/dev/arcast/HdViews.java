@@ -79,6 +79,35 @@ final class HdViews {
     // ---------- words ----------
 
     /** "26.3" */
+    /** Every hexagram on the widgets is this size, so they line up. */
+    static final int HEX_W_DP = 13, HEX_H_DP = 12;
+
+    /**
+     * A gate's I Ching hexagram: six bars, line 1 at the bottom, broken bars for yin lines.
+     * activeLine (1–6) is drawn in gold; 0 draws none.
+     */
+    static Bitmap hexagram(Context c, int gate, int activeLine, int color, int gold) {
+        float d = c.getResources().getDisplayMetrics().density;
+        int w = Math.max(6, Math.round(HEX_W_DP * d)), h = Math.max(6, Math.round(HEX_H_DP * d));
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int[] lines = HumanDesign.hexagram(gate);
+        float slot = h / 6f, bar = slot * 0.62f, gap = w * 0.2f;
+        for (int i = 0; i < 6; i++) {
+            int line = i + 1;
+            float top = h - (i + 1) * slot + (slot - bar) / 2f;
+            p.setColor(line == activeLine ? gold : color);
+            if (lines[i] == 1) {
+                cv.drawRect(0, top, w, top + bar, p);
+            } else {
+                cv.drawRect(0, top, (w - gap) / 2f, top + bar, p);
+                cv.drawRect((w + gap) / 2f, top, w, top + bar, p);
+            }
+        }
+        return bmp;
+    }
+
     static String gl(HumanDesign.Now n, int body) { return n.gate[body] + "." + n.line[body]; }
 
     /** "4 more days", or "till 3:10 PM" when it ends within the day. */

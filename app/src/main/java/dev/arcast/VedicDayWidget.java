@@ -44,5 +44,10 @@ public class VedicDayWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) WidgetOptions.clear(c, id);   // its own options go with it
+    }
+
+    @Override
     public void onDisabled(Context c) { VedicWidgets.scheduleDay(c, 0); }
 }

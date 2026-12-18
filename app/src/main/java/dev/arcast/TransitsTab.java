@@ -96,6 +96,7 @@ final class TransitsTab extends Ui {
         String nak;                          // null outside the sidereal zodiac
         VedicViews.Today vedic;              // null outside the Vedic system
         HdViews.Today hd;                    // null outside the Human Design system
+        BaziViews.Today bazi;                // null outside BaZi
     }
 
     /**
@@ -133,7 +134,14 @@ final class TransitsTab extends Ui {
                 android.util.Log.e("TransitsTab", "hd failed", e);
             }
         }
-        if (s.zodiac == Settings.SIDEREAL && d.vedic == null && d.hd == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
+        if (s.system() == Settings.SYSTEM_BAZI) {
+            try {
+                d.bazi = BaziViews.compute(s, now);
+            } catch (RuntimeException e) {
+                android.util.Log.e("TransitsTab", "bazi failed", e);
+            }
+        }
+        if (s.zodiac == Settings.SIDEREAL && d.vedic == null && d.hd == null && d.bazi == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
         return d;
     }
 
@@ -142,9 +150,10 @@ final class TransitsTab extends Ui {
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
         skyNow.setText(d.skyNow);
         showVedic(d.vedic);
-        boolean hd = d.hd != null;
+        boolean hd = d.hd != null || d.bazi != null;   // HD and BaZi each fill the same box
         hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
-        if (hd) HdViews.fill(this, hdBox, d.hd, d.s);
+        if (d.hd != null) HdViews.fill(this, hdBox, d.hd, d.s);
+        else if (d.bazi != null) BaziViews.today(this, hdBox, d.bazi);
         View segRow = (View) groupSeg[0].getParent();
         segRow.setVisibility(hd ? View.GONE : View.VISIBLE);
         aspectsHeader.setVisibility(hd ? View.GONE : View.VISIBLE);
