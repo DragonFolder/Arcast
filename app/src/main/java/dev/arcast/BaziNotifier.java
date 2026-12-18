@@ -110,6 +110,22 @@ final class BaziNotifier {
                     wake = Math.min(wake, morning);
                 }
             }
+            // Today's stem against your Day Master (both off by default), in the morning
+            String stemLine = BaziViews.stemLine(t, t.m.day);
+            boolean stemCombines = BaziViews.stemCombines(t, t.m.day);
+            if (stemLine != null && (stemCombines ? s.bzStemCombine : s.bzStemClash)) {
+                String key = "stem" + today;
+                if (now >= morning && !st.getBoolean(key, false)) {
+                    if (seeded) {
+                        post(c, nm, open, key, stemCombines ? "合" : "冲", "Today " + lower(stemLine),
+                                "A " + Bazi.name(t.m.day, style) + " day (" + god(t, t.m.day).trim() + "). "
+                                        + (stemCombines ? BaziViews.STEM_COMBINE_MEANING : BaziViews.STEM_CLASH_MEANING));
+                    }
+                    ed.putBoolean(key, true);
+                } else if (now < morning) {
+                    wake = Math.min(wake, morning);
+                }
+            }
             // A new luck pillar: a month before, then on the day
             if (s.bzLuck && t.nextLuck != null) {
                 Bazi.Luck l = t.nextLuck;
@@ -166,7 +182,7 @@ final class BaziNotifier {
         }
         // Old day keys go once they're past
         for (String k : st.getAll().keySet()) {
-            if ((k.startsWith("clash") || k.startsWith("combine") || k.startsWith("tongshu"))) {
+            if ((k.startsWith("clash") || k.startsWith("combine") || k.startsWith("tongshu") || k.startsWith("stem"))) {
                 try {
                     long d = Long.parseLong(k.replaceAll("\\D", ""));
                     if (d < today - 1) ed.remove(k);
@@ -175,7 +191,7 @@ final class BaziNotifier {
         }
         ed.putBoolean("seeded", seeded || nm.areNotificationsEnabled()).apply();
         // Mornings and evenings come round every day
-        if (s.bzTongShu || s.bzCombine) wake = Math.min(wake, morning > now ? morning : morning + DAY);
+        if (s.bzTongShu || s.bzCombine || s.bzStemCombine || s.bzStemClash) wake = Math.min(wake, morning > now ? morning : morning + DAY);
         if (s.bzClash) wake = Math.min(wake, evening > now ? evening : evening + DAY);
         return wake == Long.MAX_VALUE ? 0 : wake;
     }

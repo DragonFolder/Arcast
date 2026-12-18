@@ -129,6 +129,10 @@ public final class Settings implements Cloneable {
     public boolean bzClash = true, bzTerm = true, bzYear = true, bzLuck = true;
     /** Alerts off by default: a combination with your branches, each two-hour pillar, the Tong Shu morning note. */
     public boolean bzCombine = false, bzHour = false, bzTongShu = false;
+    /** Alerts off by default: the day's stem combines with or clashes your Day Master. */
+    public boolean bzStemCombine = false, bzStemClash = false;
+    /** Human Design chart view: your four Colors (off by default). */
+    public boolean hdColors = false;
     /** The status bar shows the animal of the current two-hour pillar. */
     public boolean bzStatus = true;
     /** Western: the annual profection line on the widget, and the progressions alert (both off by default). */
@@ -390,6 +394,9 @@ public final class Settings implements Cloneable {
         s.bzYear = p.getBoolean("bzYear", true);
         s.bzLuck = p.getBoolean("bzLuck", true);
         s.bzCombine = p.getBoolean("bzCombine", false);
+        s.bzStemCombine = p.getBoolean("bzStemCombine", false);
+        s.bzStemClash = p.getBoolean("bzStemClash", false);
+        s.hdColors = p.getBoolean("hdColors", false);
         s.bzHour = p.getBoolean("bzHour", false);
         s.bzTongShu = p.getBoolean("bzTongShu", false);
         s.bzStatus = p.getBoolean("bzStatus", true);
@@ -507,6 +514,9 @@ public final class Settings implements Cloneable {
                 .putBoolean("bzYear", bzYear)
                 .putBoolean("bzLuck", bzLuck)
                 .putBoolean("bzCombine", bzCombine)
+                .putBoolean("bzStemCombine", bzStemCombine)
+                .putBoolean("bzStemClash", bzStemClash)
+                .putBoolean("hdColors", hdColors)
                 .putBoolean("bzHour", bzHour)
                 .putBoolean("bzTongShu", bzTongShu)
                 .putBoolean("bzStatus", bzStatus)

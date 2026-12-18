@@ -56,6 +56,7 @@ final class SettingsTab extends Ui {
     private Section secSimpleNotif, secHd, secBazi;
     // BaZi options
     private RadioButton[] bzStyleRadios, bzSexRadios;
+    private CheckBox bzStemCombineBox, bzStemClashBox, hdColorsBox;
     private CheckBox bzDay23Box, bzClashBox, bzTermBox, bzYearBox, bzLuckBox, bzCombineBox, bzHourBox, bzTongShuBox,
             bzStatusBox;
     private FrameLayout[] baziPreviews;
@@ -601,8 +602,9 @@ final class SettingsTab extends Ui {
         v.addView(why);
 
         caption(v, "Write the pillars in");
-        bzStyleRadios = radios(v, "English (Yang Fire Tiger)", "Chinese (丙寅)", "Pinyin (Bing Yin)");
-        hint(v, "Ten Gods stay in English in every style.");
+        bzStyleRadios = radios(v, "English (Yang Fire · Wood Tiger)", "Chinese (丙寅)", "Pinyin (Bing Yin)",
+                "Emoji (⚪🔥 · 🌳🐅)");
+        hint(v, "Ten Gods stay in English in every style. Emoji look a little different on each phone brand.");
 
         caption(v, "For your luck pillars");
         TextView sexWhy = text(BaziViews.WHY_SEX, 12);
@@ -623,6 +625,8 @@ final class SettingsTab extends Ui {
         bzLuckBox = check(v, "Your luck pillar changes (a month before, then on the day)");
         caption(v, "BaZi alerts (off by default)");
         bzCombineBox = check(v, "Today combines with your day or year branch");
+        bzStemCombineBox = check(v, "Today's stem combines with your Day Master (gold pill on the widget)");
+        bzStemClashBox = check(v, "Today's stem clashes with your Day Master (gold pill on the widget)");
         bzHourBox = check(v, "Each new two-hour pillar");
         bzTongShuBox = check(v, "Tong Shu morning note: the day officer, what it suits and what to avoid");
 
@@ -641,7 +645,8 @@ final class SettingsTab extends Ui {
         hint(v, "Long-press a widget on your home screen to give it its own style.");
     }
 
-    private static final int[] STYLE_ORDER = {Bazi.STYLE_ENGLISH, Bazi.STYLE_CHINESE, Bazi.STYLE_PINYIN};
+    private static final int[] STYLE_ORDER = {Bazi.STYLE_ENGLISH, Bazi.STYLE_CHINESE, Bazi.STYLE_PINYIN,
+            Bazi.STYLE_EMOJI};
 
     private String baziSummary() {
         String style = Bazi.STYLE_NAMES[s.bzStyle];
@@ -665,6 +670,8 @@ final class SettingsTab extends Ui {
         bzYearBox.setChecked(s.bzYear);
         bzLuckBox.setChecked(s.bzLuck);
         bzCombineBox.setChecked(s.bzCombine);
+        bzStemCombineBox.setChecked(s.bzStemCombine);
+        bzStemClashBox.setChecked(s.bzStemClash);
         bzHourBox.setChecked(s.bzHour);
         bzTongShuBox.setChecked(s.bzTongShu);
     }
@@ -679,15 +686,18 @@ final class SettingsTab extends Ui {
         s.bzYear = bzYearBox.isChecked();
         s.bzLuck = bzLuckBox.isChecked();
         s.bzCombine = bzCombineBox.isChecked();
+        s.bzStemCombine = bzStemCombineBox.isChecked();
+        s.bzStemClash = bzStemClashBox.isChecked();
         s.bzHour = bzHourBox.isChecked();
         s.bzTongShu = bzTongShuBox.isChecked();
     }
 
     private String baziKey() {
         StringBuilder k = new StringBuilder();
-        for (CompoundButton b : new CompoundButton[]{bzStyleRadios[0], bzStyleRadios[1], bzStyleRadios[2], bzSexRadios[0],
+        for (CompoundButton b : new CompoundButton[]{bzStyleRadios[0], bzStyleRadios[1], bzStyleRadios[2],
+                bzStyleRadios[3], bzSexRadios[0],
                 bzSexRadios[1], bzSexRadios[2], bzDay23Box, bzStatusBox, bzClashBox, bzTermBox, bzYearBox, bzLuckBox,
-                bzCombineBox, bzHourBox, bzTongShuBox}) {
+                bzCombineBox, bzHourBox, bzTongShuBox, bzStemCombineBox, bzStemClashBox}) {
             k.append(b.isChecked() ? '1' : '0');
         }
         return k.toString();
@@ -833,6 +843,10 @@ final class SettingsTab extends Ui {
         hdSteadyBox = check(v, "Your steadiest days in the Moon cycle, when the Moon defines the most of your "
                 + "centers (off by default)");
 
+        caption(v, "Chart view");
+        hdColorsBox = check(v, "Show your four Colors (Determination, Motivation, Environment, Perspective)");
+        hint(v, "These need an exact birth time: a few minutes can change them.");
+
         caption(v, "Chart to use");
         String[] samples = new String[HumanDesign.TYPES.length + 1];
         samples[0] = "Your chart";
@@ -878,6 +892,7 @@ final class SettingsTab extends Ui {
         hdMoonGateBox.setChecked(s.hdMoonGate);
         hdDoneBox.setChecked(s.hdDecisionDone);
         hdSteadyBox.setChecked(s.hdSteadyDays);
+        hdColorsBox.setChecked(s.hdColors);
         hdSampleSpin.setSelection(s.hdSample + 1);
     }
 
@@ -891,6 +906,7 @@ final class SettingsTab extends Ui {
         s.hdMoonGate = hdMoonGateBox.isChecked();
         s.hdDecisionDone = hdDoneBox.isChecked();
         s.hdSteadyDays = hdSteadyBox.isChecked();
+        s.hdColors = hdColorsBox.isChecked();
         int sample = hdSampleSpin.getSelectedItemPosition() - 1;
         if (sample != s.hdSample) s.hdDecisionStart = 0;   // a decision belongs to the chart it started on
         s.hdSample = sample;
@@ -899,7 +915,7 @@ final class SettingsTab extends Ui {
     private String hdKey() {
         StringBuilder k = new StringBuilder();
         for (CheckBox b : new CheckBox[]{detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
-                hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox}) {
+                hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox, hdColorsBox}) {
             k.append(b.isChecked() ? '1' : '0');
         }
         k.append(hdSampleSpin.getSelectedItemPosition());

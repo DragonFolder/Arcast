@@ -92,16 +92,27 @@ final class BaziWidgets {
         am.setWindow(AlarmManager.RTC, Math.max(now + 5_000L, at + 2_000L), 30_000L, pi);
     }
 
-    /** "丙寅 Friend" on one line, or for English on the Season widget the Ten God on its own line. */
-    static CharSequence pillarText(int p, int style, int color, String god, boolean ownLine) {
+    /**
+     * A pillar with both elements: in English "Yang Fire · Wood Tiger" with the Ten God on the line under it;
+     * in Chinese or pinyin "丙寅 Friend" with a small "yang Fire · Wood Tiger" line under it.
+     */
+    static CharSequence pillarText(int p, int style, int color, String god) {
+        boolean english = style == Bazi.STYLE_ENGLISH;
         SpannableStringBuilder b = new SpannableStringBuilder(Bazi.name(p, style));
         b.setSpan(new ForegroundColorSpan(color), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (god != null && !god.isEmpty()) {
             int at = b.length();
-            b.append(ownLine ? "\n" : " ").append(god);
+            b.append(english ? "\n" : " ").append(god);
             b.setSpan(new ForegroundColorSpan(0xFFFFFFFF), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            b.setSpan(new RelativeSizeSpan(ownLine ? 0.75f : 0.8f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new RelativeSizeSpan(english ? 0.8f : 0.75f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!english && style != Bazi.STYLE_EMOJI) {
+            int at = b.length();
+            b.append("\n").append(Bazi.elements(p));
+            b.setSpan(new ForegroundColorSpan(0xB8FFFFFF), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new RelativeSizeSpan(style == Bazi.STYLE_CHINESE ? 0.6f : 0.7f), at, b.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return b;
     }
@@ -113,17 +124,30 @@ final class BaziWidgets {
         v.setOnClickPendingIntent(R.id.bd_root, openApp(c));
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
         boolean english = style == Bazi.STYLE_ENGLISH;
-        // English names run long: a little smaller so the pillar and its Ten God share the line
+        String stem = BaziViews.stemLine(t, t.m.day, style);
+        String clash = BaziViews.clashLine(t, t.m.day, style), combine = BaziViews.combineLine(t, t.m.day, style);
+        String branch = clash != null ? clash : combine;
+        boolean twoPills = stem != null && branch != null;
+        // English names run long: a little smaller, and smaller again when two pills need the room
         if (english) {
-            v.setTextViewTextSize(R.id.bd_today, TypedValue.COMPLEX_UNIT_SP, 13);
+            v.setTextViewTextSize(R.id.bd_today, TypedValue.COMPLEX_UNIT_SP, twoPills ? 12 : 13);
+            v.setTextViewTextSize(R.id.bd_hour, TypedValue.COMPLEX_UNIT_SP, twoPills ? 11 : 12);
+        } else if (twoPills) {
+            v.setTextViewTextSize(R.id.bd_today, TypedValue.COMPLEX_UNIT_SP, 14);
             v.setTextViewTextSize(R.id.bd_hour, TypedValue.COMPLEX_UNIT_SP, 12);
         }
-        v.setTextViewText(R.id.bd_today, pillarText(t.m.day, style, gold, BaziViews.god(t, t.m.day), false));
+        v.setTextViewText(R.id.bd_today, pillarText(t.m.day, style, gold, BaziViews.god(t, t.m.day)));
         v.setContentDescription(R.id.bd_today, "Today, " + Bazi.full(t.m.day)
                 + (t.chart != null ? ", " + BaziViews.god(t, t.m.day) : ""));
-        v.setTextViewText(R.id.bd_hour, pillarText(t.m.hour, style, lilac, BaziViews.god(t, t.m.hour), false));
+        v.setTextViewText(R.id.bd_hour, pillarText(t.m.hour, style, lilac, BaziViews.god(t, t.m.hour)));
         v.setTextViewText(R.id.bd_hour_till, HdViews.till(c, t.now, t.m.hourEnd));
-        String clash = BaziViews.clashLine(t, t.m.day), combine = BaziViews.combineLine(t, t.m.day);
+        // Gold: today's stem and your Day Master. Red or green: today's branch and yours.
+        if (stem != null) {
+            v.setViewVisibility(R.id.bd_stem_pill, View.VISIBLE);
+            v.setTextViewText(R.id.bd_stem_pill, stem);
+        } else {
+            v.setViewVisibility(R.id.bd_stem_pill, View.GONE);
+        }
         if (clash != null) {
             v.setViewVisibility(R.id.bd_pill, View.VISIBLE);
             v.setTextViewText(R.id.bd_pill, clash);
@@ -138,13 +162,19 @@ final class BaziWidgets {
             v.setViewVisibility(R.id.bd_pill, View.GONE);
         }
         int o = t.m.officer;
-        v.setTextViewText(R.id.bd_officer, Bazi.officerName(o, style));
+        v.setViewVisibility(R.id.bd_avoid, View.GONE);
         if (t.chart == null) {
-            v.setTextViewText(R.id.bd_good, "Add your birth date in Arcast");
-            v.setTextViewText(R.id.bd_avoid, "for your Ten Gods and clashes");
+            v.setTextViewText(R.id.bd_officer, Bazi.officerName(o, style));
+            v.setTextViewText(R.id.bd_good, "Add your birth date in Arcast for your Ten Gods");
+        } else if (twoPills) {
+            // Both pills: the Tong Shu note shortens to one line
+            v.setTextViewText(R.id.bd_officer, Bazi.officerName(o, style) + " · good: " + Bazi.OFFICER_GOOD[o]);
+            v.setTextViewTextSize(R.id.bd_officer, TypedValue.COMPLEX_UNIT_SP, 10);
+            v.setViewVisibility(R.id.bd_good, View.GONE);
         } else {
-            v.setTextViewText(R.id.bd_good, "good: " + Bazi.OFFICER_GOOD[o]);
-            v.setTextViewText(R.id.bd_avoid, "avoid: " + Bazi.OFFICER_AVOID[o]);
+            v.setTextViewText(R.id.bd_officer, Bazi.officerName(o, style));
+            v.setViewVisibility(R.id.bd_good, View.VISIBLE);
+            v.setTextViewText(R.id.bd_good, "good: " + Bazi.OFFICER_GOOD[o] + " · avoid: " + Bazi.OFFICER_AVOID[o]);
         }
         return v;
     }
@@ -162,9 +192,9 @@ final class BaziWidgets {
                 v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 13);
             }
         }
-        v.setTextViewText(R.id.bs_month, pillarText(t.m.month, style, gold, BaziViews.god(t, t.m.month), english));
+        v.setTextViewText(R.id.bs_month, pillarText(t.m.month, style, gold, BaziViews.god(t, t.m.month)));
         v.setTextViewText(R.id.bs_month_left, BaziViews.monthLeft(c, t));
-        v.setTextViewText(R.id.bs_year, pillarText(t.m.year, style, lilac, BaziViews.god(t, t.m.year), english));
+        v.setTextViewText(R.id.bs_year, pillarText(t.m.year, style, lilac, BaziViews.god(t, t.m.year)));
         v.setTextViewText(R.id.bs_year_till, "till " + BaziViews.shortDate(t.m.yearEnd));
         v.setTextViewText(R.id.bs_next, BaziViews.nextTerm(styled(t, style)));
         if (t.chart == null) {
@@ -178,10 +208,10 @@ final class BaziWidgets {
         v.setTextViewText(R.id.bs_dm, Bazi.dayMaster(t.dm(), style));
         v.setTextViewText(R.id.bs_luck_ages, BaziViews.luckAges(t));
         if (t.luck != null) {
-            v.setTextViewText(R.id.bs_luck, pillarText(t.luck.pillar, style, teal, BaziViews.god(t, t.luck.pillar), english));
+            v.setTextViewText(R.id.bs_luck, pillarText(t.luck.pillar, style, teal, BaziViews.god(t, t.luck.pillar)));
         } else if (t.nextLuck != null) {
             v.setTextViewText(R.id.bs_luck, pillarText(t.nextLuck.pillar, style, teal, "from " +
-                    VedicViews.date(t.nextLuck.start), english));
+                    VedicViews.date(t.nextLuck.start)));
         } else {
             v.setTextViewText(R.id.bs_luck, "Set luck direction in BaZi options");
             v.setTextViewTextSize(R.id.bs_luck, TypedValue.COMPLEX_UNIT_SP, 11);

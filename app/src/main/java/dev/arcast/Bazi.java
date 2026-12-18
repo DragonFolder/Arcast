@@ -68,8 +68,15 @@ final class Bazi {
             "support, learning and care may come your way"};
 
     /** Writing styles for pillars. */
-    static final int STYLE_CHINESE = 0, STYLE_ENGLISH = 1, STYLE_PINYIN = 2;
-    static final String[] STYLE_NAMES = {"Chinese characters (丙寅)", "English (Yang Fire Tiger)", "Pinyin (Bing Yin)"};
+    static final int STYLE_CHINESE = 0, STYLE_ENGLISH = 1, STYLE_PINYIN = 2, STYLE_EMOJI = 3;
+    static final String[] STYLE_NAMES = {"Chinese characters (丙寅)", "English (Yang Fire · Wood Tiger)",
+            "Pinyin (Bing Yin)", "Emoji (⚪🔥 · 🌳🐅)"};
+    /** ⚪ yang and ⚫ yin (the two halves of the yin-yang), then 🌳 Wood, 🔥 Fire, ⛰️ Earth, ⚙️ Metal, 💧 Water. */
+    static final String YANG_EMOJI = "\u26AA", YIN_EMOJI = "\u26AB";
+    static final String[] ELEMENT_EMOJI = {"🌳", "🔥", "\u26F0\uFE0F", "\u2699\uFE0F", "💧"};
+
+    /** A stem in emoji: "⚪🔥" for yang Fire. */
+    static String stemEmoji(int stem) { return (yang(stem) ? YANG_EMOJI : YIN_EMOJI) + ELEMENT_EMOJI[element(stem)]; }
 
     static int stem(int p) { return p % 10; }
     static int branch(int p) { return p % 12; }
@@ -90,6 +97,7 @@ final class Bazi {
         switch (style) {
             case STYLE_CHINESE: return STEM_ZH[stem] + " (" + polarityElement(stem) + ")";
             case STYLE_PINYIN: return STEM_PY[stem] + " (" + polarityElement(stem) + ")";
+            case STYLE_EMOJI: return stemEmoji(stem) + " (" + polarityElement(stem) + ")";
             default: return cap(polarityElement(stem));
         }
     }
@@ -100,9 +108,27 @@ final class Bazi {
         switch (style) {
             case STYLE_CHINESE: return STEM_ZH[s] + BRANCH_ZH[b];
             case STYLE_PINYIN: return STEM_PY[s] + " " + BRANCH_PY[b];
-            default: return cap(polarityElement(s)) + " " + ANIMALS[b];
+            case STYLE_EMOJI: return stemEmoji(s) + " · " + ELEMENT_EMOJI[BRANCH_ELEMENT[b]] + ANIMAL_EMOJI[b];
+            default: return cap(polarityElement(s)) + " · " + ELEMENTS[BRANCH_ELEMENT[b]] + " " + ANIMALS[b];
         }
     }
+
+    /** The stem's element and the branch's element and animal, apart: "yang Fire · Wood Tiger". */
+    static String elements(int p) {
+        int b = branch(p);
+        return polarityElement(stem(p)) + " · " + ELEMENTS[BRANCH_ELEMENT[b]] + " " + ANIMALS[b];
+    }
+
+    /** The stems hidden in each branch, main one first. */
+    static final int[][] HIDDEN = {
+            {9}, {5, 9, 7}, {0, 2, 4}, {1}, {4, 1, 9}, {2, 6, 4},
+            {3, 5}, {5, 3, 1}, {6, 8, 4}, {7}, {4, 7, 3}, {8, 0}};
+
+    /** Jia–Ji, Yi–Geng, Bing–Xin, Ding–Ren, Wu–Gui: two stems that combine. */
+    static boolean stemCombine(int a, int b) { return Math.abs(a - b) == 5; }
+
+    /** Jia–Geng, Yi–Xin, Bing–Ren, Ding–Gui: two stems that clash (Wu and Ji clash with none). */
+    static boolean stemClash(int a, int b) { return Math.abs(a - b) == 6; }
 
     /** A pillar with every part spelled out, for tap views: "丙寅 Bing Yin, Bing (yang Fire) over the Tiger". */
     static String full(int p) {
@@ -115,6 +141,7 @@ final class Bazi {
         switch (style) {
             case STYLE_CHINESE: return "Day Master " + STEM_ZH[stem] + " (" + polarityElement(stem) + ")";
             case STYLE_PINYIN: return "Day Master " + STEM_PY[stem] + " (" + polarityElement(stem) + ")";
+            case STYLE_EMOJI: return "Day Master: " + stemEmoji(stem);
             default: return "Day Master: " + cap(polarityElement(stem));
         }
     }

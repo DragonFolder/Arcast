@@ -31,6 +31,7 @@ final class BaziViews {
     static final int GOLD = 0xFFF0C66A, TEAL = Color.rgb(120, 210, 200);
     static final int CLASH_TEXT = Color.rgb(240, 140, 130), CLASH_BG = Color.rgb(95, 45, 60);
     static final int COMBINE_TEXT = Color.rgb(140, 220, 160), COMBINE_BG = Color.rgb(40, 80, 60);
+    static final int STEM_BG = Color.rgb(90, 75, 42);
     static final long DAY = Bazi.DAY;
 
     /** Everything the tabs, widgets and alerts show for one moment. */
@@ -94,23 +95,54 @@ final class BaziViews {
     }
 
     /** Which of your branches today's day branch clashes ("Clashes your Monkey"), or null. */
-    static String clashLine(Today t, int dayPillar) {
+    static String clashLine(Today t, int dayPillar) { return clashLine(t, dayPillar, t.style()); }
+
+    /** In the Emoji style the animal is its emoji ("Clashes your 🐒"). */
+    static String clashLine(Today t, int dayPillar, int style) {
         if (t.chart == null) return null;
         int b = Bazi.branch(dayPillar);
         int dayB = Bazi.branch(t.chart.day), yearB = Bazi.branch(t.chart.year);
-        if (Bazi.clash(b, dayB)) return "Clashes your " + Bazi.ANIMALS[dayB];
-        if (Bazi.clash(b, yearB)) return "Clashes your " + Bazi.ANIMALS[yearB];
+        if (Bazi.clash(b, dayB)) return "Clashes your " + animal(dayB, style);
+        if (Bazi.clash(b, yearB)) return "Clashes your " + animal(yearB, style);
         return null;
     }
 
-    static String combineLine(Today t, int dayPillar) {
+    static String combineLine(Today t, int dayPillar) { return combineLine(t, dayPillar, t.style()); }
+
+    static String combineLine(Today t, int dayPillar, int style) {
         if (t.chart == null) return null;
         int b = Bazi.branch(dayPillar);
         int dayB = Bazi.branch(t.chart.day), yearB = Bazi.branch(t.chart.year);
-        if (Bazi.combine(b, dayB)) return "Combines with your " + Bazi.ANIMALS[dayB];
-        if (Bazi.combine(b, yearB)) return "Combines with your " + Bazi.ANIMALS[yearB];
+        if (Bazi.combine(b, dayB)) return "Combines with your " + animal(dayB, style);
+        if (Bazi.combine(b, yearB)) return "Combines with your " + animal(yearB, style);
         return null;
     }
+
+    /** "Combines your Day Master" or "Clashes your Day Master" when today's stem does, or null. */
+    static String stemLine(Today t, int dayPillar) { return stemLine(t, dayPillar, t.style()); }
+
+    /** In the Emoji style the Day Master is its emoji ("Clashes your ⚪🔥"). */
+    static String stemLine(Today t, int dayPillar, int style) {
+        if (t.chart == null) return null;
+        int s = Bazi.stem(dayPillar), dm = t.dm();
+        String who = style == Bazi.STYLE_EMOJI ? Bazi.stemEmoji(dm) : "Day Master";
+        if (Bazi.stemCombine(s, dm)) return "Combines your " + who;
+        if (Bazi.stemClash(s, dm)) return "Clashes your " + who;
+        return null;
+    }
+
+    private static String animal(int branch, int style) {
+        return style == Bazi.STYLE_EMOJI ? Bazi.ANIMAL_EMOJI[branch] : Bazi.ANIMALS[branch];
+    }
+
+    static boolean stemCombines(Today t, int dayPillar) {
+        return t.chart != null && Bazi.stemCombine(Bazi.stem(dayPillar), t.dm());
+    }
+
+    static final String STEM_COMBINE_MEANING = "When the day's stem combines with your Day Master, the day may "
+            + "pull you toward people and offers, and some find it easy to get swept along.";
+    static final String STEM_CLASH_MEANING = "When the day's stem clashes with your Day Master, the day may "
+            + "bring pressure or push-back aimed at you directly. It passes when the day does.";
 
     static final String CLASH_MEANING = "A clash with one of your own branches may bring changes, friction or a "
             + "busy, unsettled day. It passes when the day does.";
@@ -244,38 +276,83 @@ final class BaziViews {
         });
     }
 
-    /** Four columns, Hour · Day · Month · Year, each with its stem's Ten God (the Day stem is you). */
+    /**
+     * The standard chart grid: four columns (Hour, Day, Month, Year) and three rows (the stem, the branch and
+     * the stems hidden in the branch), each with its Ten God against your Day Master. A branch's Ten God is
+     * its main hidden stem's.
+     */
     static View pillarGrid(Context c, Today t) {
-        LinearLayout row = Brief.row(c);
-        row.setGravity(Gravity.TOP);
-        row.setPadding(0, Brief.dp(c, 10), 0, 0);
+        LinearLayout grid = new LinearLayout(c);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(0, Brief.dp(c, 10), 0, 0);
         String[] heads = {"Hour", "Day", "Month", "Year"};
         int[] ps = {t.chart.hour, t.chart.day, t.chart.month, t.chart.year};
-        for (int i = 0; i < 4; i++) {
-            LinearLayout cell = new LinearLayout(c);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            cell.addView(Brief.label(c, heads[i]));
-            int p = ps[i];
-            if (p < 0) {
-                cell.addView(Brief.text(c, "—", 22, Brief.FAINT, true));
-                cell.addView(Brief.text(c, "time unknown", 11, Brief.DIM, false));
-            } else {
-                int color = i == 1 ? GOLD : Brief.TEXT;
-                TextView zh = Brief.text(c, Bazi.STEM_ZH[Bazi.stem(p)] + "\n" + Bazi.BRANCH_ZH[Bazi.branch(p)], 24, color, true);
-                zh.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.addView(zh);
-                TextView sub = Brief.text(c, t.style() == Bazi.STYLE_ENGLISH ? Bazi.name(p, Bazi.STYLE_ENGLISH)
-                        : Bazi.name(p, Bazi.STYLE_PINYIN), 11, Brief.DIM, false);
-                sub.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.addView(sub);
-                TextView god = Brief.text(c, i == 1 ? "Day Master" : god(t, p), 11, i == 1 ? GOLD : Brief.LILAC, true);
-                god.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.addView(god);
-            }
-            row.addView(cell, Brief.weight1());
+        int st = t.style(), dm = t.dm();
+        boolean english = st == Bazi.STYLE_ENGLISH;
+        int labelW = Brief.dp(c, 52);
+
+        LinearLayout top = Brief.row(c);
+        top.addView(new View(c), new LinearLayout.LayoutParams(labelW, 1));
+        for (String h : heads) {
+            TextView l = Brief.label(c, h);
+            l.setGravity(Gravity.CENTER_HORIZONTAL);
+            top.addView(l, Brief.weight1());
         }
-        return row;
+        grid.addView(top);
+
+        for (int row = 0; row < 3; row++) {
+            LinearLayout r = Brief.row(c);
+            r.setGravity(Gravity.TOP);
+            r.setPadding(0, Brief.dp(c, row == 0 ? 6 : 10), 0, 0);
+            TextView rl = Brief.text(c, row == 0 ? "Stem" : row == 1 ? "Branch" : "Hidden", 11, Brief.DIM, true);
+            r.addView(rl, new LinearLayout.LayoutParams(labelW, LinearLayout.LayoutParams.WRAP_CONTENT));
+            for (int i = 0; i < 4; i++) {
+                LinearLayout cell = new LinearLayout(c);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                int p = ps[i];
+                if (p < 0) {
+                    if (row == 0) cell.addView(center(Brief.text(c, "—", 22, Brief.FAINT, true)));
+                    if (row == 0) cell.addView(center(Brief.text(c, "time unknown", 10, Brief.DIM, false)));
+                } else if (row == 0) {
+                    int s = Bazi.stem(p);
+                    cell.addView(center(Brief.text(c, Bazi.STEM_ZH[s], 24, i == 1 ? GOLD : Brief.TEXT, true)));
+                    cell.addView(center(Brief.text(c, (st == Bazi.STYLE_PINYIN ? Bazi.STEM_PY[s] + " · " : "")
+                            + Bazi.polarityElement(s), 10, Brief.DIM, false)));
+                    cell.addView(center(Brief.text(c, i == 1 ? "Day Master" : Bazi.TEN_GODS[Bazi.tenGod(dm, s)], 10,
+                            i == 1 ? GOLD : Brief.LILAC, true)));
+                } else if (row == 1) {
+                    int b = Bazi.branch(p);
+                    cell.addView(center(Brief.text(c, Bazi.BRANCH_ZH[b], 24, i == 1 ? GOLD : Brief.TEXT, true)));
+                    cell.addView(center(Brief.text(c, (st == Bazi.STYLE_PINYIN ? Bazi.BRANCH_PY[b] + " · " : "")
+                            + Bazi.ELEMENTS[Bazi.BRANCH_ELEMENT[b]] + " " + Bazi.ANIMALS[b], 10, Brief.DIM, false)));
+                    cell.addView(center(Brief.text(c, Bazi.TEN_GODS[Bazi.tenGod(dm, Bazi.HIDDEN[b][0])], 10,
+                            Brief.LILAC, true)));
+                } else {
+                    for (int h : Bazi.HIDDEN[Bazi.branch(p)]) {
+                        String name = english ? Bazi.cap(Bazi.polarityElement(h))
+                                : st == Bazi.STYLE_EMOJI ? Bazi.stemEmoji(h)
+                                : st == Bazi.STYLE_PINYIN ? Bazi.STEM_ZH[h] + " " + Bazi.STEM_PY[h] : Bazi.STEM_ZH[h];
+                        TextView hz = center(Brief.text(c, name, english ? 11 : 14, Brief.TEXT, true));
+                        hz.setPadding(0, Brief.dp(c, 2), 0, 0);
+                        cell.addView(hz);
+                        cell.addView(center(Brief.text(c, Bazi.TEN_GODS[Bazi.tenGod(dm, h)], 10, Brief.LILAC, false)));
+                    }
+                }
+                r.addView(cell, Brief.weight1());
+            }
+            grid.addView(r);
+        }
+        TextView note = Brief.text(c, "Each branch's Ten God is its main hidden stem's, the first one listed.", 11,
+                Brief.DIM, false);
+        note.setPadding(0, Brief.dp(c, 8), 0, 0);
+        grid.addView(note);
+        return grid;
+    }
+
+    private static TextView center(TextView v) {
+        v.setGravity(Gravity.CENTER_HORIZONTAL);
+        return v;
     }
 
     // ---------- Transits tab: today ----------
@@ -293,10 +370,12 @@ final class BaziViews {
         LinearLayout day = Brief.card(c);
         day.addView(head(c, "Today", dayName(t.now)));
         day.addView(pillarLine(c, t.m.day, st, GOLD, god(t, t.m.day)));
-        String clash = clashLine(t, t.m.day), combine = combineLine(t, t.m.day);
+        String clash = clashLine(t, t.m.day), combine = combineLine(t, t.m.day), stem = stemLine(t, t.m.day);
+        if (stem != null) day.addView(pill(c, stem, GOLD, STEM_BG));
         if (clash != null) day.addView(pill(c, clash, CLASH_TEXT, CLASH_BG));
         if (combine != null) day.addView(pill(c, combine, COMBINE_TEXT, COMBINE_BG));
         String body = "A " + god(t, t.m.day) + " day: " + godMeaning(t, t.m.day) + "."
+                + (stem != null ? "\n\n" + (stemCombines(t, t.m.day) ? STEM_COMBINE_MEANING : STEM_CLASH_MEANING) : "")
                 + (clash != null ? "\n\n" + CLASH_MEANING : "") + (combine != null ? "\n\n" + COMBINE_MEANING : "")
                 + "\n\n" + Bazi.full(t.m.day) + ".";
         day.addView(Brief.fold(c, acc, "What the day may bring", null, body));
@@ -394,9 +473,12 @@ final class BaziViews {
             TextView age = Brief.text(c, l.ages().replace("age ", ""), 13, now ? TEAL : Brief.DIM, now);
             age.setMinWidth(Brief.dp(c, 64));
             r.addView(age);
-            r.addView(Brief.text(c, Bazi.name(l.pillar, t.style()), 15, now ? TEAL : Brief.TEXT, true));
-            TextView g = Brief.text(c, "  " + god(t, l.pillar), 13, Brief.DIM, false);
-            r.addView(g, Brief.weight1());
+            LinearLayout words = new LinearLayout(c);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.addView(Brief.text(c, Bazi.name(l.pillar, t.style()), 15, now ? TEAL : Brief.TEXT, true));
+            words.addView(Brief.text(c, (t.style() == Bazi.STYLE_ENGLISH ? "" : Bazi.elements(l.pillar) + " · ")
+                    + god(t, l.pillar), 12, Brief.DIM, false));
+            r.addView(words, Brief.weight1());
             if (now) r.addView(Brief.text(c, "now", 12, TEAL, true));
             box.addView(r);
         }
@@ -462,7 +544,8 @@ final class BaziViews {
             top.addView(Brief.text(c, Bazi.officerName(a.officer[i], st), 12, Brief.DIM, false));
             r.addView(top);
             r.addView(pillarLine(c, p, st, GOLD, god(t, p)));
-            String clash = clashLine(t, p), combine = combineLine(t, p);
+            String clash = clashLine(t, p), combine = combineLine(t, p), stem = stemLine(t, p);
+            if (stem != null) r.addView(pill(c, stem, GOLD, STEM_BG));
             if (clash != null) r.addView(pill(c, clash, CLASH_TEXT, CLASH_BG));
             if (combine != null) r.addView(pill(c, combine, COMBINE_TEXT, COMBINE_BG));
             box.addView(r);
@@ -517,10 +600,21 @@ final class BaziViews {
         SpannableStringBuilder b = new SpannableStringBuilder(Bazi.name(p, style));
         b.setSpan(new ForegroundColorSpan(color), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        boolean english = style == Bazi.STYLE_ENGLISH;
         if (god != null && !god.isEmpty()) {
+            // English names already carry both elements, so the Ten God takes its own line
             int at = b.length();
-            b.append("  ").append(god);
-            b.setSpan(new android.text.style.RelativeSizeSpan(0.8f), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.append(english ? "\n" : "  ").append(god);
+            b.setSpan(new android.text.style.RelativeSizeSpan(english ? 0.78f : 0.8f), at, b.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!english) {
+            // Chinese and pinyin: the stem's and branch's elements apart, small, underneath
+            int at = b.length();
+            b.append("\n").append(Bazi.elements(p));
+            b.setSpan(new ForegroundColorSpan(Brief.DIM), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new android.text.style.RelativeSizeSpan(style == Bazi.STYLE_CHINESE ? 0.55f : 0.7f), at,
+                    b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return Brief.text(c, b, style == Bazi.STYLE_CHINESE ? 22 : 18, Brief.TEXT, false);
     }

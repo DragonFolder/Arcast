@@ -1,6 +1,7 @@
 package dev.arcast;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -35,7 +36,42 @@ public class BaziTest {
         int p = Bazi.dayPillar(2000, 1, 1);
         assertEquals("戊午", Bazi.name(p, Bazi.STYLE_CHINESE));
         assertEquals("Wu Wu", Bazi.name(p, Bazi.STYLE_PINYIN));
-        assertEquals("Yang Earth Horse", Bazi.name(p, Bazi.STYLE_ENGLISH));
+        assertEquals("Yang Earth · Fire Horse", Bazi.name(p, Bazi.STYLE_ENGLISH));
+        assertEquals("yang Earth · Fire Horse", Bazi.elements(p));
+        assertEquals("\u26AA\u26F0\uFE0F · 🔥🐎", Bazi.name(p, Bazi.STYLE_EMOJI));
+    }
+
+    @Test
+    public void stemCombinesAndClashes() {
+        // Jia–Ji, Yi–Geng, Bing–Xin, Ding–Ren, Wu–Gui combine
+        int[][] combine = {{0, 5}, {1, 6}, {2, 7}, {3, 8}, {4, 9}};
+        for (int[] c : combine) {
+            assertTrue(Bazi.stemCombine(c[0], c[1]));
+            assertTrue(Bazi.stemCombine(c[1], c[0]));
+        }
+        // Jia–Geng, Yi–Xin, Bing–Ren, Ding–Gui clash; Wu and Ji (Earth) clash nothing
+        int[][] clash = {{0, 6}, {1, 7}, {2, 8}, {3, 9}};
+        for (int[] c : clash) assertTrue(Bazi.stemClash(c[0], c[1]));
+        int clashes = 0, combines = 0;
+        for (int a = 0; a < 10; a++) {
+            for (int b = 0; b < 10; b++) {
+                if (Bazi.stemClash(a, b)) clashes++;
+                if (Bazi.stemCombine(a, b)) combines++;
+            }
+        }
+        assertEquals(8, clashes);
+        assertEquals(10, combines);
+        assertFalse(Bazi.stemClash(4, 5));
+        assertFalse(Bazi.stemClash(2, 2));
+    }
+
+    @Test
+    public void hiddenStemsStartWithTheBranchElement() {
+        for (int b = 0; b < 12; b++) {
+            assertTrue(Bazi.HIDDEN[b].length >= 1 && Bazi.HIDDEN[b].length <= 3);
+            assertEquals("branch " + b, Bazi.BRANCH_ELEMENT[b], Bazi.element(Bazi.HIDDEN[b][0]));
+        }
+        assertArrayEquals(new int[]{0, 2, 4}, Bazi.HIDDEN[2]);   // Yin: Jia, Bing, Wu
     }
 
     @Test
@@ -129,6 +165,6 @@ public class BaziTest {
         assertEquals("Day Master: Yang Fire", Bazi.dayMaster(2, Bazi.STYLE_ENGLISH));
         assertEquals("Day Master 丙 (yang Fire)", Bazi.dayMaster(2, Bazi.STYLE_CHINESE));
         assertEquals("满 Full day", Bazi.officerName(2, Bazi.STYLE_CHINESE));
-        assertEquals("Yang Metal Rat", Bazi.name(Bazi.pillar(6, 0), Bazi.STYLE_ENGLISH));
+        assertEquals("Yang Metal · Water Rat", Bazi.name(Bazi.pillar(6, 0), Bazi.STYLE_ENGLISH));
     }
 }

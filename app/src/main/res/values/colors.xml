@@ -38,4 +38,5 @@
     <color name="bazi_clash_text">#FFF08C82</color>
     <color name="bazi_combine_bg">#FF28503C</color>
     <color name="bazi_combine_text">#FF8CDCA0</color>
+    <color name="bazi_stem_bg">#FF5A4B2A</color>
 </resources>

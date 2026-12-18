@@ -1,5 +1,6 @@
 package dev.arcast;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -11,6 +12,37 @@ import org.junit.Test;
 public class HdTest {
 
     private static final long HOUR = 3_600_000L, DAY = 24 * HOUR;
+
+    @Test public void hexagramsFollowKingWen() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int g = 1; g <= 64; g++) {
+            int[] l = HumanDesign.hexagram(g);
+            assertEquals(6, l.length);
+            assertTrue("gate " + g + " repeats", seen.add(java.util.Arrays.toString(l)));
+        }
+        assertEquals(64, seen.size());
+        // lines from the bottom up
+        assertArrayEquals(new int[]{1, 1, 1, 1, 1, 1}, HumanDesign.hexagram(1));
+        assertArrayEquals(new int[]{0, 0, 0, 0, 0, 0}, HumanDesign.hexagram(2));
+        assertArrayEquals(new int[]{0, 1, 0, 1, 1, 1}, HumanDesign.hexagram(6));
+        assertArrayEquals(new int[]{1, 1, 1, 0, 0, 1}, HumanDesign.hexagram(26));
+        assertArrayEquals(new int[]{0, 1, 0, 0, 1, 1}, HumanDesign.hexagram(59));
+        assertArrayEquals(new int[]{0, 0, 0, 1, 1, 0}, HumanDesign.hexagram(45));
+        assertArrayEquals(new int[]{1, 0, 1, 0, 1, 0}, HumanDesign.hexagram(63));
+    }
+
+    @Test public void colorsSplitEachLineInSix() {
+        double start = HumanDesign.gateStart(41);   // where gate 41 starts: line 1, color 1
+        double sixth = 0.9375 / 6;
+        assertEquals(1, HumanDesign.color(start + 0.01));
+        assertEquals(2, HumanDesign.color(start + sixth + 0.01));
+        assertEquals(6, HumanDesign.color(start + 0.9375 - 0.01));
+        assertEquals(1, HumanDesign.color(start + 0.9375 + 0.01));   // next line starts again at 1
+        for (double lon = 0; lon < 360; lon += 0.37) {
+            int col = HumanDesign.color(lon);
+            assertTrue(col >= 1 && col <= 6);
+        }
+    }
 
     @Test public void gatesAndLines() {
         // Gate 25 starts at 28°15' Pisces; 0° Aries is in its 2nd line

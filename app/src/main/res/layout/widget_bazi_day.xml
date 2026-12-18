@@ -60,10 +60,28 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:includeFontPadding="false"
-        android:maxLines="1"
+        android:maxLines="2"
         android:text="丙寅 Friend"
         android:textColor="@color/widget_gold"
         android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/bd_stem_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:background="@drawable/pill_stem"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingStart="6dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="2dp"
+        android:text="Combines your Day Master"
+        android:textColor="@color/widget_gold"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/bd_pill"
@@ -116,7 +134,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:includeFontPadding="false"
-        android:maxLines="1"
+        android:maxLines="2"
         android:text="癸巳 Direct Officer"
         android:textColor="@color/widget_accent"
         android:textSize="13sp" />
@@ -141,7 +159,7 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="good: gatherings"
+        android:text="good: gatherings · avoid: lawsuits"
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp" />
 
@@ -154,5 +172,6 @@
         android:maxLines="1"
         android:text="avoid: lawsuits"
         android:textColor="@color/widget_text_dim"
-        android:textSize="10sp" />
+        android:textSize="10sp"
+        android:visibility="gone" />
 </LinearLayout>
