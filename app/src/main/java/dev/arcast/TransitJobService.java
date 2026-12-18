@@ -22,6 +22,7 @@ public class TransitJobService extends JobService {
         ArcastWidget.requestUpdate(c);
         VedicWidgets.requestUpdate(c);
         HdWidgets.requestUpdate(c);
+        BaziWidgets.requestUpdate(c);
         return list;
     }
 

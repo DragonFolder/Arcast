@@ -135,17 +135,37 @@ final class UpcomingTab extends Ui {
     /** Called when the tab is shown; force works everything out again. */
     void load(boolean force) {
         if (grid == null) return;
-        boolean hd = s.system() == Settings.SYSTEM_HD;
+        boolean bazi = s.system() == Settings.SYSTEM_BAZI;
+        boolean hd = s.system() == Settings.SYSTEM_HD || bazi;
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
             v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
         }
+        if (bazi) { loadBazi(); return; }
         if (hd) { loadHd(force); return; }
         styleSegments(seg, filter);
         styleSegments(viewSeg, slowView ? 1 : 0);
         if (force || System.currentTimeMillis() - cachedAt > 15 * 60_000L) drop();
         if (!started) { goToday(); return; }
         refresh();
+    }
+
+    /** BaZi: the next two weeks' day pillars, the coming solar terms and the next luck pillar. */
+    private void loadBazi() {
+        hdCal = null;   // the HD calendar drew into the same box
+        final Settings copy = s.copy();
+        new Thread(() -> {
+            BaziViews.Ahead t;
+            try {
+                t = BaziViews.ahead(BaziViews.compute(copy, System.currentTimeMillis()));
+            } catch (RuntimeException e) {
+                android.util.Log.e("UpcomingTab", "bazi failed", e);
+                return;
+            }
+            a.runOnUiThread(() -> {
+                if (s.system() == Settings.SYSTEM_BAZI) BaziViews.upcoming(this, hdBox, t);
+            });
+        }).start();
     }
 
     private void loadHd(boolean force) {

@@ -32,4 +32,10 @@
     <!-- Western: the optional annual profection line -->
     <color name="profection_teal">#FF6FD1C4</color>
     <color name="vedic_transit">#FFC3A2F2</color>
+    <!-- BaZi widgets: luck pillar teal, clash and combine pills -->
+    <color name="bazi_teal">#FF78D2C8</color>
+    <color name="bazi_clash_bg">#FF5F2D3C</color>
+    <color name="bazi_clash_text">#FFF08C82</color>
+    <color name="bazi_combine_bg">#FF28503C</color>
+    <color name="bazi_combine_text">#FF8CDCA0</color>
 </resources>

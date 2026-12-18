@@ -36,16 +36,17 @@ final class SystemSwitch {
             "Tropical zodiac, planets aspecting your chart",
             "Sidereal (Lahiri), houses from your Moon and Lagna, Panchang",
             "Gates and channels, your Type, today's transits",
-            "Not set up yet"};
+            "Four pillars, Ten Gods, Tong Shu day officers"};
 
     /** True for the systems the app can show now (Human Design once its setup was confirmed). */
     static boolean ready(Settings s, int system) {
         return system == Settings.SYSTEM_WESTERN || system == Settings.SYSTEM_VEDIC
-                || (system == Settings.SYSTEM_HD && s.hdSetUp);
+                || (system == Settings.SYSTEM_HD && s.hdSetUp)
+                || (system == Settings.SYSTEM_BAZI && s.baziSetUp);
     }
 
-    /** True for the systems that have a setup to run (BaZi isn't built yet). */
-    static boolean canSetUp(int system) { return system == Settings.SYSTEM_HD; }
+    /** True for the systems that have a setup to run. */
+    static boolean canSetUp(int system) { return system == Settings.SYSTEM_HD || system == Settings.SYSTEM_BAZI; }
 
     /**
      * A placeholder badge: a rounded square with a tinted fill and a colored outline, holding a
@@ -252,7 +253,11 @@ final class SystemSwitch {
                 end.setBackground(ob);
                 end.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
                 View.OnClickListener soon = canSetUp(which)
-                        ? v -> { d.dismiss(); HdViews.setup(a, () -> onSwitch.accept(which)); }
+                        ? v -> {
+                            d.dismiss();
+                            if (which == Settings.SYSTEM_BAZI) BaziViews.setup(a, () -> onSwitch.accept(which));
+                            else HdViews.setup(a, () -> onSwitch.accept(which));
+                        }
                         : v -> Toast.makeText(a, Settings.SYSTEM_NAMES[which]
                         + " is coming in a later update.", Toast.LENGTH_SHORT).show();
                 row.setOnClickListener(soon);

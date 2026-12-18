@@ -99,7 +99,7 @@ public final class Settings implements Cloneable {
     public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi"};
 
     /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
-    public int system() { return hdActive ? SYSTEM_HD : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+    public int system() { return hdActive ? SYSTEM_HD : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
 
     /** Human Design is the active system (the chart style underneath stays as it was). */
     public boolean hdActive = false;
@@ -113,6 +113,24 @@ public final class Settings implements Cloneable {
     /** Reflectors: when the running decision's Moon cycle started (0 = none), and its two alerts. */
     public long hdDecisionStart = 0;
     public boolean hdDecisionDone = true, hdSteadyDays = false;
+
+    // ---------- BaZi (Four Pillars) ----------
+    /** BaZi is the system showing. Like Human Design it sits over the chart style, which stays as it was. */
+    public boolean baziActive = false;
+    /** BaZi has been set up (its pillars shown once from the birth details). */
+    public boolean baziSetUp = false;
+    /** How pillars are written: Bazi.STYLE_CHINESE, STYLE_ENGLISH or STYLE_PINYIN. */
+    public int bzStyle = Bazi.STYLE_ENGLISH;
+    /** Only for which way the ten-year luck pillars run (-1 = not set, Bazi.MALE, Bazi.FEMALE). */
+    public int bzSex = -1;
+    /** A new day starts at 11 PM with the Rat hour (the traditional rule); off = at midnight. */
+    public boolean bzDay23 = true;
+    /** Alerts on by default: a clash with your day or year branch (the evening before), a new month, a new year, a new luck pillar. */
+    public boolean bzClash = true, bzTerm = true, bzYear = true, bzLuck = true;
+    /** Alerts off by default: a combination with your branches, each two-hour pillar, the Tong Shu morning note. */
+    public boolean bzCombine = false, bzHour = false, bzTongShu = false;
+    /** The status bar shows the animal of the current two-hour pillar. */
+    public boolean bzStatus = true;
     /** Western: the annual profection line on the widget, and the progressions alert (both off by default). */
     public boolean profectionLine = false, progressionAlerts = false;
     /** Tap views open short (a verdict and one line) unless this is on. */
@@ -364,6 +382,19 @@ public final class Settings implements Cloneable {
         s.hdDecisionStart = p.getLong("hdDecisionStart", 0);
         s.hdDecisionDone = p.getBoolean("hdDecisionDone", true);
         s.hdSteadyDays = p.getBoolean("hdSteadyDays", false);
+        s.baziActive = p.getBoolean("baziActive", false);
+        s.baziSetUp = p.getBoolean("baziSetUp", false);
+        s.bzDay23 = p.getBoolean("bzDay23", true);
+        s.bzClash = p.getBoolean("bzClash", true);
+        s.bzTerm = p.getBoolean("bzTerm", true);
+        s.bzYear = p.getBoolean("bzYear", true);
+        s.bzLuck = p.getBoolean("bzLuck", true);
+        s.bzCombine = p.getBoolean("bzCombine", false);
+        s.bzHour = p.getBoolean("bzHour", false);
+        s.bzTongShu = p.getBoolean("bzTongShu", false);
+        s.bzStatus = p.getBoolean("bzStatus", true);
+        s.bzStyle = p.getInt("bzStyle", Bazi.STYLE_ENGLISH);
+        s.bzSex = p.getInt("bzSex", -1);
         s.profectionLine = p.getBoolean("profectionLine", false);
         s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
@@ -468,6 +499,19 @@ public final class Settings implements Cloneable {
                 .putLong("hdDecisionStart", hdDecisionStart)
                 .putBoolean("hdDecisionDone", hdDecisionDone)
                 .putBoolean("hdSteadyDays", hdSteadyDays)
+                .putBoolean("baziActive", baziActive)
+                .putBoolean("baziSetUp", baziSetUp)
+                .putBoolean("bzDay23", bzDay23)
+                .putBoolean("bzClash", bzClash)
+                .putBoolean("bzTerm", bzTerm)
+                .putBoolean("bzYear", bzYear)
+                .putBoolean("bzLuck", bzLuck)
+                .putBoolean("bzCombine", bzCombine)
+                .putBoolean("bzHour", bzHour)
+                .putBoolean("bzTongShu", bzTongShu)
+                .putBoolean("bzStatus", bzStatus)
+                .putInt("bzStyle", bzStyle)
+                .putInt("bzSex", bzSex)
                 .putBoolean("profectionLine", profectionLine)
                 .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)

@@ -133,6 +133,11 @@ public class ArcastWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) WidgetOptions.clear(c, id);   // its own options go with it
+    }
+
+    @Override
     public void onDisabled(Context c) {
         scheduleTick(c, 0);
         scheduleAngel(c, 0);
@@ -165,8 +170,23 @@ public class ArcastWidget extends AppWidgetProvider {
 
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        Forecast f = Forecast.make(Settings.load(c).western(), System.currentTimeMillis());   // keeps its own system
-        for (int id : ids) m.updateAppWidget(id, views(c, f, fitFor(m, id, f)));
+        Settings base = Settings.load(c);
+        long now = System.currentTimeMillis();
+        // Each widget can have its own options; widgets with the same ones share the work
+        java.util.Map<String, Forecast> made = new java.util.HashMap<>();
+        Forecast f = null;
+        for (int id : ids) {
+            Settings ws = WidgetOptions.forWidget(c, base, id);
+            String key = WidgetOptions.signature(ws);
+            Forecast fw = made.get(key);
+            if (fw == null) {
+                fw = Forecast.make(ws.western(), now);   // keeps its own system
+                made.put(key, fw);
+            }
+            m.updateAppWidget(id, views(c, fw, fitFor(m, id, fw)));
+            if (f == null || (f.hour == null && fw.hour != null)) f = fw;
+        }
+        if (f == null) f = Forecast.make(base.western(), now);
         scheduleTick(c, f.hour == null ? 0 : Forecast.nextTick(f.hour, f.now));
         boolean is24 = android.text.format.DateFormat.is24HourFormat(c);
         scheduleAngel(c, angelOn(c, f) ? Angel.nextChange(System.currentTimeMillis(), is24) : 0);

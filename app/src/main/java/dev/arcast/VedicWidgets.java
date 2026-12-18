@@ -70,8 +70,18 @@ final class VedicWidgets {
     static void drawSky(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Settings s = Settings.load(c);
-        VedicViews.Today t = s.hasBirth() ? VedicViews.compute(s, System.currentTimeMillis(), true) : null;
-        for (int id : ids) m.updateAppWidget(id, sky(c, t, heightDp(m, id)));
+        long now = System.currentTimeMillis();
+        java.util.Map<String, VedicViews.Today> made = new java.util.HashMap<>();
+        for (int id : ids) {
+            Settings ws = WidgetOptions.forWidget(c, s, id);   // its own options, if it has them
+            String key = WidgetOptions.signature(ws);
+            VedicViews.Today t = made.get(key);
+            if (t == null && ws.hasBirth()) {
+                t = VedicViews.compute(ws, now, true);
+                made.put(key, t);
+            }
+            m.updateAppWidget(id, sky(c, t, heightDp(m, id)));
+        }
     }
 
     static RemoteViews sky(Context c, VedicViews.Today t, int hDp) {
@@ -152,8 +162,22 @@ final class VedicWidgets {
         Settings s = Settings.load(c);
         long now = System.currentTimeMillis();
         VedicViews.Today t = VedicViews.compute(s, now, false);
-        for (int id : ids) m.updateAppWidget(id, day(c, t, heightDp(m, id)));
-        scheduleDay(c, nextDayRedraw(t));
+        java.util.Map<String, VedicViews.Today> made = new java.util.HashMap<>();
+        made.put(WidgetOptions.signature(s), t);
+        long next = nextDayRedraw(t);
+        for (int id : ids) {
+            Settings ws = WidgetOptions.forWidget(c, s, id);   // its own options, if it has them
+            String key = WidgetOptions.signature(ws);
+            VedicViews.Today tw = made.get(key);
+            if (tw == null) {
+                tw = VedicViews.compute(ws, now, false);
+                made.put(key, tw);
+                long n = nextDayRedraw(tw);
+                if (n > 0 && (next <= 0 || n < next)) next = n;
+            }
+            m.updateAppWidget(id, day(c, tw, heightDp(m, id)));
+        }
+        scheduleDay(c, next);
     }
 
     static RemoteViews day(Context c, VedicViews.Today t, int hDp) {
