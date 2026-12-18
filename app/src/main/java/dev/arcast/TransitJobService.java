@@ -21,6 +21,7 @@ public class TransitJobService extends JobService {
         else Notifier.clearAll(c);
         ArcastWidget.requestUpdate(c);
         VedicWidgets.requestUpdate(c);
+        HdWidgets.requestUpdate(c);
         return list;
     }
 

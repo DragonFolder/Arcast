@@ -7,4 +7,8 @@
     <string name="vedic_sky_description">Vedic transits: the slow planet\'s sign change, its houses from your Moon and Lagna, its bindus, what it sees, and your dasha.</string>
     <string name="vedic_day_label">Arcast Vedic Day</string>
     <string name="vedic_day_description">Today\'s Panchang: the Hora, tithi, nakshatra, tara, Chandra bala, and Rahu Kaal or Choghadiya. Tap for the full Panchang.</string>
+    <string name="hd_sky_label">Arcast HD Sky</string>
+    <string name="hd_sky_description">Human Design transits: the channel today\'s sky completes for you, your bodygraph with borrowed centers, and your Type.</string>
+    <string name="hd_day_label">Arcast HD Day</string>
+    <string name="hd_day_description">Today in Human Design: the Sun\'s gate as the theme, the Moon\'s gate, and what a borrowed center means for how you decide.</string>
 </resources>

@@ -78,6 +78,9 @@ public final class Notifier {
         boolean firstCheck = !st.getBoolean("seeded", st.contains("grouped"));
 
         Settings s = Settings.load(c);
+        // Human Design mode has its own alerts (HdNotifier). The aspects of the chart style underneath
+        // (Western aspects or Vedic "sees") are an astrology system's, so none are posted in HD mode.
+        if (s.system() == Settings.SYSTEM_HD) transits = java.util.Collections.emptyList();
         boolean houses = s.showHousesInNotif();
         boolean names = s.showNames;
         double fraction = s.notifyFraction();
@@ -98,6 +101,9 @@ public final class Notifier {
         long wake = SkyNotifier.update(c, s, open);
         long vWake = VedicNotifier.update(c, s, open);
         if (vWake > 0) wake = wake <= 0 ? vWake : Math.min(wake, vWake);
+        long hWake = HdNotifier.update(c, s, open);
+        ProgressionNotifier.update(c, s, open);
+        if (hWake > 0) wake = wake <= 0 ? hWake : Math.min(wake, hWake);
 
         // 1) One-time "exact" alerts, per aspect (Moon included).
         //    While the aspect is exact, the alert sits on the high-priority "Exact" channel. Once it
@@ -281,6 +287,7 @@ public final class Notifier {
         c.getSystemService(NotificationManager.class).cancelAll();
         SkyNotifier.scheduleWake(c, 0);
         c.getSharedPreferences("vedic_state", Context.MODE_PRIVATE).edit().clear().apply();
+        c.getSharedPreferences("hd_state", Context.MODE_PRIVATE).edit().clear().apply();
         c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().apply();
     }
 

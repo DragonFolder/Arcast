@@ -34,20 +34,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** The app's one screen: four tabs (Transits, Upcoming, Chart, Settings). Each tab is its own class. */
+/**
+ * The app's one screen. Bottom tabs: Transits, Upcoming and Chart; in Vedic mode Panchang, Gochara,
+ * Transits, Chart and Upcoming. Settings opens from the gear in the top bar. Each tab is its own class.
+ */
 public class MainActivity extends Activity {
-    static final int TAB_TRANSITS = 0, TAB_UPCOMING = 1, TAB_CHART = 2, TAB_SETTINGS = 3;
+    static final int TAB_TRANSITS = 0, TAB_UPCOMING = 1, TAB_CHART = 2, TAB_SETTINGS = 3, TAB_PANCHANG = 4,
+            TAB_GOCHARA = 5;
     private static final int ACCENT = Ui.ACCENT;
 
-    private Settings s;
+    Settings s;
     private int tab = TAB_TRANSITS;
 
     private TransitsTab transitsTab;
     private UpcomingTab upcomingTab;
     private ChartTab chartTab;
     private SettingsTab settingsTab;
-    private View transitsPage, upcomingPage, chartPage, settingsPage;
-    private TextView tabTransits, tabUpcoming, tabChart, tabSettings;
+    private VedicTabs vedicTabs;
+    private View transitsPage, upcomingPage, chartPage, settingsPage, panchangPage, gocharaPage;
+    private TextView tabTransits, tabUpcoming, tabChart, tabPanchang, tabGochara;
+    private LinearLayout tabsRow;
+    private int prevTab = TAB_TRANSITS;     // where the gear (or Back) returns to from Settings
     private LinearLayout notifBanner;
     private boolean explaining;
     private static final String PERM = "android.permission.POST_NOTIFICATIONS";
@@ -72,9 +79,14 @@ public class MainActivity extends Activity {
         systemChip = (LinearLayout) SystemSwitch.installChip(this, s.system(), this::showSystemSheet);
         settingsTab.fillFields();
         if (s.enabled && s.canRun()) TransitJobService.schedule(this);
-        if (state != null) tab = state.getInt("tab", TAB_TRANSITS);
-        else tab = s.canRun() ? TAB_TRANSITS : TAB_SETTINGS;
+        if (state != null) {
+            tab = state.getInt("tab", TAB_TRANSITS);
+            prevTab = state.getInt("prevTab", defaultTab());
+        } else {
+            tab = s.canRun() ? defaultTab() : TAB_SETTINGS;
+        }
         showTab(tab);
+        invalidateOptionsMenu();
         refresh();
         handleIntent(getIntent());
     }
@@ -90,7 +102,8 @@ public class MainActivity extends Activity {
     private void handleIntent(android.content.Intent intent) {
         if (intent == null || !intent.getBooleanExtra(VedicWidgets.EXTRA_PANCHANG, false)) return;
         intent.removeExtra(VedicWidgets.EXTRA_PANCHANG);
-        VedicViews.showPanchang(this, s);
+        if (s.system() == Settings.SYSTEM_VEDIC) leaveSettingsThen(() -> showTab(TAB_PANCHANG));
+        else VedicViews.showPanchang(this, s);
     }
 
     // ---------- the system switch ----------
@@ -102,9 +115,14 @@ public class MainActivity extends Activity {
 
     /** Shows another system; unsaved settings are asked about first. Widgets keep their own system. */
     void switchSystem(int system) {
-        if (system == s.system() || !SystemSwitch.ready(system)) return;
+        if (system == s.system() || !SystemSwitch.ready(s, system)) return;
         Runnable go = () -> {
-            s.applyStyle(system == Settings.SYSTEM_VEDIC ? Settings.STYLE_VEDIC : Settings.STYLE_WESTERN);
+            if (system == Settings.SYSTEM_HD) {
+                s.hdActive = true;            // the chart style underneath stays as it was
+            } else {
+                s.hdActive = false;
+                s.applyStyle(system == Settings.SYSTEM_VEDIC ? Settings.STYLE_VEDIC : Settings.STYLE_WESTERN);
+            }
             s.save(this);
             Notifier.startQuietly(this);       // the new system's aspects show once, without sounds
             upcomingChanged();
@@ -114,6 +132,7 @@ public class MainActivity extends Activity {
             refresh();
             ArcastWidget.requestUpdate(this);
             VedicWidgets.requestUpdate(this);
+            HdWidgets.requestUpdate(this);
             Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
         };
         if (settingsTab == null || !settingsTab.hasUnsavedChanges()) { go.run(); return; }
@@ -129,6 +148,11 @@ public class MainActivity extends Activity {
     /** Redraws the top-bar chip and the System row after the system changes (also after Save in Settings). */
     void updateSystemChip() {
         if (systemChip != null) SystemSwitch.fillChip(this, systemChip, s.system());
+        if (tabsRow != null) {
+            layoutTabs();
+            if (!valid(prevTab)) prevTab = defaultTab();
+            showTab(valid(tab) ? tab : defaultTab());
+        }
         if (settingsTab != null) settingsTab.updateSystemRow();
     }
 
@@ -136,6 +160,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        out.putInt("prevTab", prevTab);
     }
 
     @Override
@@ -144,6 +169,7 @@ public class MainActivity extends Activity {
         if (transitsTab != null) refresh();
         ArcastWidget.requestUpdate(this);   // the home-screen widgets catch up whenever the app opens
         VedicWidgets.requestUpdate(this);
+        HdWidgets.requestUpdate(this);
     }
 
 
@@ -185,6 +211,9 @@ public class MainActivity extends Activity {
         upcomingTab = new UpcomingTab(this, s);
         chartTab = new ChartTab(this, s);
         settingsTab = new SettingsTab(this, s);
+        vedicTabs = new VedicTabs(this, s);
+        panchangPage = vedicTabs.buildPanchang();
+        gocharaPage = vedicTabs.buildGochara();
         transitsPage = transitsTab.build();
         upcomingPage = upcomingTab.build();
         chartPage = chartTab.build();
@@ -197,24 +226,76 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pages.addView(settingsPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.addView(panchangPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.addView(gocharaPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         outer.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         View divider = new View(this);
         divider.setBackgroundColor(Color.argb(0x40, 0x88, 0x88, 0x88));
         outer.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
-        LinearLayout tabs = row();
+        tabsRow = row();
         tabTransits = tabButton("Transits", TAB_TRANSITS);
         tabUpcoming = tabButton("Upcoming", TAB_UPCOMING);
         tabChart = tabButton("Chart", TAB_CHART);
-        tabSettings = tabButton("Settings", TAB_SETTINGS);
-        tabs.addView(tabTransits, weight1());
-        tabs.addView(tabUpcoming, weight1());
-        tabs.addView(tabChart, weight1());
-        tabs.addView(tabSettings, weight1());
-        outer.addView(tabs);
+        tabPanchang = tabButton("Panchang", TAB_PANCHANG);
+        tabGochara = tabButton("Gochara", TAB_GOCHARA);
+        layoutTabs();
+        outer.addView(tabsRow);
 
         setContentView(outer);
+    }
+
+    /** The bottom bar for the system shown: Vedic has five tabs, the others three. Settings is the gear. */
+    private void layoutTabs() {
+        tabsRow.removeAllViews();
+        boolean vedic = s.system() == Settings.SYSTEM_VEDIC;
+        TextView[] order = vedic
+                ? new TextView[]{tabPanchang, tabGochara, tabTransits, tabChart, tabUpcoming}
+                : new TextView[]{tabTransits, tabUpcoming, tabChart};
+        for (TextView t : order) {
+            t.setTextSize(vedic ? 13 : 14);
+            tabsRow.addView(t, weight1());
+        }
+    }
+
+    /** True for a tab the current system has. */
+    private boolean valid(int which) {
+        if (which == TAB_PANCHANG || which == TAB_GOCHARA) return s.system() == Settings.SYSTEM_VEDIC;
+        return which >= TAB_TRANSITS && which <= TAB_SETTINGS;
+    }
+
+    /** Where the app opens: today's Panchang in Vedic mode, otherwise Transits. */
+    private int defaultTab() {
+        return s.system() == Settings.SYSTEM_VEDIC ? TAB_PANCHANG : TAB_TRANSITS;
+    }
+
+    // ---------- the Settings gear ----------
+
+    private static final int MENU_SETTINGS = 1;
+
+    @Override
+    public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        if (transitsTab == null) return false;      // not during first-run setup
+        android.view.MenuItem gear = menu.add(android.view.Menu.NONE, MENU_SETTINGS, 0, "Settings");
+        android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_settings);
+        if (icon != null) {
+            icon = icon.mutate();
+            icon.setTint(new TextView(this).getCurrentTextColor());
+            gear.setIcon(icon);
+        }
+        gear.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(android.view.MenuItem item) {
+        if (item.getItemId() != MENU_SETTINGS) return super.onOptionsItemSelected(item);
+        if (tab == TAB_SETTINGS) leaveSettingsThen(() -> showTab(valid(prevTab) ? prevTab : defaultTab()));
+        else showTab(TAB_SETTINGS);
+        return true;
     }
 
     private TextView tabButton(String label, int which) {
@@ -244,6 +325,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (settingsTab != null && tab == TAB_SETTINGS && s.canRun()) {   // Back from Settings: the tab you came from
+            leaveSettingsThen(() -> showTab(valid(prevTab) ? prevTab : defaultTab()));
+            return;
+        }
         if (settingsTab != null && tab == TAB_SETTINGS && settingsTab.hasUnsavedChanges()) {
             leaveSettingsThen(super::onBackPressed);
             return;
@@ -252,7 +337,13 @@ public class MainActivity extends Activity {
     }
 
     void showTab(int which) {
+        if (!valid(which)) which = defaultTab();
+        if (which != TAB_SETTINGS) prevTab = which;
         tab = which;
+        panchangPage.setVisibility(which == TAB_PANCHANG ? View.VISIBLE : View.GONE);
+        gocharaPage.setVisibility(which == TAB_GOCHARA ? View.VISIBLE : View.GONE);
+        styleTab(tabPanchang, which == TAB_PANCHANG);
+        styleTab(tabGochara, which == TAB_GOCHARA);
         transitsPage.setVisibility(which == TAB_TRANSITS ? View.VISIBLE : View.GONE);
         upcomingPage.setVisibility(which == TAB_UPCOMING ? View.VISIBLE : View.GONE);
         chartPage.setVisibility(which == TAB_CHART ? View.VISIBLE : View.GONE);
@@ -261,7 +352,6 @@ public class MainActivity extends Activity {
         styleTab(tabUpcoming, which == TAB_UPCOMING);
         styleTab(tabChart, which == TAB_CHART);
         if (which == TAB_UPCOMING) upcomingTab.load(false);
-        styleTab(tabSettings, which == TAB_SETTINGS);
     }
 
     private void styleTab(TextView t, boolean selected) {
@@ -380,6 +470,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (gen != refreshGen || isFinishing() || isDestroyed()) return;
                     transitsTab.show(td);
+                    vedicTabs.show(td.vedic);
                     chartTab.show(cd);
                     settingsTab.showNatal(nd);
                 });

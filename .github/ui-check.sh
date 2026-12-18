@@ -18,7 +18,8 @@ import re, sys
 xml = open('/tmp/ui.xml', encoding='utf-8').read()
 for m in re.finditer(r'<node ([^>]*?)bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
     attrs = m.group(1)
-    if 'text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs:
+    if ('text="' + sys.argv[1] + '"' in attrs or 'hint="' + sys.argv[1] + '"' in attrs
+            or 'content-desc="' + sys.argv[1] + '"' in attrs):
         x1, y1, x2, y2 = map(int, m.groups()[1:])
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
@@ -137,9 +138,9 @@ tap_text "Notifications"; swipe_up; shot settings-notifications 2
 # Home-screen widget: its preview in Settings, then pin it and look at the home screen
 tap_text "Wait"              # the emulator's launcher sometimes shows "isn't responding" here
 swipe_up; swipe_up
-tap_text "Home-screen widget"; swipe_up; shot settings-widget 4
+tap_text "Western options"; swipe_up; shot settings-widget 4
 swipe_up; shot settings-widget-lower 2   # the Add button sits below the angel-number option
-tap_text "Add Arcast widget"; sleep 2; tap_text "Wait"; shot widget-pin-dialog 3
+tap_text "Add Western widget"; sleep 2; tap_text "Wait"; shot widget-pin-dialog 3
 tap_text "Add to home screen"; tap_text "ADD TO HOME SCREEN"; tap_text "Add"
 sleep 2
 adb shell input keyevent KEYCODE_HOME

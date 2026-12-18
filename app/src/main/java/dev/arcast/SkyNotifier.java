@@ -64,10 +64,12 @@ public final class SkyNotifier {
             case Sky.NEW_MOON: case Sky.FULL_MOON: return s.notifLunations;
             case Sky.FIRST_QUARTER: case Sky.LAST_QUARTER: return s.notifQuarters;
             case Sky.INGRESS:
+                // Sign changes are astrology's; Human Design follows gates instead (the Sun's gate alert)
+                if (s.system() == Settings.SYSTEM_HD) return false;
                 // In Vedic mode, Jupiter and Saturn changing sign come as Vedic alerts (with houses)
-                if (s.vedicAspects && s.vSlowSign && (e.body == Ephemeris.JUPITER || e.body == Ephemeris.SATURN)) return false;
+                if (s.system() == Settings.SYSTEM_VEDIC && s.vSlowSign && (e.body == Ephemeris.JUPITER || e.body == Ephemeris.SATURN)) return false;
                 return Sky.slow(e.body) ? s.notifSlowIngress : s.notifFastIngress;
-            case Sky.MOON_INGRESS: return s.notifMoonIngress;
+            case Sky.MOON_INGRESS: return s.notifMoonIngress && s.system() != Settings.SYSTEM_HD;
             default: return false;
         }
     }
@@ -148,8 +150,8 @@ public final class SkyNotifier {
             }
         }
 
-        // 2) Void-of-course Moon (ongoing while void)
-        if (s.notifVoid) {
+        // 2) Void-of-course Moon (ongoing while void): a Western idea, so only in Western mode
+        if (s.notifVoid && s.system() == Settings.SYSTEM_WESTERN) {
             long[] v = Sky.voidOfCourse(s, now, s.vocModern);
             if (v != null && now >= v[0] && now < v[1]) {
                 String sign = Sky.SIGN_NAMES[(int) v[2]];
@@ -172,8 +174,9 @@ public final class SkyNotifier {
             }
         } else nm.cancel(ID_VOID);
 
-        // 3) Planetary hour (ongoing, quiet). In Vedic mode VedicNotifier shows the Hora / RK icon instead.
-        if (s.vedicAspects) {
+        // 3) Planetary hour (ongoing, quiet). In Vedic mode VedicNotifier shows the Hora / RK icon instead,
+        //    and in Human Design mode HdNotifier shows the Sun's gate.
+        if (s.vedicAspects || s.hdActive) {
             // nothing here
         } else if (s.notifHour && s.hasTimingLocation()) {
             Sky.Hour h = Sky.planetaryHour(now, s.timingLat(), s.timingLon());

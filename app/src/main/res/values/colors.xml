@@ -27,4 +27,9 @@
     <color name="pill_gold_text">#FFF0C66A</color>
     <color name="pill_neutral_bg">#FF34305E</color>
     <color name="widget_gold">#FFF0C66A</color>
+    <!-- Western: a soft gold on the natal glyph of your final dispositor (traditional rulers) -->
+    <color name="natal_dispositor">#FFDCC48E</color>
+    <!-- Western: the optional annual profection line -->
+    <color name="profection_teal">#FF6FD1C4</color>
+    <color name="vedic_transit">#FFC3A2F2</color>
 </resources>

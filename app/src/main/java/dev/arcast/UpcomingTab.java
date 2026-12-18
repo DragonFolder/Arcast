@@ -67,9 +67,17 @@ final class UpcomingTab extends Ui {
         cachedAt = System.currentTimeMillis();
     }
 
+    // Human Design mode: its own calendar (channels or centers as bars) in place of the astrology one
+    private LinearLayout root, hdBox;
+    private HdUpcoming hdCal;
+
     View build() {
         ScrollView scroll = new ScrollView(a);
         LinearLayout root = column();
+        this.root = root;
+        hdBox = column();
+        hdBox.setVisibility(View.GONE);
+        root.addView(hdBox);
         root.setPadding(dp(20), dp(4), dp(20), dp(20));
         scroll.addView(root);
         seg = segmented3(root, new String[]{"All", "Sky", "My transits"}, which -> {
@@ -127,12 +135,24 @@ final class UpcomingTab extends Ui {
     /** Called when the tab is shown; force works everything out again. */
     void load(boolean force) {
         if (grid == null) return;
+        boolean hd = s.system() == Settings.SYSTEM_HD;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View v = root.getChildAt(i);
+            v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
+        }
+        if (hd) { loadHd(force); return; }
         styleSegments(seg, filter);
         styleSegments(viewSeg, slowView ? 1 : 0);
         if (force || System.currentTimeMillis() - cachedAt > 15 * 60_000L) drop();
         if (!started) { goToday(); return; }
         refresh();
     }
+
+    private void loadHd(boolean force) {
+        if (hdCal == null) hdCal = new HdUpcoming(this, hdBox);
+        hdCal.show(force);
+    }
+
 
     private void goToday() {
         Calendar c = Calendar.getInstance();
@@ -512,6 +532,7 @@ final class UpcomingTab extends Ui {
 
     /** A bar's label in the calendar: "♄□♅", or "♄ Saturn □ ♅ Uranus" with names on (when it fits). */
     static String barLabel(AspectSpans.Span sp, boolean names) {
+        if (sp.label != null) return names && sp.name != null ? sp.name : sp.label;
         String g = TransitEngine.ASPECT_GLYPHS[sp.aspect];
         if (names) return point(sp.body) + " " + g + " " + point(sp.natal);
         return Ephemeris.GLYPHS[sp.body] + g + Ephemeris.GLYPHS[sp.natal];

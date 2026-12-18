@@ -58,7 +58,7 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean events, today, busiest;
+        boolean events, today, busiest, profection;
         int maxEvents;
     }
 
@@ -72,10 +72,17 @@ public class ArcastWidget extends AppWidgetProvider {
      * With the planetary hour on, the line under the clock (date and when the hour ends) always stays.
      */
     static Fit fit(int widthDp, int heightDp, boolean hour, boolean today) {
+        return fit(widthDp, heightDp, hour, today, false);
+    }
+
+    /** The optional profection line, once switched on, comes right after the event row. */
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
+        f.profection = profection && avail >= LINE;
+        if (f.profection) avail -= LINE;
         f.today = today && avail >= LINE;
         if (f.today) avail -= LINE;
         f.busiest = avail >= LINE;
@@ -88,7 +95,7 @@ public class ArcastWidget extends AppWidgetProvider {
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -378,6 +385,10 @@ public class ArcastWidget extends AppWidgetProvider {
             int at = b.length();
             b.append(Ephemeris.GLYPHS[f.busiest]).append(" ×").append(String.valueOf(f.busiestCount));
             b.setSpan(new ForegroundColorSpan(white), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (f.busiestNatal && f.busiest == Settings.load(c).finalDispositor()) {
+                b.setSpan(new ForegroundColorSpan(c.getColor(R.color.natal_dispositor)), at,
+                        at + Ephemeris.GLYPHS[f.busiest].length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(R.id.busiest, b);
         }
@@ -393,11 +404,27 @@ public class ArcastWidget extends AppWidgetProvider {
             if (n > 1) event(c, v, f.events.get(1), f.now, R.id.ev2_mark, R.id.ev2, white, accent);
         }
 
+        // The optional profection line: the year's lord and house, in teal
+        boolean prof = fit.profection && f.profection != null;
+        v.setViewVisibility(R.id.profection, prof ? View.VISIBLE : View.GONE);
+        if (prof) {
+            v.setTextViewText(R.id.profection, f.profection);
+            v.setContentDescription(R.id.profection, f.profection.replace("·", ",") + ", your annual profection");
+        }
+
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         v.setOnClickPendingIntent(R.id.widget_root, open);
         return v;
+    }
+
+    /**
+     * The color for a transit's natal glyph: soft gold when that natal planet is your chart's final
+     * dispositor (traditional rulers, one final dispositor only), else the given color.
+     */
+    static int natalColor(Context c, TransitEngine.Transit t, int otherwise) {
+        return !t.sky && t.natal == Settings.load(c).finalDispositor() ? c.getColor(R.color.natal_dispositor) : otherwise;
     }
 
     /** "♄ □ ♅" with the aspect colored: pink for hard, blue for soft, lilac for conjunctions. */
@@ -411,7 +438,11 @@ public class ArcastWidget extends AppWidgetProvider {
         int at = b.length();
         b.append(TransitEngine.ASPECT_GLYPHS[t.aspect]);
         b.setSpan(new ForegroundColorSpan(color), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        b.append(" ").append(Ephemeris.GLYPHS[t.natal]);
+        b.append(" ");
+        at = b.length();
+        b.append(Ephemeris.GLYPHS[t.natal]);
+        int gold = natalColor(c, t, 0);
+        if (gold != 0) b.setSpan(new ForegroundColorSpan(gold), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tags(c, b, t.sky ? "t" : "n", t.sky && t.otherRetro);
         return b;
     }
@@ -446,7 +477,7 @@ public class ArcastWidget extends AppWidgetProvider {
         if (t.retro) a.above(TransitEngine.RETRO, pink);
         row.add(a);
         row.add(new GlyphArt.Item(TransitEngine.ASPECT_GLYPHS[t.aspect], color).scale(0.9f));
-        GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], white).below(t.sky ? "t" : "n", dim);
+        GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], natalColor(c, t, white)).below(t.sky ? "t" : "n", dim);
         if (t.sky && t.otherRetro) b.above(TransitEngine.RETRO, pink);
         row.add(b);
         return GlyphArt.draw(c, row, 30, 0.22f);
@@ -464,7 +495,7 @@ public class ArcastWidget extends AppWidgetProvider {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         int natalAt = b.toString().lastIndexOf(Ephemeris.GLYPHS[r.t.natal]);
         if (natalAt >= at) {
-            b.setSpan(new ForegroundColorSpan(white), natalAt, natalAt + Ephemeris.GLYPHS[r.t.natal].length(),
+            b.setSpan(new ForegroundColorSpan(natalColor(c, r.t, white)), natalAt, natalAt + Ephemeris.GLYPHS[r.t.natal].length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
