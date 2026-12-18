@@ -396,7 +396,9 @@ public final class Vedic {
         public double moonLon;
         /** Weekday 0 = Sunday, from sunrise where there's a location, else the calendar day. */
         public int weekday;
-        public Sky.Hour hour;                   // null without a location (or no sunrise)
+        public Sky.Hour hour;                   // null without a location
+        /** No sunrise or sunset today (near the poles): the day times use 6 AM–6 PM local solar time. */
+        public boolean fixedDay;
         public long sunrise, sunset, nextSunrise, nextSunset;  // nextSunset: 0 unless tomorrow's windows were found
         public long[] rahu, abhijit;            // today's, or tomorrow's once today's has passed
         public boolean rahuTomorrow, abhijitTomorrow;
@@ -468,7 +470,8 @@ public final class Vedic {
         p.sunrise = h.sunrise;
         p.sunset = h.sunset;
         List<Long> rises = Sky.sunEvents(lat, lon, h.sunset, h.sunset + 2 * DAY, true);
-        p.nextSunrise = rises.isEmpty() ? h.sunset + 12 * HOUR : rises.get(0);
+        p.fixedDay = h.fixed;
+        p.nextSunrise = h.fixed ? h.sunrise + DAY : rises.isEmpty() ? h.sunset + 12 * HOUR : rises.get(0);
         p.rahu = rahuKaal(h.sunrise, h.sunset, p.weekday);
         p.abhijit = abhijit(h.sunrise, h.sunset);
         // Once today's window has passed, show tomorrow's

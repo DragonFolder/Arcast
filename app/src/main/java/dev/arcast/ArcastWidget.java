@@ -58,7 +58,7 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean events, today, busiest;
+        boolean events, today, busiest, profection;
         int maxEvents;
     }
 
@@ -72,10 +72,17 @@ public class ArcastWidget extends AppWidgetProvider {
      * With the planetary hour on, the line under the clock (date and when the hour ends) always stays.
      */
     static Fit fit(int widthDp, int heightDp, boolean hour, boolean today) {
+        return fit(widthDp, heightDp, hour, today, false);
+    }
+
+    /** The optional profection line, once switched on, comes right after the event row. */
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
+        f.profection = profection && avail >= LINE;
+        if (f.profection) avail -= LINE;
         f.today = today && avail >= LINE;
         if (f.today) avail -= LINE;
         f.busiest = avail >= LINE;
@@ -88,7 +95,7 @@ public class ArcastWidget extends AppWidgetProvider {
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -395,6 +402,14 @@ public class ArcastWidget extends AppWidgetProvider {
             event(c, v, f.events.get(0), f.now, R.id.ev1_mark, R.id.ev1, white, accent);
             v.setViewVisibility(R.id.ev2_box, n > 1 ? View.VISIBLE : View.GONE);
             if (n > 1) event(c, v, f.events.get(1), f.now, R.id.ev2_mark, R.id.ev2, white, accent);
+        }
+
+        // The optional profection line: the year's lord and house, in teal
+        boolean prof = fit.profection && f.profection != null;
+        v.setViewVisibility(R.id.profection, prof ? View.VISIBLE : View.GONE);
+        if (prof) {
+            v.setTextViewText(R.id.profection, f.profection);
+            v.setContentDescription(R.id.profection, f.profection.replace("·", ",") + ", your annual profection");
         }
 
         PendingIntent open = PendingIntent.getActivity(c, 0,

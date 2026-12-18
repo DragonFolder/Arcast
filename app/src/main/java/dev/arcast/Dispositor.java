@@ -59,4 +59,29 @@ final class Dispositor {
         }
         return cached;
     }
+
+    // ---------- annual profections ----------
+
+    /** One year of an annual profection: the house and sign the Ascendant moves to (one a year), and its ruler. */
+    static final class Profection {
+        int age, house, sign, lord;
+
+        /** "Year of ♄ · 7th house". */
+        String line() { return "Year of " + Ephemeris.GLYPHS[lord] + " · " + Ephemeris.ordinal(house) + " house"; }
+    }
+
+    /**
+     * The profected year on a local date: each birthday the Ascendant's sign moves on one sign (whole
+     * signs), so age 0 is the 1st house, 6 the 7th, 12 the 1st again. The year's lord is that sign's
+     * traditional ruler. ascLon is the natal Ascendant's longitude.
+     */
+    static Profection profection(java.time.LocalDate birth, java.time.LocalDate today, double ascLon) {
+        Profection p = new Profection();
+        p.age = Math.max(0, java.time.Period.between(birth, today).getYears());
+        p.house = p.age % 12 + 1;
+        int asc = (int) Math.floor((((ascLon % 360) + 360) % 360) / 30);
+        p.sign = (asc + p.age) % 12;
+        p.lord = RULER[p.sign];
+        return p;
+    }
 }

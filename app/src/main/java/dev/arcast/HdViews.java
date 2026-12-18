@@ -35,14 +35,45 @@ final class HdViews {
         long now;
         HumanDesign.Chart chart;     // null without birth data
         HumanDesign.Now sky;
+        /** Reflectors only: the Moon cycle now falls in (the decision's while one runs). */
+        Reflector.Cycle cycle;
+        /** Reflectors: the running decision's end (0 = none), or, for a day after, when the last one ended. */
+        long decisionEnd, decisionDoneAt;
+
+        boolean reflector() { return chart != null && chart.type == HumanDesign.REFLECTOR; }
     }
 
     static Today compute(Settings s, long now, boolean withEnds) {
         Today t = new Today();
         t.now = now;
-        if (s.hasBirth()) t.chart = HumanDesign.chart(s.birthUtcMillis);
+        t.chart = natal(s);
         t.sky = HumanDesign.now(t.chart, now, withEnds);
+        if (t.reflector()) {
+            try {
+                if (s.hdDecisionStart > 0 && s.hdDecisionStart <= now) {
+                    long end = Reflector.cycleEnd(s.hdDecisionStart);
+                    if (now < end) t.decisionEnd = end;
+                    else if (now < end + DAY) t.decisionDoneAt = end;
+                }
+                t.cycle = Reflector.current(t.chart, t.decisionEnd > 0 ? s.hdDecisionStart : 0, now);
+            } catch (RuntimeException e) {
+                android.util.Log.e("HdViews", "Moon cycle failed", e);
+            }
+        }
         return t;
+    }
+
+    /** The chart HD mode uses: a sample Type's when one is picked in Settings, else yours (null without birth data). */
+    static HumanDesign.Chart natal(Settings s) {
+        if (s.hdSample >= 0 && s.hdSample < HumanDesign.SAMPLE_UTC.length) {
+            return HumanDesign.chart(HumanDesign.SAMPLE_UTC[s.hdSample]);
+        }
+        return s.hasBirth() ? HumanDesign.chart(s.birthUtcMillis) : null;
+    }
+
+    /** "Sample Reflector", shown wherever a sample chart stands in for yours. */
+    static String sampleLabel(Settings s) {
+        return s.hdSample >= 0 && s.hdSample < HumanDesign.TYPES.length ? "Sample " + HumanDesign.TYPES[s.hdSample] : "";
     }
 
     // ---------- words ----------
@@ -190,6 +221,13 @@ final class HdViews {
         LinearLayout body = ui.column();
         body.setPadding(0, ui.dp(8), 0, 0);
         box.addView(body);
+        // A Reflector's Moon cycle leads, above every view
+        if (t.reflector() && t.cycle != null && view != VIEW_GATES) {
+            ReflectorViews.card(ui, body, t, s, () -> {
+                HdViews.Today again = compute(s, System.currentTimeMillis(), true);
+                fill(ui, box, again, s);
+            });
+        }
         if (view == VIEW_GATES) { gates(ui, body, t); return; }
         if (t.chart == null) {
             TextView none = ui.text("Set your birth date and time in Settings to see your Type and the channels "
@@ -567,15 +605,53 @@ final class HdViews {
                     .show();
             return;
         }
-        HumanDesign.Chart ch = HumanDesign.chart(s.birthUtcMillis);
+        final int[] sample = {s.hdSample};
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(Brief.text(a, "Your design", 19, Brief.TEXT, true));
-        col.addView(Brief.text(a, "From the birth data in Settings", 12, Brief.DIM, false));
-        col.addView(fact(a, "Type", HumanDesign.TYPES[ch.type]));
-        col.addView(fact(a, "Authority", HumanDesign.AUTHORITIES[ch.authority]));
-        col.addView(fact(a, "Profile", HumanDesign.profileName(ch)));
-        col.addView(birthTimeNote(a, s.timeUnknown));
+        TextView title = Brief.text(a, "Your design", 19, Brief.TEXT, true);
+        col.addView(title);
+        TextView from = Brief.text(a, "From the birth data in Settings", 12, Brief.DIM, false);
+        col.addView(from);
+        LinearLayout facts = new LinearLayout(a);
+        facts.setOrientation(LinearLayout.VERTICAL);
+        col.addView(facts);
+        TextView note = birthTimeNote(a, s.timeUnknown);
+        col.addView(note);
+        Runnable show = () -> {
+            HumanDesign.Chart ch = sample[0] >= 0 ? HumanDesign.chart(HumanDesign.SAMPLE_UTC[sample[0]])
+                    : HumanDesign.chart(s.birthUtcMillis);
+            facts.removeAllViews();
+            facts.addView(fact(a, "Type", HumanDesign.TYPES[ch.type]));
+            facts.addView(fact(a, "Authority", HumanDesign.AUTHORITIES[ch.authority]));
+            facts.addView(fact(a, "Profile", HumanDesign.profileName(ch)));
+            title.setText(sample[0] >= 0 ? "Sample " + HumanDesign.TYPES[sample[0]] : "Your design");
+            from.setText(sample[0] >= 0 ? "A sample chart to try this Type's screens; your birth data stays as it is"
+                    : "From the birth data in Settings");
+            note.setVisibility(sample[0] >= 0 ? View.GONE : View.VISIBLE);
+        };
+        show.run();
+        // Try any Type with a sample chart (also in Settings → Human Design options)
+        TextView tryLabel = Brief.label(a, "Chart to use");
+        tryLabel.setPadding(0, Brief.dp(a, 12), 0, 0);
+        col.addView(tryLabel);
+        String[] names = new String[HumanDesign.TYPES.length + 1];
+        names[0] = "Your chart";
+        for (int i = 0; i < HumanDesign.TYPES.length; i++) names[i + 1] = "Sample " + HumanDesign.TYPES[i];
+        android.widget.Spinner pick = new android.widget.Spinner(a);
+        android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<>(a,
+                android.R.layout.simple_spinner_item, names);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        pick.setAdapter(ad);
+        pick.setSelection(sample[0] + 1);
+        pick.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                if (sample[0] == pos - 1) return;
+                sample[0] = pos - 1;
+                show.run();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) {}
+        });
+        col.addView(pick);
         TextView hint = Brief.text(a, "If these don't match your chart, check your birth time and time zone in "
                 + "Settings.", 13, Brief.DIM, false);
         hint.setPadding(0, Brief.dp(a, 10), 0, 0);
@@ -595,6 +671,8 @@ final class HdViews {
         yes.setOnClickListener(v -> {
             d.dismiss();
             s.hdSetUp = true;
+            if (s.hdSample != sample[0]) s.hdDecisionStart = 0;
+            s.hdSample = sample[0];
             s.save(a);
             onConfirm.run();
         });

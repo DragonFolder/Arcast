@@ -56,6 +56,17 @@ public final class TransitEngine {
         }
     }
 
+    /**
+     * Whole-sign drishti: does a graha at {@code from} see the sign {@code to} is in, by this aspect?
+     * The conjunction is its own sign, the 7th the sign opposite; a one-way aspect counts that many
+     * signs ahead (Mars's 4th: three signs on).
+     */
+    public static boolean seesSign(double from, double to, int aspect) {
+        double A = ASPECT_ANGLES[aspect];
+        int ahead = (int) Math.round(Math.abs(A) / 30.0);
+        return (Ephemeris.signOf(from) + ahead) % 12 == Ephemeris.signOf(to);
+    }
+
     /** One-way aspect (a Vedic special aspect): only the moving planet casts it. */
     public static boolean oneWay(int aspect) { return ASPECT_ANGLES[aspect] < 0; }
 
@@ -77,6 +88,8 @@ public final class TransitEngine {
         public double transitLon, otherLon;
         public int houseA, houseB;   // natal houses (1-12) of the two points; 0 = unknown / not shown
         public double maxOrb;        // the orb allowed for this aspect (used for the notification orb)
+        /** Vedic: counted by whole sign, so the orb can be wider than {@link #maxOrb}. */
+        public boolean wholeSign;
         /** The moment this was worked out. */
         public long at;
         /** How fast the orb is changing, degrees a day: negative while applying. */
@@ -203,6 +216,8 @@ public final class TransitEngine {
             int deg = (int) orb;
             int min = (int) Math.round((orb - deg) * 60);
             if (min == 60) { min = 0; deg++; }
+            if (wholeSign) return String.format(Locale.US, "%s · whole sign · %d°%02d′ from exact · %s",
+                    ASPECT_LABELS[aspect], deg, min, applying ? "applying" : "separating");
             return String.format(Locale.US, "%s · orb %d°%02d′ · %s",
                     ASPECT_LABELS[aspect], deg, min, applying ? "applying" : "separating");
         }
@@ -366,8 +381,11 @@ public final class TransitEngine {
                     for (int a : aspectsOf(s, t)) {
                         double orb = Sky.orbFn(d, ASPECT_ANGLES[a]);
                         double allowed = allowed(a, limit);
-                        if (orb <= allowed) {
+                        // Vedic: graha drishti falls on the whole sign, so any natal point in a sign the
+                        // graha sees counts; the orb still measures how close it is (and drives the alerts).
+                        if (s.vedicAspects ? seesSign(now[t], natal[n], a) : orb <= allowed) {
                             Transit tr = new Transit();
+                            tr.wholeSign = s.vedicAspects;
                             tr.maxOrb = allowed;
                             tr.transiting = t;
                             tr.natal = n;
@@ -413,8 +431,9 @@ public final class TransitEngine {
                             if (dir == 1 && !oneWay(a)) continue;
                             double orb = Sky.orbFn(d, ASPECT_ANGLES[a]);
                             double allowed = allowed(a, limit);
-                            if (orb > allowed) continue;
+                            if (s.vedicAspects ? !seesSign(now[x], now[y], a) : orb > allowed) continue;
                             Transit tr = new Transit();
+                            tr.wholeSign = s.vedicAspects;
                             tr.maxOrb = allowed;
                             tr.sky = true;
                             tr.transiting = x;

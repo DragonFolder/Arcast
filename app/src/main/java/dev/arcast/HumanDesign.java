@@ -235,6 +235,8 @@ final class HumanDesign {
         boolean[] channels, centers;
         int type, authority;
         long designUtc;
+        /** The birth (Personality) Moon's longitude: where a Reflector's Moon cycle starts again. */
+        double pMoonLon;
 
         String profile() { return pLine[SUN] + "/" + dLine[SUN]; }
 
@@ -252,6 +254,7 @@ final class HumanDesign {
         Chart c = new Chart();
         double[] p = longitudes(birthUtc);
         c.designUtc = designTime(birthUtc);
+        c.pMoonLon = p[MOON];
         double[] d = longitudes(c.designUtc);
         for (int b = 0; b < BODIES; b++) {
             c.pGate[b] = gate(p[b]);
@@ -619,6 +622,12 @@ final class HumanDesign {
         return how;
     }
 
+    /**
+     * Sample birth moments, one for each Type (index = Type), so any Type's screens can be tried.
+     * Each keeps its Type for two hours either side.
+     */
+    static final long[] SAMPLE_UTC = {631162800000L, 631717925907L, 632114444412L, 631400711103L, 631374276536L};
+
     static final String[] PROFILE_LINES = {"", "Investigator", "Hermit", "Martyr", "Opportunist", "Heretic",
             "Role Model"};
 
@@ -634,7 +643,7 @@ final class HumanDesign {
             case EGO: return "Ego authority: what you truly want and can promise. Ask “do I really want this?”";
             case SELF_PROJECTED: return "Self-Projected authority: talk it out and listen to what you say. Your own voice shows the way.";
             case MENTAL: return "No inner authority: talk it through with people you trust and notice how the place feels. Your mind can't decide alone.";
-            default: return "Lunar authority: wait a full Moon cycle (about 29 days) before big decisions.";
+            default: return "Lunar authority: carry a big decision through a full Moon cycle (about 28 days, the Moon's trip through all 64 gates) and talk it over along the way.";
         }
     }
 

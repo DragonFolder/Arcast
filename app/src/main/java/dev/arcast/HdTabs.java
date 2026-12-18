@@ -100,7 +100,14 @@ final class HdTabs {
         you.addView(more);
         you.setOnClickListener(v -> HdViews.typeSheet(ui.a, ch, s.detailedExplanations));
         box.addView(you);
-        box.addView(HdViews.birthTimeNote(ui.a, s.timeUnknown));
+        if (s.hdSample >= 0) {
+            TextView sample = Brief.text(ui.a, HdViews.sampleLabel(s) + ": a sample chart, not yours. Switch back in "
+                    + "Settings → Human Design options.", 13, ui.a.getColor(R.color.widget_gold), true);
+            sample.setPadding(0, ui.dp(10), 0, 0);
+            box.addView(sample);
+        } else {
+            box.addView(HdViews.birthTimeNote(ui.a, s.timeUnknown));
+        }
 
         ui.section(box, "Your channels");
         boolean any = false;

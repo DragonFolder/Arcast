@@ -101,6 +101,36 @@ final class HdNotifier {
                 ed.putBoolean(key, in);
             }
         }
+        // Reflectors: the decision's Moon cycle completing, and (off by default) the cycle's steadiest days
+        if (t.reflector()) {
+            if (s.hdDecisionStart > 0) {
+                long end = 0;
+                try { end = Reflector.cycleEnd(s.hdDecisionStart); } catch (RuntimeException e) { /* try next time */ }
+                String key = "decision" + s.hdDecisionStart;
+                if (end > now) {
+                    wake = Math.min(wake, end);
+                } else if (end > 0 && s.hdDecisionDone && !st.getBoolean(key, false)) {
+                    post(c, nm, open, key, "☽", "Your decision's Moon cycle is complete",
+                            "You started it " + VedicViews.date(s.hdDecisionStart) + ". Since then the Moon has "
+                                    + "been through all 64 gates and every one of your centers.");
+                    ed.putBoolean(key, true);
+                }
+            }
+            Reflector.Cycle y = t.cycle;
+            if (y != null && y.today >= 0) {
+                for (String k : st.getAll().keySet()) {
+                    if (k.startsWith("steady") && !k.startsWith("steady" + y.start + ":")) ed.remove(k);
+                }
+                if (s.hdSteadyDays) wake = Math.min(wake, y.dayEnd(y.today));
+                String key = "steady" + y.start + ":" + y.today;
+                if (seeded && s.hdSteadyDays && y.steadiest(y.today) && !st.getBoolean(key, false)) {
+                    post(c, nm, open, key, "☽", "One of your steadiest days in this Moon cycle",
+                            "Day " + (y.today + 1) + " of 28: the Moon defines " + Reflector.names(y.centers[y.today])
+                                    .replace(" · ", ", ") + " for you. " + Reflector.feel(y.centers[y.today]));
+                    ed.putBoolean(key, true);
+                }
+            }
+        }
         ed.putBoolean("seeded", seeded || nm.areNotificationsEnabled()).apply();
         return wake == Long.MAX_VALUE ? 0 : wake;
     }

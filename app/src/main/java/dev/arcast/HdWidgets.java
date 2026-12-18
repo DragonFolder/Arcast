@@ -73,6 +73,9 @@ final class HdWidgets {
         for (long e : new long[]{k.sunEnd, k.moonEnd}) if (e > t.now) n = Math.min(n, e);
         for (HumanDesign.Hit h : k.hits) if (h.end > t.now) n = Math.min(n, h.end);
         for (HumanDesign.Active x : k.active) if (x.end > t.now) n = Math.min(n, x.end);
+        if (t.cycle != null && t.cycle.today >= 0) n = Math.min(n, t.cycle.dayEnd(t.cycle.today));
+        if (t.decisionEnd > t.now) n = Math.min(n, t.decisionEnd);
+        if (t.decisionDoneAt > 0) n = Math.min(n, t.decisionDoneAt + HdViews.DAY);
         return n;
     }
 
@@ -90,6 +93,8 @@ final class HdWidgets {
     // ---------- HD Sky ----------
 
     static RemoteViews sky(Context c, HdViews.Today t) {
+        // A Reflector has no channels of their own to complete, so the Moon ring takes HD Sky's place
+        if (t.reflector() && t.cycle != null) return ReflectorViews.widget(c, t, openApp(c));
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hd_sky);
         v.setOnClickPendingIntent(R.id.hs_root, openApp(c));
         int lilac = c.getColor(R.color.widget_accent), dim = c.getColor(R.color.widget_text_dim);

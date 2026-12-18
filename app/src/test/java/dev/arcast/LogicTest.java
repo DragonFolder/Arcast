@@ -890,11 +890,8 @@ public class LogicTest {
                 boolean allowed = false;
                 for (int a : TransitEngine.aspectsOf(s, x.transiting)) allowed |= a == x.aspect;
                 assertTrue(x.title(), allowed);
-                double A = TransitEngine.ASPECT_ANGLES[x.aspect];
-                if (A < 0) {
-                    // One way: the other point sits -A degrees ahead of the planet that casts it
-                    assertEquals(x.title(), -A, (((x.otherLon - x.transitLon) % 360) + 360) % 360, x.maxOrb + 1e-6);
-                }
+                // Whole sign: the other point is in the sign the planet sees (one way: that many signs ahead)
+                assertTrue(x.title(), x.wholeSign && TransitEngine.seesSign(x.transitLon, x.otherLon, x.aspect));
                 sawMars4th |= x.transiting == Ephemeris.MARS && x.aspect == TransitEngine.V_4TH;
                 sawSaturn3rd |= x.transiting == Ephemeris.SATURN && x.aspect == TransitEngine.V_3RD;
                 sawJupiter9th |= x.transiting == Ephemeris.JUPITER && x.aspect == TransitEngine.V_9TH;

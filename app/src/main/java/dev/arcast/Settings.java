@@ -108,6 +108,13 @@ public final class Settings implements Cloneable {
     /** HD alerts (each with its own switch) and the status-bar icon (the Sun's gate number). */
     public boolean hdChannel = true, hdSunGate = true, hdCenters = true, hdMoonChannel = false, hdMoonGate = false;
     public boolean hdStatus = true;
+    /** A sample chart's Type (index into HumanDesign.TYPES) used in place of yours, so every Type can be tried; -1 = yours. */
+    public int hdSample = -1;
+    /** Reflectors: when the running decision's Moon cycle started (0 = none), and its two alerts. */
+    public long hdDecisionStart = 0;
+    public boolean hdDecisionDone = true, hdSteadyDays = false;
+    /** Western: the annual profection line on the widget, and the progressions alert (both off by default). */
+    public boolean profectionLine = false, progressionAlerts = false;
     /** Tap views open short (a verdict and one line) unless this is on. */
     public boolean detailedExplanations = false;
 
@@ -252,10 +259,16 @@ public final class Settings implements Cloneable {
     public boolean canRun() { return aspectMode == MODE_SKY || hasBirth(); }
     public boolean hasLocation() { return !Double.isNaN(latitude) && !Double.isNaN(longitude); }
 
-    /** Recomputes birthUtcMillis from the local date/time and zone. Throws on a bad zone id. */
+    /**
+     * Recomputes birthUtcMillis from the local date/time and zone, with that date's offset and daylight
+     * saving, and local mean time at the birthplace before standard time. Throws on a bad zone id.
+     */
+    public BirthZone.Result birthZone() {
+        return BirthZone.resolve(year, month, day, hour, minute, zoneId, longitude);
+    }
+
     public void recomputeUtc() {
-        birthUtcMillis = LocalDateTime.of(year, month, day, hour, minute)
-                .atZone(ZoneId.of(zoneId)).toInstant().toEpochMilli();
+        birthUtcMillis = BirthZone.resolve(year, month, day, hour, minute, zoneId, longitude).utc;
         birthSet = true;
     }
 
@@ -347,6 +360,12 @@ public final class Settings implements Cloneable {
         s.hdMoonChannel = p.getBoolean("hdMoonChannel", false);
         s.hdMoonGate = p.getBoolean("hdMoonGate", false);
         s.hdStatus = p.getBoolean("hdStatus", true);
+        s.hdSample = p.getInt("hdSample", -1);
+        s.hdDecisionStart = p.getLong("hdDecisionStart", 0);
+        s.hdDecisionDone = p.getBoolean("hdDecisionDone", true);
+        s.hdSteadyDays = p.getBoolean("hdSteadyDays", false);
+        s.profectionLine = p.getBoolean("profectionLine", false);
+        s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
         if (s.migratedToVedic) {
             s.save(c);
@@ -445,6 +464,12 @@ public final class Settings implements Cloneable {
                 .putBoolean("hdMoonChannel", hdMoonChannel)
                 .putBoolean("hdMoonGate", hdMoonGate)
                 .putBoolean("hdStatus", hdStatus)
+                .putInt("hdSample", hdSample)
+                .putLong("hdDecisionStart", hdDecisionStart)
+                .putBoolean("hdDecisionDone", hdDecisionDone)
+                .putBoolean("hdSteadyDays", hdSteadyDays)
+                .putBoolean("profectionLine", profectionLine)
+                .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)
                 .apply();
     }

@@ -102,6 +102,7 @@ public final class Notifier {
         long vWake = VedicNotifier.update(c, s, open);
         if (vWake > 0) wake = wake <= 0 ? vWake : Math.min(wake, vWake);
         long hWake = HdNotifier.update(c, s, open);
+        ProgressionNotifier.update(c, s, open);
         if (hWake > 0) wake = wake <= 0 ? hWake : Math.min(wake, hWake);
 
         // 1) One-time "exact" alerts, per aspect (Moon included).

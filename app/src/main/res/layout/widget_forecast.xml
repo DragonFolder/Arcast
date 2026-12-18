@@ -254,4 +254,19 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Optional (Settings → Western options): the annual profection, in teal -->
+    <TextView
+        android:id="@+id/profection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="Year of ♄ · 7th house"
+        android:textColor="@color/profection_teal"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>

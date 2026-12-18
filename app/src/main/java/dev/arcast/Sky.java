@@ -465,10 +465,34 @@ public final class Sky {
         public boolean night;
         public long start, end;
         public long sunrise, sunset;
+        /**
+         * No sunrise or sunset that day (midnight Sun or polar night): the day is taken as 6 AM to
+         * 6 PM local mean solar time, the usual stand-in, and the hours come from that.
+         */
+        public boolean fixed;
     }
 
-    /** The planetary hour at a time and place, or null where the Sun doesn't rise or set (polar). */
+    /**
+     * The planetary hour at a time and place. Where the Sun doesn't rise or set (near the poles) it
+     * falls back to a 6 AM–6 PM local mean solar day, marked {@link Hour#fixed}; null only with no place.
+     */
     public static Hour planetaryHour(long now, double lat, double lonEast) {
+        if (Double.isNaN(lat) || Double.isNaN(lonEast)) return null;
+        Hour h = sunHour(now, lat, lonEast);
+        return h != null ? h : fixedHour(now, lonEast);
+    }
+
+    /** The 6 AM–6 PM local mean solar day around {@code now} (for days with no sunrise or sunset). */
+    public static Hour fixedHour(long now, double lonEast) {
+        long shift = Math.round(lonEast * 240_000.0);          // local mean time minus UTC
+        long local = now + shift;
+        long rise = Math.floorDiv(local, DAY) * DAY + 6 * HOUR - shift;
+        if (now < rise) rise -= DAY;
+        return hourFrom(now, rise, rise + 12 * HOUR, rise + DAY, lonEast, true);
+    }
+
+    /** From real sunrise and sunset, or null where the Sun doesn't rise or set around then. */
+    static Hour sunHour(long now, double lat, double lonEast) {
         List<Long> rises = sunEvents(lat, lonEast, now - 2 * DAY, now + 2 * DAY, true);
         List<Long> sets = sunEvents(lat, lonEast, now - 2 * DAY, now + 2 * DAY, false);
         long rise = Long.MIN_VALUE;
@@ -478,8 +502,12 @@ public final class Sky {
         for (long x : sets) if (x > rise) { set = x; break; }
         for (long r : rises) if (r > rise) { nextRise = r; break; }
         if (set == Long.MAX_VALUE || nextRise == Long.MAX_VALUE || set > nextRise) return null;
+        return hourFrom(now, rise, set, nextRise, lonEast, false);
+    }
 
+    private static Hour hourFrom(long now, long rise, long set, long nextRise, double lonEast, boolean fixed) {
         Hour h = new Hour();
+        h.fixed = fixed;
         h.sunrise = rise;
         h.sunset = set;
         // weekday of the sunrise, in local mean time at this longitude

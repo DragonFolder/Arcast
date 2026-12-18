@@ -58,6 +58,8 @@ final class Forecast {
     double elongation;
     /** The planetary hour now, for the widget's clock; null when it's switched off, there's no location, or no sunrise. */
     Sky.Hour hour;
+    /** The annual profection line ("Year of ♄ · 7th house"), when it's switched on and the Ascendant is known. */
+    String profection;
     /** The angel-number glow on the clock is switched on (it also needs the phone to allow on-the-minute alarms). */
     boolean angel;
 
@@ -75,6 +77,18 @@ final class Forecast {
         f.angel = s.widgetAngel;
         f.ready = s.canRun();
         f.events.addAll(events(s, now));
+        if (s.profectionLine && s.hasHouses()) {
+            try {
+                double asc = TransitEngine.natalPoints(s)[Ephemeris.ASC];
+                if (!Double.isNaN(asc)) {
+                    java.time.LocalDate today = java.time.Instant.ofEpochMilli(now)
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                    f.profection = Dispositor.profection(java.time.LocalDate.of(s.year, s.month, s.day), today, asc).line();
+                }
+            } catch (RuntimeException e) {
+                f.profection = null;
+            }
+        }
         if (!f.ready) return f;
 
         List<TransitEngine.Transit> all = TransitEngine.find(s, now);

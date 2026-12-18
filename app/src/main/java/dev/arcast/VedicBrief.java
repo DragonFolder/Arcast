@@ -197,8 +197,13 @@ final class VedicBrief {
         DayBar bar = new DayBar(c, t);
         box.addView(bar, new LinearLayout.LayoutParams(-1, Brief.dp(c, DayBar.HEIGHT_DP)));
         StringBuilder why = new StringBuilder("▾ ");
-        why.append("Sun rises ").append(VedicViews.clock(c, p.sunrise)).append(", sets ")
-                .append(VedicViews.clock(c, p.sunset)).append(".");
+        if (p.fixedDay) {
+            why.append("The Sun doesn't rise or set here today, so the day times use 6 AM to 6 PM local solar time (")
+                    .append(VedicViews.clock(c, p.sunrise)).append("–").append(VedicViews.clock(c, p.sunset)).append(").");
+        } else {
+            why.append("Sun rises ").append(VedicViews.clock(c, p.sunrise)).append(", sets ")
+                    .append(VedicViews.clock(c, p.sunset)).append(".");
+        }
         if (p.rahu != null) {
             why.append("\nRahu Kaal ").append(range(c, p.rahu, p.rahuTomorrow))
                     .append(": avoid starting things then.");

@@ -41,7 +41,7 @@ final class SettingsTab extends Ui {
     private Button dateBtn, timeBtn, findBtn;
     private CheckBox timeUnknownBox;
     private EditText zoneField, placeField, latField, lonField, orbPField, orbOField;
-    private TextView placeStatus;
+    private TextView placeStatus, zoneNote;
     private LinearLayout natalGrid;
     private RadioButton modeNatal, modeSky, modeBoth;
     private CheckBox moonBox;
@@ -63,7 +63,8 @@ final class SettingsTab extends Ui {
     private FrameLayout widgetPreview;
     /** Live previews of the two Vedic and the two Human Design widgets, side by side. */
     private FrameLayout[] vedicPreviews, hdPreviews;
-    private CheckBox widgetHourBox, widgetAngelBox;
+    private CheckBox widgetHourBox, widgetAngelBox, profectionBox, nProgressions, hdDoneBox, hdSteadyBox;
+    private Spinner hdSampleSpin;
     private LinearLayout angelAllow;
     private boolean housesTouched;
     // Sky timing
@@ -187,6 +188,9 @@ final class SettingsTab extends Ui {
         caption(b, "Time zone (filled in from the birthplace)");
         zoneField = edit("e.g. Asia/Manila", InputType.TYPE_CLASS_TEXT);
         b.addView(zoneField);
+        zoneNote = hint(b, "");
+        zoneNote.setPadding(0, 0, 0, dp(2));
+        zoneNote.setVisibility(View.GONE);
 
         caption(b, "Birthplace (optional – adds houses, Ascendant & Midheaven)");
         LinearLayout placeRow = row();
@@ -275,6 +279,19 @@ final class SettingsTab extends Ui {
             showAngelAllow();
         });
         wg.addView(widgetAngelBox);
+        profectionBox = new CheckBox(a);
+        profectionBox.setText("Year of… line: your annual profection, the year's lord and house (\"Year of ♄ · 7th house\", "
+                + "traditional rulers; off by default)");
+        profectionBox.setChecked(s.profectionLine);
+        profectionBox.setOnCheckedChangeListener((v, on) -> {
+            s.profectionLine = on;
+            Settings p = Settings.load(a);
+            p.profectionLine = on;
+            p.save(a);
+            ArcastWidget.requestUpdate(a);
+            showWidgetPreview();
+        });
+        wg.addView(profectionBox);
         // Android 12+ needs "Alarms & reminders" for the glow to start and stop on the minute
         angelAllow = new LinearLayout(a);
         angelAllow.setOrientation(LinearLayout.VERTICAL);
@@ -483,6 +500,8 @@ final class SettingsTab extends Ui {
         nMoonIngress = check(nt, "Moon changing sign (every 2–3 days)");
         nVoid = check(nt, "Moon void of course, shown while it lasts (every 2–3 days)");
         nHour = check(nt, "Planetary hour as a status-bar icon, always shown (changes hourly; needs a location)");
+        nProgressions = check(nt, "Secondary progressions (advanced, off by default): the progressed Moon changing sign, "
+                + "a progressed planet turning retrograde or direct, or coming within 1° of a natal planet (a few a year)");
         TextView legend = text("One status-bar icon per group (moving planet or natal point), the busiest first. "
                 + "Its corner shows the aspect, "
                 + "or when it makes several: ● all hard  ○ all soft  ◐ mixed  ⊙ conjunctions/quincunxes only. "
@@ -647,6 +666,21 @@ final class SettingsTab extends Ui {
         caption(v, "Human Design alerts (off by default)");
         hdMoonChannelBox = check(v, "The Moon completes one of your channels (a few times a day)");
         hdMoonGateBox = check(v, "The Moon changes gate (about every 10 hours)");
+        caption(v, "Reflector alerts (for a Reflector's chart)");
+        hdDoneBox = check(v, "Your decision's Moon cycle is complete (on by default)");
+        hdSteadyBox = check(v, "Your steadiest days in the Moon cycle, when the Moon defines the most of your "
+                + "centers (off by default)");
+
+        caption(v, "Chart to use");
+        String[] samples = new String[HumanDesign.TYPES.length + 1];
+        samples[0] = "Your chart";
+        for (int i = 0; i < HumanDesign.TYPES.length; i++) samples[i + 1] = "Sample " + HumanDesign.TYPES[i];
+        hdSampleSpin = spinner(samples);
+        v.addView(hdSampleSpin);
+        TextView sampleWhy = text("A sample chart lets you try another Type's screens, widgets and alerts. Your own "
+                + "birth data stays as it is.", 12);
+        sampleWhy.setAlpha(0.65f);
+        v.addView(sampleWhy);
 
         caption(v, "Human Design widgets (2×2)");
         hdPreviews = previewRow(v);
@@ -663,10 +697,10 @@ final class SettingsTab extends Ui {
     }
 
     private String hdSummary() {
-        if (!s.hasBirth()) return "Needs your birth data";
+        if (!s.hasBirth() && s.hdSample < 0) return "Needs your birth data";
         try {
-            HumanDesign.Chart ch = HumanDesign.chart(s.birthUtcMillis);
-            return HumanDesign.TYPES[ch.type] + " · " + HumanDesign.AUTHORITIES[ch.authority] + " · " + ch.profile();
+            HumanDesign.Chart ch = HdViews.natal(s);
+            return (s.hdSample >= 0 ? HdViews.sampleLabel(s) + ": " : "") + HumanDesign.TYPES[ch.type] + " · " + HumanDesign.AUTHORITIES[ch.authority] + " · " + ch.profile();
         } catch (RuntimeException e) {
             return "Status icon, alerts and widgets";
         }
@@ -680,6 +714,9 @@ final class SettingsTab extends Ui {
         hdCentersBox.setChecked(s.hdCenters);
         hdMoonChannelBox.setChecked(s.hdMoonChannel);
         hdMoonGateBox.setChecked(s.hdMoonGate);
+        hdDoneBox.setChecked(s.hdDecisionDone);
+        hdSteadyBox.setChecked(s.hdSteadyDays);
+        hdSampleSpin.setSelection(s.hdSample + 1);
     }
 
     private void saveHd() {
@@ -690,14 +727,20 @@ final class SettingsTab extends Ui {
         s.hdCenters = hdCentersBox.isChecked();
         s.hdMoonChannel = hdMoonChannelBox.isChecked();
         s.hdMoonGate = hdMoonGateBox.isChecked();
+        s.hdDecisionDone = hdDoneBox.isChecked();
+        s.hdSteadyDays = hdSteadyBox.isChecked();
+        int sample = hdSampleSpin.getSelectedItemPosition() - 1;
+        if (sample != s.hdSample) s.hdDecisionStart = 0;   // a decision belongs to the chart it started on
+        s.hdSample = sample;
     }
 
     private String hdKey() {
         StringBuilder k = new StringBuilder();
         for (CheckBox b : new CheckBox[]{detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
-                hdMoonChannelBox, hdMoonGateBox}) {
+                hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox}) {
             k.append(b.isChecked() ? '1' : '0');
         }
+        k.append(hdSampleSpin.getSelectedItemPosition());
         return k.toString();
     }
 
@@ -913,7 +956,8 @@ final class SettingsTab extends Ui {
         final Settings snap = Settings.load(a);
         new Thread(() -> {
             Forecast f = Forecast.make(snap.western(), System.currentTimeMillis());
-            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null);
+            final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null,
+                    f.profection != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();
@@ -1122,9 +1166,21 @@ final class SettingsTab extends Ui {
                 ? String.format(Locale.US, "%02d:%02d", s.hour, s.minute) : "Choose time");
     }
 
+    /** The birth time's offset that day (and daylight saving, a skipped or repeated hour, local mean time). */
+    private void showZoneNote() {
+        if (zoneNote == null) return;
+        String t = "";
+        if (s.hasBirth() && !s.timeUnknown) {
+            try { t = BirthZone.describe(s.birthZone()); } catch (RuntimeException e) { t = ""; }
+        }
+        zoneNote.setText(t);
+        zoneNote.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     void fillFields() {
         fillButtons();
         zoneField.setText(s.zoneId);
+        showZoneNote();
         timeUnknownBox.setChecked(s.timeUnknown);
         timeBtn.setEnabled(!s.timeUnknown);
         placeField.setText(s.place);
@@ -1160,7 +1216,9 @@ final class SettingsTab extends Ui {
         nMoonIngress.setChecked(s.notifMoonIngress);
         nVoid.setChecked(s.notifVoid);
         nHour.setChecked(s.notifHour);
+        nProgressions.setChecked(s.progressionAlerts);
         quietBox.setChecked(s.quietAlerts);
+        if (profectionBox.isChecked() != s.profectionLine) profectionBox.setChecked(s.profectionLine);
         fillVedic();
         fillHd();
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
@@ -1210,6 +1268,15 @@ final class SettingsTab extends Ui {
         s.latitude = lat;
         s.longitude = lon;
         s.place = placeField.getText().toString().trim();
+        if (birthReady) {
+            // Again now the birthplace is in: before standard time, local mean time comes from its longitude
+            s.recomputeUtc();
+            BirthZone.Result bz = s.birthZone();
+            if (bz.kind == BirthZone.GAP || bz.kind == BirthZone.OVERLAP) {
+                Toast.makeText(a, BirthZone.describe(bz), Toast.LENGTH_LONG).show();
+            }
+            showZoneNote();
+        }
         s.orbPersonal = Math.max(0.1, Math.min(10, parseOr(orbPField.getText().toString(), 1.0)));
         s.orbOuter = Math.max(0.1, Math.min(10, parseOr(orbOField.getText().toString(), 1.5)));
         if (!s.vedicAspects && aspectSpin.getSelectedItemPosition() == 1) {
@@ -1246,6 +1313,7 @@ final class SettingsTab extends Ui {
         s.quietAlerts = quietBox.isChecked();
         s.vocModern = vocSpin.getSelectedItemPosition() == 0;
         s.showNames = namesAdvanced.isChecked();
+        s.progressionAlerts = nProgressions.isChecked();
         saveVedic();
         saveHd();
         if (pendingHerePlace != null) {
@@ -1286,7 +1354,8 @@ final class SettingsTab extends Ui {
             k.append(e.getText().toString().trim()).append('|');
         }
         for (CheckBox b : new CheckBox[]{timeUnknownBox, moonBox, chironBox, outersBox, minorBox, nStations, nEclipses,
-                nLunations, nSlowIngress, nQuarters, nFastIngress, nMoonIngress, nVoid, nHour, quietBox, namesAdvanced}) {
+                nLunations, nSlowIngress, nQuarters, nFastIngress, nMoonIngress, nVoid, nHour, quietBox, namesAdvanced,
+                nProgressions}) {
             k.append(b.isChecked() ? '1' : '0');
         }
         k.append('|').append(housesTouched && housesBox.isChecked()).append(enabledSwitch.isChecked())

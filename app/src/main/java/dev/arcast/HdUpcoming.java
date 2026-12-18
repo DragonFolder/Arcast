@@ -28,7 +28,7 @@ import java.util.Map;
  * alone), or, toggled, for the open centers it defines. ☉ marks the days the Sun changes gate.
  */
 final class HdUpcoming {
-    static final int CHANNELS = 0, CENTERS = 1;
+    static final int CHANNELS = 0, CENTERS = 1, CYCLE = 2;
     private static final long DAY = 86_400_000L, PAD = 10 * DAY;
     static final int SKY = Color.rgb(0xE6, 0xE2, 0xEE);
 
@@ -45,7 +45,8 @@ final class HdUpcoming {
         this.ui = ui;
         this.box = box;
         prefs = ui.a.getPreferences(Context.MODE_PRIVATE);
-        view = prefs.getInt("hdUpcomingView", CHANNELS) == CENTERS ? CENTERS : CHANNELS;
+        view = prefs.getInt("hdUpcomingView", CHANNELS);
+        if (view < CHANNELS || view > CYCLE) view = CHANNELS;
     }
 
     /** Called when the tab is shown; force works everything out again. */
@@ -96,7 +97,7 @@ final class HdUpcoming {
         new Thread(() -> {
             HdCalendar.Result r;
             try {
-                HumanDesign.Chart ch = snap.hasBirth() ? HumanDesign.chart(snap.birthUtcMillis) : null;
+                HumanDesign.Chart ch = HdViews.natal(snap);
                 r = HdCalendar.compute(ch, from, to);
             } catch (RuntimeException e) {
                 android.util.Log.e("HdUpcoming", "month failed", e);
@@ -119,12 +120,33 @@ final class HdUpcoming {
         HdCalendar.Result res = cache.get(key);
         if (res == null) load(key);
 
-        TextView[] seg = ui.segmented(box, "Channels", "Centers", which -> {
+        // Reflectors get a third view: their 28-day Moon cycle (and start on it)
+        HdViews.Today ref = null;
+        try {
+            Settings snap = Settings.load(c);
+            HumanDesign.Chart ch = HdViews.natal(snap);
+            if (ch != null && ch.type == HumanDesign.REFLECTOR) ref = HdViews.compute(snap, System.currentTimeMillis(), false);
+        } catch (RuntimeException e) {
+            android.util.Log.e("HdUpcoming", "Moon cycle failed", e);
+        }
+        if (ref != null && ref.cycle == null) ref = null;
+        if (ref != null && !prefs.getBoolean("hdCycleSeen", false)) {
+            view = CYCLE;
+            prefs.edit().putBoolean("hdCycleSeen", true).putInt("hdUpcomingView", CYCLE).apply();
+        }
+        if (ref == null && view == CYCLE) view = CHANNELS;
+        java.util.function.IntConsumer pick = which -> {
             view = which;
             prefs.edit().putInt("hdUpcomingView", which).apply();
             draw();
-        });
+        };
+        TextView[] seg = ref != null ? ui.segmented3(box, new String[]{"Channels", "Centers", "Moon cycle"}, pick)
+                : ui.segmented(box, "Channels", "Centers", pick);
         ui.styleSegments(seg, view);
+        if (view == CYCLE) {
+            ReflectorViews.calendar(ui, box, ref);
+            return;
+        }
 
         LinearLayout bar = ui.row();
         bar.setPadding(0, ui.dp(6), 0, ui.dp(4));

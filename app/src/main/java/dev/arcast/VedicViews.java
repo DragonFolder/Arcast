@@ -510,7 +510,9 @@ final class VedicViews {
         if (p.hour != null) {
             line(b, "Hora", Ephemeris.GLYPHS[p.hour.ruler] + " " + Ephemeris.NAMES[p.hour.ruler] + " till "
                     + clock(c, p.hour.end));
-            line(b, "Sun", "rises " + clock(c, p.sunrise) + " · sets " + clock(c, p.sunset));
+            line(b, "Sun", p.fixedDay ? "no sunrise or sunset today; Hora, Rahu Kaal and the rest use 6 AM to 6 PM "
+                    + "local solar time (" + clock(c, p.sunrise) + "–" + clock(c, p.sunset) + ")"
+                    : "rises " + clock(c, p.sunrise) + " · sets " + clock(c, p.sunset));
             if (p.rahu != null) {
                 line(b, "Rahu Kaal", (p.rahuTomorrow ? dayTime(c, p.rahu[0]) : clock(c, p.rahu[0])) + "–"
                         + clock(c, p.rahu[1]) + (inRahu(t) ? " (now)" : ""));
