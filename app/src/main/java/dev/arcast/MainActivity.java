@@ -68,7 +68,10 @@ public class MainActivity extends Activity {
         s = Settings.load(this);
         if (!s.setupDone) {
             // First run: a short setup, then the app
-            setContentView(new SetupFlow(this, s, () -> startApp(null)).build());
+            setContentView(new SetupFlow(this, s, () -> {
+                startApp(null);
+                WidgetPins.offerOnce(this, s.system());   // this system's widgets, with Add to home screen buttons
+            }).build());
             return;
         }
         startApp(state);
@@ -140,6 +143,7 @@ public class MainActivity extends Activity {
             HdWidgets.requestUpdate(this);
             BaziWidgets.requestUpdate(this);
             Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
+            WidgetPins.offerOnce(this, system);   // the first time: this system's widgets to add
         };
         if (settingsTab == null || !settingsTab.hasUnsavedChanges()) { go.run(); return; }
         new AlertDialog.Builder(this)
@@ -281,11 +285,20 @@ public class MainActivity extends Activity {
 
     // ---------- the Settings gear ----------
 
-    private static final int MENU_SETTINGS = 1;
+    private static final int MENU_SETTINGS = 1, MENU_WIDGETS = 2;
 
     @Override
     public boolean onCreateOptionsMenu(android.view.Menu menu) {
         if (transitsTab == null) return false;      // not during first-run setup
+        int fg = new TextView(this).getCurrentTextColor();
+        android.view.MenuItem widgets = menu.add(android.view.Menu.NONE, MENU_WIDGETS, 0, "Widgets");
+        android.graphics.drawable.Drawable wi = getDrawable(R.drawable.ic_widgets);
+        if (wi != null) {
+            wi = wi.mutate();
+            wi.setTint(fg);
+            widgets.setIcon(wi);
+        }
+        widgets.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
         android.view.MenuItem gear = menu.add(android.view.Menu.NONE, MENU_SETTINGS, 0, "Settings");
         android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_settings);
         if (icon != null) {
@@ -299,6 +312,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onOptionsItemSelected(android.view.MenuItem item) {
+        if (item.getItemId() == MENU_WIDGETS) {
+            WidgetPins.showScreen(this);
+            return true;
+        }
         if (item.getItemId() != MENU_SETTINGS) return super.onOptionsItemSelected(item);
         if (tab == TAB_SETTINGS) leaveSettingsThen(() -> showTab(valid(prevTab) ? prevTab : defaultTab()));
         else showTab(TAB_SETTINGS);

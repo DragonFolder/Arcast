@@ -10,31 +10,35 @@ android {
         applicationId 'dev.arcast'
         minSdk 26
         targetSdk 34
-        versionCode 48
-        versionName '0.47'
+        versionCode 49
+        versionName '0.48'
     }
 
     // One fixed signing key for every build. Android only installs an update over an existing
-    // app when both are signed with the same key. The key itself is NOT in the repo: the GitHub
-    // workflow writes it to app/arcast.keystore from the ARCAST_KEYSTORE secret before building.
-    // Without that file, builds fall back to a throwaway debug key (and won't update in place).
+    // app when both are signed with the same key. Neither the key nor its password is in the repo:
+    // the GitHub workflow writes the key to app/arcast.keystore from a repository secret and passes
+    // the password in ARCAST_STORE_PASSWORD (see "Restore signing key" in build-apk.yml). Without
+    // them, builds fall back to a throwaway debug key (and won't update in place).
     def sharedKey = file('arcast.keystore')
+    def storePass = System.getenv('ARCAST_STORE_PASSWORD')
+    def signed = sharedKey.exists() && storePass
     signingConfigs {
         shared {
             storeFile sharedKey
-            storePassword 'arcast-debug'
-            keyAlias 'arcast'
-            keyPassword 'arcast-debug'
+            storePassword storePass
+            keyAlias System.getenv('ARCAST_KEY_ALIAS') ?: 'upload'
+            // A PKCS12 key store (what keytool makes by default) has one password for the store and the key
+            keyPassword System.getenv('ARCAST_KEY_PASSWORD') ?: storePass
         }
     }
 
     buildTypes {
         debug {
-            if (sharedKey.exists()) signingConfig signingConfigs.shared
+            if (signed) signingConfig signingConfigs.shared
         }
         release {
             minifyEnabled false
-            if (sharedKey.exists()) signingConfig signingConfigs.shared
+            if (signed) signingConfig signingConfigs.shared
         }
     }
 

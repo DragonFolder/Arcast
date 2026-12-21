@@ -22,8 +22,7 @@ import java.util.TimeZone;
 /**
  * BaZi mode's screens: the setup (your pillars from the birth data, the one extra question the luck
  * pillars need, and how to write pillars), the Transits tab (today's pillars against your Day Master),
- * the Chart tab (your four pillars and luck pillars) and the Upcoming tab (the days, months and luck
- * changes ahead). Every line says what a day may bring, never what to do.
+ * and the Chart tab (your four pillars and luck pillars); the Upcoming tab's calendar is BaziUpcoming. Every line says what a day may bring, never what to do.
  */
 final class BaziViews {
     private BaziViews() {}
@@ -480,100 +479,6 @@ final class BaziViews {
                     + god(t, l.pillar), 12, Brief.DIM, false));
             r.addView(words, Brief.weight1());
             if (now) r.addView(Brief.text(c, "now", 12, TEAL, true));
-            box.addView(r);
-        }
-    }
-
-    // ---------- Upcoming tab ----------
-
-    /** The Upcoming tab's data, worked out off the main thread. */
-    static final class Ahead {
-        Today t;
-        final long[] noon = new long[14];
-        final int[] day = new int[14], officer = new int[14];
-        final long[] term = new long[3];
-        final Bazi.Moment[] after = new Bazi.Moment[3];
-    }
-
-    static Ahead ahead(Today t) {
-        Ahead a = new Ahead();
-        a.t = t;
-        TimeZone tz = TimeZone.getDefault();
-        // Noon each day, so the 11 PM day change doesn't shift the list
-        java.util.Calendar cal = java.util.Calendar.getInstance(tz);
-        cal.setTimeInMillis(t.now);
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 12);
-        cal.set(java.util.Calendar.MINUTE, 0);
-        for (int i = 0; i < 14; i++) {
-            a.noon[i] = cal.getTimeInMillis();
-            a.day[i] = Bazi.dayPillar(Bazi.epochDay(cal.get(java.util.Calendar.YEAR),
-                    cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH)));
-            int k = Bazi.jieIndex(Bazi.sunLon(a.noon[i]));
-            int monthBranch = (k + 2) % 12;
-            a.officer[i] = Bazi.officer(Bazi.branch(a.day[i]), monthBranch);
-            cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
-        }
-        long at = t.now;
-        for (int i = 0; i < 3; i++) {
-            a.term[i] = Bazi.termAfter(at);
-            a.after[i] = Bazi.at(a.term[i] + 60_000L, tz, t.s.bzDay23);
-            at = a.term[i] + 60_000L;
-        }
-        return a;
-    }
-
-    static void upcoming(Ui ui, LinearLayout box, Ahead a) {
-        Context c = ui.a;
-        Today t = a.t;
-        box.removeAllViews();
-        if (t.chart == null) {
-            box.addView(none(ui, "Set your birth date and time in Settings to see the days ahead."));
-            return;
-        }
-        int st = t.style();
-        TextView h = ui.text("NEXT 14 DAYS", 12);
-        h.setAlpha(0.7f);
-        h.setPadding(0, ui.dp(12), 0, ui.dp(4));
-        box.addView(h);
-        for (int i = 0; i < 14; i++) {
-            int p = a.day[i];
-            LinearLayout r = Brief.card(c);
-            LinearLayout top = Brief.row(c);
-            TextView d = Brief.text(c, i == 0 ? "Today" : i == 1 ? "Tomorrow" : dayName(a.noon[i]), 12, Brief.DIM, true);
-            top.addView(d, Brief.weight1());
-            top.addView(Brief.text(c, Bazi.officerName(a.officer[i], st), 12, Brief.DIM, false));
-            r.addView(top);
-            r.addView(pillarLine(c, p, st, GOLD, god(t, p)));
-            String clash = clashLine(t, p), combine = combineLine(t, p), stem = stemLine(t, p);
-            if (stem != null) r.addView(pill(c, stem, GOLD, STEM_BG));
-            if (clash != null) r.addView(pill(c, clash, CLASH_TEXT, CLASH_BG));
-            if (combine != null) r.addView(pill(c, combine, COMBINE_TEXT, COMBINE_BG));
-            box.addView(r);
-        }
-
-        TextView h2 = ui.text("MONTHS AND YEARS", 12);
-        h2.setAlpha(0.7f);
-        h2.setPadding(0, ui.dp(16), 0, ui.dp(4));
-        box.addView(h2);
-        for (int i = 0; i < 3; i++) {
-            Bazi.Moment m = a.after[i];
-            LinearLayout r = Brief.card(c);
-            LinearLayout top = Brief.row(c);
-            top.addView(Brief.text(c, Bazi.jie(m.jie, st) + (st == Bazi.STYLE_ENGLISH ? "" : " · " + Bazi.JIE_EN[m.jie]),
-                    12, Brief.DIM, true), Brief.weight1());
-            top.addView(Brief.text(c, dayName(a.term[i]) + ", " + VedicViews.clock(c, a.term[i]), 12, Brief.DIM, false));
-            r.addView(top);
-            r.addView(pillarLine(c, m.month, st, GOLD, "month · " + god(t, m.month)));
-            if (m.jie == 0) r.addView(pillarLine(c, m.year, st, Brief.LILAC, "year · " + god(t, m.year)));
-            box.addView(r);
-        }
-        if (t.nextLuck != null) {
-            LinearLayout r = Brief.card(c);
-            LinearLayout top = Brief.row(c);
-            top.addView(Brief.text(c, "Next luck pillar", 12, Brief.DIM, true), Brief.weight1());
-            top.addView(Brief.text(c, VedicViews.date(t.nextLuck.start), 12, Brief.DIM, false));
-            r.addView(top);
-            r.addView(pillarLine(c, t.nextLuck.pillar, st, TEAL, t.nextLuck.ages() + " · " + god(t, t.nextLuck.pillar)));
             box.addView(r);
         }
     }
