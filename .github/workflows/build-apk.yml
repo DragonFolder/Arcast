@@ -26,17 +26,13 @@ jobs:
           # Keep Gradle's downloads between runs, so a build doesn't fetch everything from Maven
           # Central again (which sometimes answers 429, too many requests).
           cache: gradle
-      # The new upload key (ARCAST_UPLOAD_KEYSTORE, base64, and ARCAST_UPLOAD_PASSWORD) signs the APK
-      # once both secrets exist. Until then the old key (ARCAST_KEYSTORE) keeps signing, so builds still
-      # install over the app on the phone. The old key's password below was public in this repo, which
-      # is why it is being retired: delete this fallback (and the ARCAST_KEYSTORE secret) once the new
-      # key works. Secrets go to later steps through GITHUB_ENV, which GitHub masks in the logs.
+      # The upload key (ARCAST_UPLOAD_KEYSTORE, base64, and ARCAST_UPLOAD_PASSWORD) signs every APK.
+      # Neither is in the repo. Secrets go to later steps through GITHUB_ENV, which GitHub masks in the logs.
       - name: Restore signing key
         env:
           NEW_KEY: ${{ secrets.ARCAST_UPLOAD_KEYSTORE }}
           NEW_PASS: ${{ secrets.ARCAST_UPLOAD_PASSWORD }}
           NEW_ALIAS: ${{ secrets.ARCAST_UPLOAD_ALIAS }}
-          OLD_KEY: ${{ secrets.ARCAST_KEYSTORE }}
         run: |
           if [ -n "$NEW_KEY" ] && [ -n "$NEW_PASS" ]; then
             echo "$NEW_KEY" | tr -d ' \r\n' | base64 -d > app/arcast.keystore
@@ -44,16 +40,9 @@ jobs:
               echo "ARCAST_STORE_PASSWORD=$NEW_PASS"
               echo "ARCAST_KEY_ALIAS=${NEW_ALIAS:-upload}"
             } >> "$GITHUB_ENV"
-            echo "Signed with the new upload key." >> "$GITHUB_STEP_SUMMARY"
-          elif [ -n "$OLD_KEY" ]; then
-            echo "$OLD_KEY" | base64 -d > app/arcast.keystore
-            {
-              echo "ARCAST_STORE_PASSWORD=arcast-debug"
-              echo "ARCAST_KEY_ALIAS=arcast"
-            } >> "$GITHUB_ENV"
-            echo "::warning::Signed with the old key: add ARCAST_UPLOAD_KEYSTORE and ARCAST_UPLOAD_PASSWORD to switch to the new upload key."
+            echo "Signed with the upload key." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::No signing key secret, so this APK uses a throwaway key and won't install over the old app."
+            echo "::warning::ARCAST_UPLOAD_KEYSTORE or ARCAST_UPLOAD_PASSWORD is missing, so this APK uses a throwaway key and won't install over the app."
           fi
       - name: Test (accuracy against Swiss Ephemeris, and app logic)
         run: |
