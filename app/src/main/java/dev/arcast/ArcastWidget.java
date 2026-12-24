@@ -49,6 +49,8 @@ public class ArcastWidget extends AppWidgetProvider {
 
     // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
     private static final int BASE = 20 + 24 + 55, EVENTS = 26, LINE = 17, HOUR_LINE = 14;
+    /** The sign-and-house captions under the headline's glyphs ("♑ 10H"): the picture grows by this. */
+    static final int CAPTIONS = 14, TOP_IMG = 44;
 
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
@@ -58,7 +60,7 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean events, today, busiest, profection;
+        boolean captions, events, today, busiest, profection;
         int maxEvents;
     }
 
@@ -67,7 +69,8 @@ public class ArcastWidget extends AppWidgetProvider {
     static Fit fit(int widthDp, int heightDp, boolean hour) { return fit(widthDp, heightDp, hour, false); }
 
     /**
-     * The event row comes first (it's the rarer news), then the "Today" line (when there's a fast
+     * The sign-and-house captions under the headline come first (they say where the aspect is),
+     * then the event row (it's the rarer news), then the "Today" line (when there's a fast
      * planet going exact today), then the busiest-point line, which is the first to go on a busy day.
      * With the planetary hour on, the line under the clock (date and when the hour ends) always stays.
      */
@@ -77,8 +80,15 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** The optional profection line, once switched on, comes right after the event row. */
     static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection) {
+        return fit(widthDp, heightDp, hour, today, profection, true);
+    }
+
+    /** captions: whether there's a headline to caption (none on a quiet sky or before setup). */
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection, boolean captions) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
+        f.captions = captions && avail >= CAPTIONS;
+        if (f.captions) avail -= CAPTIONS;
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
         f.profection = profection && avail >= LINE;
@@ -95,7 +105,8 @@ public class ArcastWidget extends AppWidgetProvider {
         // In portrait the widget is minWidth × maxHeight
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null);
+        return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null,
+                f.ready && f.top != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -355,6 +366,7 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 32);
         v.setViewVisibility(R.id.top, View.VISIBLE);
         v.setViewVisibility(R.id.top_img, View.GONE);
+        v.setViewVisibility(R.id.top_img_cap, View.GONE);
         v.setTextColor(R.id.when, dim);
         if (!f.ready) {
             v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 20);
@@ -367,10 +379,12 @@ public class ArcastWidget extends AppWidgetProvider {
         } else {
             TransitEngine.Transit t = f.top.t;
             v.setTextViewText(R.id.top, topText(c, t));
-            // A1: the picture stacks the small t / n tags and ℞ on each glyph
+            // A1: the picture stacks the small t / n tags and ℞ on each glyph, and (with room) each
+            // planet's sign and house under it
+            int img = fit.captions ? R.id.top_img_cap : R.id.top_img;
             try {
-                v.setImageViewBitmap(R.id.top_img, topArt(c, t));
-                v.setViewVisibility(R.id.top_img, View.VISIBLE);
+                v.setImageViewBitmap(img, topArt(c, t, fit.captions));
+                v.setViewVisibility(img, View.VISIBLE);
                 v.setViewVisibility(R.id.top, View.GONE);
             } catch (RuntimeException e) {
                 android.util.Log.w("ArcastWidget", "headline art failed", e);
@@ -380,10 +394,11 @@ public class ArcastWidget extends AppWidgetProvider {
             boolean soon = f.top.exactNow || (f.top.exactAt > 0 && f.top.exactAt - f.now < Forecast.DAY);
             v.setTextColor(R.id.when, soon ? accent : dim);
             String said = (t.retro ? "retrograde " : "") + Ephemeris.NAMES[t.transiting] + " "
+                    + placeWords(t.transitLon, t.houseA) + " "
                     + TransitEngine.ASPECT_NAMES[t.aspect] + " " + (t.sky ? "" : "natal ") + Ephemeris.NAMES[t.natal]
-                    + ", " + when;
+                    + " " + placeWords(t.otherLon, t.houseB) + ", " + when;
             v.setContentDescription(R.id.top, said);
-            v.setContentDescription(R.id.top_img, said);
+            v.setContentDescription(img, said);
         }
 
         // A fast planet going exact today
@@ -485,8 +500,29 @@ public class ArcastWidget extends AppWidgetProvider {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    /** The headline as a picture: each planet glyph with t / n below at the right and ℞ above. */
-    static Bitmap topArt(Context c, TransitEngine.Transit t) {
+    /**
+     * A planet's place for the caption under its glyph: its sign and the natal house it's in, "♑ 10H".
+     * Just the sign when the house isn't known (no birth time, or the point is the Ascendant or Midheaven).
+     */
+    static String caption(double lon, int house) {
+        String sign = Ephemeris.SIGN_GLYPHS[Ephemeris.signOf(lon)];
+        return house > 0 ? sign + " " + house + "H" : sign;
+    }
+
+    /** The same in words, for screen readers: "in Capricorn, 10th house". */
+    static String placeWords(double lon, int house) {
+        String sign = "in " + Sky.SIGN_NAMES[Ephemeris.signOf(lon)];
+        return house > 0 ? sign + ", " + Ephemeris.ordinal(house) + " house" : sign;
+    }
+
+    static Bitmap topArt(Context c, TransitEngine.Transit t) { return topArt(c, t, false); }
+
+    /**
+     * The headline as a picture: each planet glyph with t / n below at the right and ℞ above. With
+     * captions, each planet's sign and house sit under it: the transiting planet's sign now and the
+     * natal house it's passing through, the natal planet's own sign and house.
+     */
+    static Bitmap topArt(Context c, TransitEngine.Transit t, boolean captions) {
         int kind = TransitEngine.ASPECT_KIND[t.aspect];
         int color = c.getColor(kind == 2 || kind == 3 ? R.color.widget_hard
                 : kind == 1 || kind == 4 ? R.color.widget_soft : R.color.widget_accent);
@@ -499,8 +535,12 @@ public class ArcastWidget extends AppWidgetProvider {
         row.add(new GlyphArt.Item(TransitEngine.ASPECT_GLYPHS[t.aspect], color).scale(0.9f));
         GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], natalColor(c, t, white)).below(t.sky ? "t" : "n", dim);
         if (t.sky && t.otherRetro) b.above(TransitEngine.RETRO, pink);
+        if (captions) {
+            a.caption(caption(t.transitLon, t.houseA), dim);
+            b.caption(caption(t.otherLon, t.houseB), dim);
+        }
         row.add(b);
-        return GlyphArt.draw(c, row, 30, 0.22f);
+        return GlyphArt.draw(c, row, 30, 0.22f, captions ? CAPTIONS / (float) TOP_IMG : 0f);
     }
 
     /**

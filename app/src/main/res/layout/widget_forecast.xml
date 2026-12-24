@@ -152,6 +152,17 @@
             android:scaleType="fitCenter"
             android:visibility="gone" />
 
+        <!-- The same, with each planet's sign and house under its glyph ("♑ 10H"), when there's room:
+             44 dp for the glyphs plus 14 dp for the captions (ArcastWidget.TOP_IMG + CAPTIONS) -->
+        <ImageView
+            android:id="@+id/top_img_cap"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="yes"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/when"
             android:layout_width="match_parent"
