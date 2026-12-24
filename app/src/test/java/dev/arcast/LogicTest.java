@@ -1,5 +1,6 @@
 package dev.arcast;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -299,32 +300,54 @@ public class LogicTest {
         return false;
     }
 
-    /** What fits: the event row, then the Today line, then the busiest-point line; one event when narrow. */
+    /**
+     * What fits: the sign-and-house captions under the headline, then the event row, then the Today
+     * line, then the busiest-point line; one event when narrow.
+     */
     @Test public void widgetFitsItsSize() {
         ArcastWidget.Fit big = ArcastWidget.fit(170, 170);
-        assertTrue(big.events && big.busiest);
+        assertTrue(big.captions && big.events && big.busiest);
         assertEquals(Forecast.MAX_EVENTS, big.maxEvents);
+        // A short widget keeps the captions and lets the event row go
         ArcastWidget.Fit mid = ArcastWidget.fit(120, 130);
-        assertTrue(mid.events);
-        assertFalse(mid.busiest);
+        assertTrue(mid.captions && mid.busiest);
+        assertFalse(mid.events);
         assertEquals(1, mid.maxEvents);
+        ArcastWidget.Fit midTaller = ArcastWidget.fit(120, 140);
+        assertTrue(midTaller.captions && midTaller.events);
+        assertFalse(midTaller.busiest);
         ArcastWidget.Fit small = ArcastWidget.fit(110, 90);
-        assertFalse(small.events || small.busiest);
+        assertFalse(small.captions || small.events || small.busiest);
+        // Nothing to caption on a quiet sky: the room goes to the event row
+        ArcastWidget.Fit quiet = ArcastWidget.fit(120, 130, false, false, false, false);
+        assertFalse(quiet.captions);
+        assertTrue(quiet.events);
         // With the planetary hour, the line under the clock takes 14 dp: a 2×2 still fits everything
         ArcastWidget.Fit hour = ArcastWidget.fit(170, 170, true);
-        assertTrue(hour.events && hour.busiest);
-        ArcastWidget.Fit shortHour = ArcastWidget.fit(150, 140, true);
-        assertTrue(shortHour.events);
+        assertTrue(hour.captions && hour.events && hour.busiest);
+        ArcastWidget.Fit shortHour = ArcastWidget.fit(150, 155, true);
+        assertTrue(shortHour.captions && shortHour.events);
         assertFalse(shortHour.busiest);
         // A "Today" line comes before the busiest point: on a 2×2 with the hour, the busiest line gives way
         ArcastWidget.Fit todayHour = ArcastWidget.fit(170, 170, true, true);
-        assertTrue(todayHour.events && todayHour.today);
+        assertTrue(todayHour.captions && todayHour.events && todayHour.today);
         assertFalse(todayHour.busiest);
         ArcastWidget.Fit todayNoHour = ArcastWidget.fit(170, 170, false, true);
-        assertTrue(todayNoHour.events && todayNoHour.today && todayNoHour.busiest);
-        ArcastWidget.Fit todayTall = ArcastWidget.fit(170, 200, true, true);
+        assertTrue(todayNoHour.events && todayNoHour.today);
+        assertFalse(todayNoHour.busiest);
+        ArcastWidget.Fit todayTall = ArcastWidget.fit(170, 215, true, true);
         assertTrue(todayTall.events && todayTall.today && todayTall.busiest);
-        assertFalse(ArcastWidget.fit(120, 130, false, true).today);   // the event row still comes first
+        assertFalse(ArcastWidget.fit(120, 140, false, true).today);   // the event row still comes first
+    }
+
+    /** The caption under each headline glyph: sign and natal house, or just the sign with no house. */
+    @Test public void widgetHeadlineCaptions() {
+        // 280° is 10° Capricorn, 5° is 5° Aries
+        assertEquals(Ephemeris.SIGN_GLYPHS[9] + " 10H", ArcastWidget.caption(280, 10));
+        assertEquals(Ephemeris.SIGN_GLYPHS[0] + " 1H", ArcastWidget.caption(5, 1));
+        assertEquals(Ephemeris.SIGN_GLYPHS[0], ArcastWidget.caption(5, 0));   // the Ascendant, or no birth time
+        assertEquals("in Capricorn, 10th house", ArcastWidget.placeWords(280, 10));
+        assertEquals("in Aries", ArcastWidget.placeWords(365, 0));
     }
 
     /** The widget's planetary hour: Manila, Wed 16 Dec 2026 at 2:33 PM is the Moon's hour (1:44 to 2:41 PM). */
@@ -933,5 +956,15 @@ public class LogicTest {
                 assertFalse(e.contains("null"));
             }
         }
+    }
+
+    /** Widget text wraps while there's room: the line taking the most lines gives one back first, the lowest on a tie. */
+    @Test public void widgetTextWrapsWhileItFits() {
+        WidgetWrap.Line[] lines = {WidgetWrap.line(1, 1, 3), WidgetWrap.line(2, 2, 6)};
+        assertArrayEquals(new int[]{3, 6}, WidgetWrap.choose(lines, n -> true));
+        assertArrayEquals(new int[]{3, 2}, WidgetWrap.choose(lines, n -> n[0] + n[1] <= 5));
+        assertArrayEquals(new int[]{2, 2}, WidgetWrap.choose(lines, n -> n[0] + n[1] <= 4));
+        assertArrayEquals(new int[]{1, 2}, WidgetWrap.choose(lines, n -> false));   // out of room: fewest lines, cut off
+        assertEquals(-1, WidgetWrap.pickToShorten(lines, new int[]{1, 2}));
     }
 }

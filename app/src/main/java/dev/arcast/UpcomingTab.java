@@ -70,6 +70,7 @@ final class UpcomingTab extends Ui {
     // Human Design mode: its own calendar (channels or centers as bars) in place of the astrology one
     private LinearLayout root, hdBox;
     private HdUpcoming hdCal;
+    private BaziUpcoming bzCal;
 
     View build() {
         ScrollView scroll = new ScrollView(a);
@@ -141,7 +142,7 @@ final class UpcomingTab extends Ui {
             View v = root.getChildAt(i);
             v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
         }
-        if (bazi) { loadBazi(); return; }
+        if (bazi) { loadBazi(force); return; }
         if (hd) { loadHd(force); return; }
         styleSegments(seg, filter);
         styleSegments(viewSeg, slowView ? 1 : 0);
@@ -150,25 +151,15 @@ final class UpcomingTab extends Ui {
         refresh();
     }
 
-    /** BaZi: the next two weeks' day pillars, the coming solar terms and the next luck pillar. */
-    private void loadBazi() {
+    /** BaZi: its own calendar, Daily (day pillars) or Seasonal (the year's months). */
+    private void loadBazi(boolean force) {
         hdCal = null;   // the HD calendar drew into the same box
-        final Settings copy = s.copy();
-        new Thread(() -> {
-            BaziViews.Ahead t;
-            try {
-                t = BaziViews.ahead(BaziViews.compute(copy, System.currentTimeMillis()));
-            } catch (RuntimeException e) {
-                android.util.Log.e("UpcomingTab", "bazi failed", e);
-                return;
-            }
-            a.runOnUiThread(() -> {
-                if (s.system() == Settings.SYSTEM_BAZI) BaziViews.upcoming(this, hdBox, t);
-            });
-        }).start();
+        if (bzCal == null) bzCal = new BaziUpcoming(this, hdBox);
+        bzCal.show(force);
     }
 
     private void loadHd(boolean force) {
+        bzCal = null;   // the BaZi calendar drew into the same box
         if (hdCal == null) hdCal = new HdUpcoming(this, hdBox);
         hdCal.show(force);
     }

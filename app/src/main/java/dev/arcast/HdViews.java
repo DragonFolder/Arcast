@@ -372,14 +372,20 @@ final class HdViews {
         Context c = ui.a;
         HumanDesign.Now n = t.sky;
         HumanDesign.Chart ch = t.chart;
+        // The detailed bodygraph, the page's width: your chart in navy, today's sky in gold
+        ImageView graph = HdBodygraph.view(ui, ch, n);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = ui.dp(6);
+        box.addView(graph, glp);
+        TextView graphKey = ui.text(HdBodygraph.key(true), 11);
+        graphKey.setAlpha(0.6f);
+        graphKey.setPadding(0, ui.dp(6), 0, 0);
+        box.addView(graphKey);
         LinearLayout top = ui.row();
-        top.setPadding(0, ui.dp(6), 0, 0);
-        ImageView graph = new ImageView(c);
-        graph.setImageBitmap(bodygraph(ch, n, ui.dp(150), 0xFFFFFFFF, c.getColor(R.color.widget_accent), 0x99FFFFFF));
-        graph.setContentDescription(bodygraphText(ch, n));
-        top.addView(graph);
+        top.setPadding(0, ui.dp(10), 0, 0);
         LinearLayout you = ui.column();
-        you.setPadding(ui.dp(16), 0, 0, 0);
         TextView type = ui.text(HumanDesign.TYPES[ch.type], 18);
         type.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         you.addView(type);
@@ -393,10 +399,6 @@ final class HdViews {
         more.setTextColor(Ui.ACCENT);
         more.setPadding(0, ui.dp(6), 0, 0);
         you.addView(more);
-        TextView key = ui.text("White: yours · lilac: lent by today's sky · outline: open", 11);
-        key.setAlpha(0.6f);
-        key.setPadding(0, ui.dp(10), 0, 0);
-        you.addView(key);
         top.addView(you, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.setOnClickListener(v -> typeSheet(ui.a, ch, s.detailedExplanations));
         box.addView(top);
@@ -580,9 +582,12 @@ final class HdViews {
                 .append(". These take in and amplify other people's energy and today's transits.");
         col.addView(Brief.fold(a, acc, "Your channels", "and open centers", def));
         col.addView(Brief.fold(a, acc, "How to read this", null,
-                "The bodygraph shows your nine centers. White ones are defined: steady and yours. Lilac ones are "
-                        + "defined only by today's sky, so that energy is borrowed and passes. Outlined ones are open. "
-                        + "A transit completes a channel when it sits in the other half of one of your hanging gates."));
+                "The bodygraph shows your nine centers and all 64 gates. Lilac centers are defined: steady and "
+                        + "yours. Pale gold ones are defined only by today's sky, so that energy is borrowed and "
+                        + "passes. White ones are open. A gate in navy is active in your chart, one in gold is lit by "
+                        + "today's sky, and navy and gold stripes mean both. Each half of a channel takes its gate's "
+                        + "color, so a transit completes a channel when it sits in the gold half across from one of "
+                        + "your navy hanging gates."));
         Brief.sheet(a, col);
     }
 

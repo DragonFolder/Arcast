@@ -45,17 +45,22 @@ final class HdTabs {
             return;
         }
         HumanDesign.Chart ch = t.chart;
+        // The detailed bodygraph, the page's width: every gate numbered, active ones in navy
+        ImageView graph = HdBodygraph.view(ui, ch, null);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = ui.dp(12);
+        box.addView(graph, glp);
+        TextView graphKey = ui.text(HdBodygraph.key(false), 12);
+        graphKey.setAlpha(0.6f);
+        graphKey.setPadding(0, ui.dp(6), 0, 0);
+        box.addView(graphKey);
+
         LinearLayout top = ui.row();
         top.setGravity(Gravity.TOP);
         top.setPadding(0, ui.dp(12), 0, 0);
-        ImageView graph = new ImageView(c);
-        HumanDesign.Now sky = null;
-        graph.setImageBitmap(HdViews.bodygraph(ch, sky, ui.dp(250), 0xFFFFFFFF, c.getColor(R.color.widget_accent), 0x99FFFFFF));
-        graph.setContentDescription(HdViews.bodygraphText(ch, sky));
-        top.addView(graph);
-
         LinearLayout acts = ui.column();
-        acts.setPadding(ui.dp(14), 0, 0, 0);
         LinearLayout head = ui.row();
         head.addView(cell(ui, "", 13, 0x99FFFFFF, ui.dp(26)));
         head.addView(cell(ui, "Design", 11, DESIGN, ui.dp(58)));
@@ -79,8 +84,7 @@ final class HdTabs {
         top.addView(acts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(top);
 
-        TextView key = ui.text("White: defined · outline: open · red Design (about 3 months before birth), "
-                + "white Personality (birth)", 12);
+        TextView key = ui.text("Red Design (about 3 months before birth), white Personality (birth)", 12);
         key.setAlpha(0.6f);
         key.setPadding(0, ui.dp(8), 0, 0);
         box.addView(key);

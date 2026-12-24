@@ -305,4 +305,47 @@ public class HdTest {
         // with no birth chart, only the sky's own channels
         for (HdCalendar.Bar x : HdCalendar.compute(null, from, to).bars) assertFalse(x.personal);
     }
+
+    /** The app's detailed bodygraph: every gate has its own spot, inside its center, with room for its number. */
+    @Test public void detailedBodygraphPlacesEveryGate() {
+        for (int g = 1; g <= 64; g++) {
+            float[] a = HdBodygraph.GATE_POS[g];
+            assertNotNull("gate " + g, a);
+            assertTrue(a[0] > 0 && a[0] < HdBodygraph.W && a[1] > 0 && a[1] < HdBodygraph.H);
+            for (int h = g + 1; h <= 64; h++) {
+                float[] b = HdBodygraph.GATE_POS[h];
+                assertTrue("gates " + g + " and " + h + " overlap", Math.hypot(a[0] - b[0], a[1] - b[1]) >= 13.2);
+            }
+        }
+        // Each center's gates sit together: no gate is nearer another center's gates on average than its own
+        // (a light check that no number was put in the wrong center)
+        for (int c = 0; c < 9; c++) {
+            float cx = 0, cy = 0;
+            for (int g : HumanDesign.CENTER_GATES[c]) { cx += HdBodygraph.GATE_POS[g][0]; cy += HdBodygraph.GATE_POS[g][1]; }
+            cx /= HumanDesign.CENTER_GATES[c].length;
+            cy /= HumanDesign.CENTER_GATES[c].length;
+            for (int g : HumanDesign.CENTER_GATES[c]) {
+                float[] a = HdBodygraph.GATE_POS[g];
+                assertTrue("gate " + g + " strays from " + HumanDesign.CENTERS[c], Math.hypot(a[0] - cx, a[1] - cy) < 50);
+            }
+        }
+    }
+
+    /** Each gate is off, natal, transit or both; a channel you complete with a transit defines its centers only with the sky. */
+    @Test public void detailedBodygraphStates() {
+        boolean[] natal = new boolean[65];
+        natal[1] = true;                 // Inspiration 1-8 hangs at the G Center
+        natal[20] = true;
+        int[] sky = {8, 20, 0};
+        int[] st = HdBodygraph.states(natal, sky);
+        assertEquals(HdBodygraph.NATAL, st[1]);
+        assertEquals(HdBodygraph.TRANSIT, st[8]);
+        assertEquals(HdBodygraph.BOTH, st[20]);
+        assertEquals(HdBodygraph.OFF, st[2]);
+        boolean[][] ce = HdBodygraph.centers(natal, sky);
+        assertFalse(ce[0][HumanDesign.G] || ce[0][HumanDesign.THROAT]);
+        assertTrue(ce[1][HumanDesign.G] && ce[1][HumanDesign.THROAT]);
+        assertEquals(HdBodygraph.NATAL, HdBodygraph.states(natal, null)[1]);
+        assertEquals(HdBodygraph.TRANSIT, HdBodygraph.states(null, sky)[8]);
+    }
 }
