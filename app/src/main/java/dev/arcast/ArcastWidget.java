@@ -52,6 +52,10 @@ public class ArcastWidget extends AppWidgetProvider {
     /** The sign-and-house captions under the headline's glyphs ("♑ 10H"): the picture grows by this. */
     static final int CAPTIONS = 14, TOP_IMG = 44;
 
+    /** Lines that wrap onto a second line while the widget has room (see WidgetWrap). */
+    static final WidgetWrap.Line[] WRAP = {WidgetWrap.line(R.id.when, 1, 2), WidgetWrap.line(R.id.today, 1, 2),
+            WidgetWrap.line(R.id.busiest, 1, 2), WidgetWrap.line(R.id.profection, 1, 2)};
+
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
 
@@ -194,7 +198,7 @@ public class ArcastWidget extends AppWidgetProvider {
                 fw = Forecast.make(ws.western(), now);   // keeps its own system
                 made.put(key, fw);
             }
-            m.updateAppWidget(id, views(c, fw, fitFor(m, id, fw)));
+            m.updateAppWidget(id, WidgetWrap.fit(c, views(c, fw, fitFor(m, id, fw)), m, id, WRAP));
             if (f == null || (f.hour == null && fw.hour != null)) f = fw;
         }
         if (f == null) f = Forecast.make(base.western(), now);

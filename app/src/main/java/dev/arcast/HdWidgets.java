@@ -56,13 +56,22 @@ final class HdWidgets {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
+    static final WidgetWrap.Line[] DAY_WRAP = {WidgetWrap.line(R.id.hd_theme, 1, 3), WidgetWrap.line(R.id.hd_earth, 1, 2),
+            WidgetWrap.line(R.id.hd_moon, 1, 3), WidgetWrap.line(R.id.hd_why, 2, 6)};
+    static final WidgetWrap.Line[] SKY_WRAP = {WidgetWrap.line(R.id.hs_head, 1, 2), WidgetWrap.line(R.id.hs_gates, 1, 2),
+            WidgetWrap.line(R.id.hs_gates_b, 1, 2), WidgetWrap.line(R.id.hs_till, 1, 2), WidgetWrap.line(R.id.hs_typeline, 2, 4)};
+
     static void draw(Context c, Class<?> cls, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Settings s = Settings.load(c);
         long now = System.currentTimeMillis();
         HdViews.Today t = HdViews.compute(s, now, true);
         boolean sky = cls == HdSkyWidget.class;
-        for (int id : ids) m.updateAppWidget(id, sky ? sky(c, t) : day(c, t));
+        for (int id : ids) {
+            m.updateAppWidget(id, sky ? WidgetWrap.fit(c, sky(c, t), m, id, SKY_WRAP)
+                    : WidgetWrap.fit(c, day(c, t), m, id, DAY_WRAP));
+        }
         schedule(c, next(t));
     }
 
@@ -215,6 +224,8 @@ final class HdWidgets {
     static RemoteViews day(Context c, HdViews.Today t) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hd_day);
         v.setOnClickPendingIntent(R.id.hd_root, openApp(c));
+        // No AM/PM after a 24-hour clock
+        v.setViewVisibility(R.id.hd_ampm, android.text.format.DateFormat.is24HourFormat(c) ? View.GONE : View.VISIBLE);
         HumanDesign.Now n = t.sky;
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
         int white = c.getColor(R.color.widget_text), dim = c.getColor(R.color.widget_text_dim);

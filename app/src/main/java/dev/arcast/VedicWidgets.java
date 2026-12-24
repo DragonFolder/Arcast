@@ -46,6 +46,11 @@ final class VedicWidgets {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids));
     }
 
+    /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
+    static final WidgetWrap.Line[] SKY_WRAP = {WidgetWrap.line(R.id.vs_dasha, 1, 2), WidgetWrap.line(R.id.vs_until, 1, 2)};
+    static final WidgetWrap.Line[] DAY_WRAP = {WidgetWrap.line(R.id.vd_tithi, 1, 2), WidgetWrap.line(R.id.vd_nak, 1, 2),
+            WidgetWrap.line(R.id.vd_note, 1, 3)};
+
     private static int heightDp(AppWidgetManager m, int id) {
         Bundle o = m.getAppWidgetOptions(id);
         return o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
@@ -80,7 +85,7 @@ final class VedicWidgets {
                 t = VedicViews.compute(ws, now, true);
                 made.put(key, t);
             }
-            m.updateAppWidget(id, sky(c, t, heightDp(m, id)));
+            m.updateAppWidget(id, WidgetWrap.fit(c, sky(c, t, heightDp(m, id)), m, id, SKY_WRAP));
         }
     }
 
@@ -175,7 +180,7 @@ final class VedicWidgets {
                 long n = nextDayRedraw(tw);
                 if (n > 0 && (next <= 0 || n < next)) next = n;
             }
-            m.updateAppWidget(id, day(c, tw, heightDp(m, id)));
+            m.updateAppWidget(id, WidgetWrap.fit(c, day(c, tw, heightDp(m, id)), m, id, DAY_WRAP));
         }
         scheduleDay(c, next);
     }

@@ -1,5 +1,6 @@
 package dev.arcast;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -955,5 +956,15 @@ public class LogicTest {
                 assertFalse(e.contains("null"));
             }
         }
+    }
+
+    /** Widget text wraps while there's room: the line taking the most lines gives one back first, the lowest on a tie. */
+    @Test public void widgetTextWrapsWhileItFits() {
+        WidgetWrap.Line[] lines = {WidgetWrap.line(1, 1, 3), WidgetWrap.line(2, 2, 6)};
+        assertArrayEquals(new int[]{3, 6}, WidgetWrap.choose(lines, n -> true));
+        assertArrayEquals(new int[]{3, 2}, WidgetWrap.choose(lines, n -> n[0] + n[1] <= 5));
+        assertArrayEquals(new int[]{2, 2}, WidgetWrap.choose(lines, n -> n[0] + n[1] <= 4));
+        assertArrayEquals(new int[]{1, 2}, WidgetWrap.choose(lines, n -> false));   // out of room: fewest lines, cut off
+        assertEquals(-1, WidgetWrap.pickToShorten(lines, new int[]{1, 2}));
     }
 }

@@ -57,6 +57,12 @@ final class BaziWidgets {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
+    static final WidgetWrap.Line[] DAY_WRAP = {WidgetWrap.line(R.id.bd_today, 2, 3), WidgetWrap.line(R.id.bd_hour, 2, 3),
+            WidgetWrap.line(R.id.bd_officer, 1, 2), WidgetWrap.line(R.id.bd_good, 1, 3), WidgetWrap.line(R.id.bd_avoid, 1, 2)};
+    static final WidgetWrap.Line[] SEASON_WRAP = {WidgetWrap.line(R.id.bs_month, 2, 3), WidgetWrap.line(R.id.bs_year, 2, 3),
+            WidgetWrap.line(R.id.bs_luck, 2, 3), WidgetWrap.line(R.id.bs_next, 1, 2), WidgetWrap.line(R.id.bs_dm, 1, 2)};
+
     static void draw(Context c, Class<?> cls, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Settings s = Settings.load(c);
@@ -65,7 +71,8 @@ final class BaziWidgets {
         boolean day = cls == BaziDayWidget.class;
         for (int id : ids) {
             int style = WidgetOptions.forWidget(c, s, id).bzStyle;
-            m.updateAppWidget(id, day ? day(c, t, style) : season(c, t, style));
+            m.updateAppWidget(id, day ? WidgetWrap.fit(c, day(c, t, style), m, id, DAY_WRAP)
+                    : WidgetWrap.fit(c, season(c, t, style), m, id, SEASON_WRAP));
         }
         schedule(c, next(t));
     }
@@ -122,6 +129,8 @@ final class BaziWidgets {
     static RemoteViews day(Context c, BaziViews.Today t, int style) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_bazi_day);
         v.setOnClickPendingIntent(R.id.bd_root, openApp(c));
+        // No AM/PM after a 24-hour clock
+        v.setViewVisibility(R.id.bd_ampm, android.text.format.DateFormat.is24HourFormat(c) ? View.GONE : View.VISIBLE);
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
         boolean english = style == Bazi.STYLE_ENGLISH;
         String stem = BaziViews.stemLine(t, t.m.day, style);
