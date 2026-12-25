@@ -127,12 +127,16 @@ public class MainActivity extends Activity {
     void switchSystem(int system) {
         if (system == s.system() || !SystemSwitch.ready(s, system)) return;
         Runnable go = () -> {
+            s.gkActive = system == Settings.SYSTEM_GK;   // Gene Keys (AidaKaze): over the chart style, like HD
             if (system == Settings.SYSTEM_HD) {
                 s.hdActive = true;            // the chart style underneath stays as it was
                 s.baziActive = false;
             } else if (system == Settings.SYSTEM_BAZI) {
                 s.baziActive = true;          // like Human Design, the chart style underneath stays as it was
                 s.hdActive = false;
+            } else if (system == Settings.SYSTEM_GK) {
+                s.hdActive = false;
+                s.baziActive = false;
             } else {
                 s.hdActive = false;
                 s.baziActive = false;
@@ -149,6 +153,7 @@ public class MainActivity extends Activity {
             VedicWidgets.requestUpdate(this);
             HdWidgets.requestUpdate(this);
             BaziWidgets.requestUpdate(this);
+            GkWidgets.requestUpdate(this);
             Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
             WidgetPins.offerOnce(this, system);   // the first time: this system's widgets to add
         };

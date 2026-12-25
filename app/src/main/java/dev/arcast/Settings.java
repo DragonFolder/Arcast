@@ -95,11 +95,25 @@ public final class Settings implements Cloneable {
 
     // ---------- systems: the app shows one at a time, widgets keep their own ----------
 
-    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3;
-    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi"};
+    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3, SYSTEM_GK = 4;
+    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Gene Keys"};
 
     /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
-    public int system() { return hdActive ? SYSTEM_HD : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+    public int system() {
+        return hdActive ? SYSTEM_HD : gkActive ? SYSTEM_GK : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC
+                : SYSTEM_WESTERN;
+    }
+
+    /** A mode that isn't astrology (Human Design, BaZi, Gene Keys): no aspects, sign changes or planetary hour. */
+    public boolean notAstrology() { int k = system(); return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_GK; }
+
+    // ---------- Gene Keys (AidaKaze only) ----------
+    /** Gene Keys is the system showing; like Human Design it sits over the chart style, which stays as it was. */
+    public boolean gkActive = false;
+    /** Alerts: the Sun moves onto one of your four profile keys (on), the Sun enters any new key (off). */
+    public boolean gkProfileSun = true, gkSunKey = false;
+    /** The status bar shows the Sun's key number. */
+    public boolean gkStatus = true;
 
     /** Human Design is the active system (the chart style underneath stays as it was). */
     public boolean hdActive = false;
@@ -408,6 +422,10 @@ public final class Settings implements Cloneable {
         s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
         s.plainLabels = p.getBoolean("plainLabels", false);
+        s.gkActive = p.getBoolean("gkActive", false);
+        s.gkProfileSun = p.getBoolean("gkProfileSun", true);
+        s.gkSunKey = p.getBoolean("gkSunKey", false);
+        s.gkStatus = p.getBoolean("gkStatus", true);
         if (s.migratedToVedic) {
             s.save(c);
             Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
@@ -534,6 +552,10 @@ public final class Settings implements Cloneable {
                 .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)
                 .putBoolean("plainLabels", plainLabels)
+                .putBoolean("gkActive", gkActive)
+                .putBoolean("gkProfileSun", gkProfileSun)
+                .putBoolean("gkSunKey", gkSunKey)
+                .putBoolean("gkStatus", gkStatus)
                 .apply();
     }
 

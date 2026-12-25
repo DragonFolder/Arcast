@@ -117,6 +117,19 @@
                 android:resource="@xml/bazi_season_widget_info" />
         </receiver>
 
+        <!-- Gene Keys (AidaKaze only) -->
+        <receiver
+            android:name=".GeneKeysWidget"
+            android:exported="false"
+            android:label="@string/gk_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/gk_widget_info" />
+        </receiver>
+
         <!-- Each widget's own options, when it's placed or long-pressed -->
         <activity
             android:name=".WidgetOptionsActivity"

@@ -233,6 +233,8 @@ final class Plain {
             case "hora":
                 return new Card("Hora", "Each hour from sunrise is ruled by one planet in turn.",
                         "It colors that hour: the Sun for being seen, Venus for people, Saturn for slow work.");
+            case "gkkey": case "gksphere": case "gkline": case "gkmoon":
+                return GeneKeys.explain(k[0], n);
             default:
                 return null;
         }

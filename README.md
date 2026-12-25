@@ -1,5 +1,12 @@
 # Arcast
 
+> **This is the personal branch, Arcast(AidaKaze).** It installs beside the public Arcast (app id `dev.arcast.aidakaze`) and holds interpretation experiments that stay out of the shared app. Never merge this branch into main; main's changes flow into it.
+>
+> - **Gene Keys mode**: a fifth system in the switch (ready once your birth date is set). Transits shows the Sun's key and line as the week's theme with its shadow, gift and siddhi, the Earth's key that grounds it, the Moon's key as the mood, and a line of advice. Chart shows your profile: Life's Work and Evolution (Personality Sun and Earth), Radiance and Purpose (Design Sun and Earth), each with its line. Upcoming lists the Sun's next keys for six months, your own in gold. The keys are the Human Design gates, so it uses the same engine.
+> - **Gene Keys widget** (2×2): the clock, the Sun's key and line with its gift, its shadow and siddhi, a gold pill when it's one of your profile keys, the Moon's key, and the advice line. Rows open their key's card; Plain labels say "notice" and "at best" for shadow and siddhi, and WEEK THEME and MOOD for the labels.
+> - **Gene Keys alerts**: the Sun moves onto one of your four profile keys (on), the Sun enters any new key (off), and the Sun's key number as the status-bar icon (on).
+> - The shadow, gift and siddhi names follow Richard Rudd's Gene Keys (his trademark and copyright), so they stay in this personal copy. They all sit in `GeneKeysText.java`.
+
 An Android app that puts one status-bar icon on screen for each active major aspect
 (☌ conjunction, ⚹ sextile, □ square, △ trine, ☍ opposition) and pings you when each one starts. It can track
 transits to your natal chart, aspects between the planets in the sky right now, or both.

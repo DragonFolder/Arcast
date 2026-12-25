@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Arcast</string>
+    <string name="app_name">Arcast(AidaKaze)</string>
     <string name="widget_label">Arcast forecast</string>
     <string name="widget_description">Today\'s sky: the aspect acting most strongly on your chart, your busiest natal point, and the next full and new Moons, eclipses, stations and sign changes.</string>
     <string name="vedic_sky_label">Arcast Vedic Sky</string>
@@ -15,4 +15,6 @@
     <string name="bazi_season_label">Arcast BaZi Season</string>
     <string name="bazi_season_description">The longer BaZi cycles: this month\'s, year\'s and luck pillar with their Ten Gods, the next solar term and your Day Master.</string>
     <string name="hd_day_description">Today in Human Design: the Sun\'s gate as the theme, the Moon\'s gate, and what a borrowed center means for how you decide.</string>
+    <string name="gk_label">Arcast Gene Keys</string>
+    <string name="gk_description">Today\'s Gene Key: the Sun\'s key and line with its shadow, gift and siddhi, the Moon\'s key, and a line of advice.</string>
 </resources>

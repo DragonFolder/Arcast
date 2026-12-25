@@ -136,11 +136,17 @@ final class UpcomingTab extends Ui {
     /** Called when the tab is shown; force works everything out again. */
     void load(boolean force) {
         if (grid == null) return;
-        boolean bazi = s.system() == Settings.SYSTEM_BAZI;
-        boolean hd = s.system() == Settings.SYSTEM_HD || bazi;
+        boolean bazi = s.system() == Settings.SYSTEM_BAZI, gk = s.system() == Settings.SYSTEM_GK;
+        boolean hd = s.system() == Settings.SYSTEM_HD || bazi || gk;
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
             v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
+        }
+        if (gk) {   // Gene Keys (AidaKaze): the Sun's next keys
+            hdCal = null;
+            bzCal = null;
+            GkViews.upcoming(this, hdBox, Settings.load(a));
+            return;
         }
         if (bazi) { loadBazi(force); return; }
         if (hd) { loadHd(force); return; }

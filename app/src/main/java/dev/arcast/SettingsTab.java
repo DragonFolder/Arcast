@@ -53,7 +53,9 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleNotif, secHd, secBazi;
+    private Section secSimpleNotif, secHd, secBazi, secGk;
+    private CheckBox gkStatusBox, gkProfileBox, gkSunBox;
+    private FrameLayout[] gkPreviews;
     // BaZi options
     private RadioButton[] bzStyleRadios, bzSexRadios;
     private CheckBox bzStemCombineBox, bzStemClashBox, hdColorsBox;
@@ -351,6 +353,9 @@ final class SettingsTab extends Ui {
         // ===== BaZi options (Simple and Advanced) =====
         buildBaziSection(root);
 
+        // ===== Gene Keys options (AidaKaze only) =====
+        buildGkSection(root);
+
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
         LinearLayout cs = secStyle.body;
@@ -596,6 +601,47 @@ final class SettingsTab extends Ui {
         return h;
     }
 
+    private void buildGkSection(LinearLayout root) {
+        secGk = collapsible(root, "Gene Keys options", false, this::showGkPreview);
+        LinearLayout v = secGk.body;
+        TextView why = text("Your keys come from your birth chart: Life's Work and Evolution from your Personality Sun "
+                + "and Earth, Radiance and Purpose from your Design Sun and Earth.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+        caption(v, "Status-bar icon");
+        gkStatusBox = check(v, "Show the Sun's key number");
+        caption(v, "Gene Keys alerts");
+        gkProfileBox = check(v, "The Sun moves onto one of your four profile keys (on by default)");
+        gkSunBox = check(v, "The Sun enters any new key, about every 6 days (off by default)");
+        caption(v, "Gene Keys widget (2×2)");
+        gkPreviews = previewRow(v);
+        gkPreviews[1].setVisibility(View.GONE);
+        Button add = new Button(a);
+        add.setText("Add Gene Keys");
+        add.setOnClickListener(x -> pin(GeneKeysWidget.class, "Gene Keys"));
+        v.addView(add);
+    }
+
+    /** Draws the Gene Keys widget as it looks right now, off the main thread. */
+    private void showGkPreview() {
+        if (gkPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews rv = null;
+            try {
+                rv = GkWidgets.views(a, GkViews.compute(snap, System.currentTimeMillis()));
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "gene keys preview failed", e);
+            }
+            final android.widget.RemoteViews f = rv;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (f != null) putPreview(gkPreviews[0], f);
+            });
+        }).start();
+    }
+
     private void buildBaziSection(LinearLayout root) {
         secBazi = collapsible(root, "BaZi options", false, this::showBaziPreviews);
         LinearLayout v = secBazi.body;
@@ -730,7 +776,7 @@ final class SettingsTab extends Ui {
 
     /** General settings always show; each system's own sections show only while that system is active. */
     private void applySystem() {
-        if (secBazi == null || secNotif == null) return;
+        if (secBazi == null || secNotif == null || secGk == null) return;
         int sys = s.system();
         boolean astro = sys == Settings.SYSTEM_WESTERN || sys == Settings.SYSTEM_VEDIC;
         boolean adv = s.advanced;
@@ -746,6 +792,7 @@ final class SettingsTab extends Ui {
         secVedic.wrap.setVisibility(sys == Settings.SYSTEM_VEDIC ? View.VISIBLE : View.GONE);
         secHd.wrap.setVisibility(sys == Settings.SYSTEM_HD ? View.VISIBLE : View.GONE);
         secBazi.wrap.setVisibility(sys == Settings.SYSTEM_BAZI ? View.VISIBLE : View.GONE);
+        secGk.wrap.setVisibility(sys == Settings.SYSTEM_GK ? View.VISIBLE : View.GONE);
     }
 
     private void buildVedicSection(LinearLayout root) {
@@ -1401,6 +1448,9 @@ final class SettingsTab extends Ui {
         fillVedic();
         fillHd();
         fillBazi();
+        gkStatusBox.setChecked(s.gkStatus);
+        gkProfileBox.setChecked(s.gkProfileSun);
+        gkSunBox.setChecked(s.gkSunKey);
         alertsSwitch.setChecked(s.enabled);
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
@@ -1498,6 +1548,9 @@ final class SettingsTab extends Ui {
         saveVedic();
         saveHd();
         saveBazi();
+        s.gkStatus = gkStatusBox.isChecked();
+        s.gkProfileSun = gkProfileBox.isChecked();
+        s.gkSunKey = gkSunBox.isChecked();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;
@@ -1517,6 +1570,7 @@ final class SettingsTab extends Ui {
         VedicWidgets.requestUpdate(a);
         HdWidgets.requestUpdate(a);
         BaziWidgets.requestUpdate(a);
+        GkWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
@@ -1546,7 +1600,8 @@ final class SettingsTab extends Ui {
         for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
-        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey());
+        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey())
+                .append('|').append(gkStatusBox.isChecked()).append(gkProfileBox.isChecked()).append(gkSunBox.isChecked());
         return k.toString();
     }
 
@@ -1585,6 +1640,7 @@ final class SettingsTab extends Ui {
         if (secVedic != null && secVedic.body.getVisibility() == View.VISIBLE) showVedicPreviews();
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
         if (secBazi != null && secBazi.body.getVisibility() == View.VISIBLE) showBaziPreviews();
+        if (secGk != null && secGk.body.getVisibility() == View.VISIBLE) showGkPreview();
         showAngelAllow();
     }
 

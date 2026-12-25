@@ -88,6 +88,7 @@ final class ChartTab extends Ui {
         List<TransitEngine.Transit> chartAspects = new ArrayList<>();
         HdViews.Today hd;                 // Human Design mode only
         BaziViews.Today bazi;             // BaZi mode only
+        GkViews.Today gk;                 // Gene Keys mode only
         VedicViews.Today vedic;           // Vedic mode only
         double[] natalSid, skySid;        // Vedic mode: sidereal natal and sky positions
         boolean[] natalRetroSid, skyRetroSid;
@@ -99,6 +100,10 @@ final class ChartTab extends Ui {
         Settings s = Settings.load(a);
         d.s = s;
         d.now = now;
+        if (s.system() == Settings.SYSTEM_GK) {      // your profile keys
+            d.gk = GkViews.compute(s, now);
+            return d;
+        }
         if (s.system() == Settings.SYSTEM_BAZI) {    // the four pillars, not the astrology chart underneath
             d.bazi = BaziViews.compute(s, now);
             return d;
@@ -136,7 +141,7 @@ final class ChartTab extends Ui {
 
     /** Wheel (natal inside, now outside) or aspect grid. */
     void show(Data d) {
-        boolean hd = d.hd != null || d.bazi != null, vedic = d.vedic != null;
+        boolean hd = d.hd != null || d.bazi != null || d.gk != null, vedic = d.vedic != null;
         hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
         vedicBox.setVisibility(vedic ? View.VISIBLE : View.GONE);
         ((View) chartSeg[0].getParent()).setVisibility(hd || vedic ? View.GONE : View.VISIBLE);
@@ -152,6 +157,7 @@ final class ChartTab extends Ui {
             gridView.setVisibility(View.GONE);
             chartCaption.setVisibility(View.GONE);
             if (d.bazi != null) BaziViews.chart(this, hdBox, d.bazi);
+            else if (d.gk != null) GkViews.chart(this, hdBox, d.gk);
             else HdTabs.chart(this, hdBox, d.hd, d.s);
             return;
         }

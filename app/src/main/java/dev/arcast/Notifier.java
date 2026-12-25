@@ -81,7 +81,7 @@ public final class Notifier {
         // Human Design mode has its own alerts (HdNotifier). The aspects of the chart style underneath
         // (Western aspects or Vedic "sees") are an astrology system's, so none are posted in HD mode.
         // BaZi (BaziNotifier) works the same way.
-        if (s.system() == Settings.SYSTEM_HD || s.system() == Settings.SYSTEM_BAZI) transits = java.util.Collections.emptyList();
+        if (s.notAstrology()) transits = java.util.Collections.emptyList();
         boolean houses = s.showHousesInNotif();
         boolean names = s.showNames;
         double fraction = s.notifyFraction();
@@ -104,6 +104,8 @@ public final class Notifier {
         if (vWake > 0) wake = wake <= 0 ? vWake : Math.min(wake, vWake);
         long hWake = HdNotifier.update(c, s, open);
         long bWake = BaziNotifier.update(c, s, open);
+        long gWake = GkNotifier.update(c, s, open);
+        if (gWake > 0) wake = wake <= 0 ? gWake : Math.min(wake, gWake);
         if (bWake > 0) wake = wake <= 0 ? bWake : Math.min(wake, bWake);
         ProgressionNotifier.update(c, s, open);
         if (hWake > 0) wake = wake <= 0 ? hWake : Math.min(wake, hWake);
