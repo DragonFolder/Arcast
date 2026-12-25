@@ -101,9 +101,16 @@ public class MainActivity extends Activity {
         if (transitsTab != null) handleIntent(intent);
     }
 
-    /** The Vedic Day widget opens the full Panchang. */
+    /** The Vedic Day widget opens the full Panchang; a term's row on any widget opens its explainer (0.51). */
     private void handleIntent(android.content.Intent intent) {
-        if (intent == null || !intent.getBooleanExtra(VedicWidgets.EXTRA_PANCHANG, false)) return;
+        if (intent == null) return;
+        String explain = intent.getStringExtra(WidgetTerms.EXTRA_EXPLAIN);
+        if (explain != null) {
+            intent.removeExtra(WidgetTerms.EXTRA_EXPLAIN);
+            WidgetTerms.show(this, explain);
+            return;
+        }
+        if (!intent.getBooleanExtra(VedicWidgets.EXTRA_PANCHANG, false)) return;
         intent.removeExtra(VedicWidgets.EXTRA_PANCHANG);
         if (s.system() == Settings.SYSTEM_VEDIC) leaveSettingsThen(() -> showTab(TAB_PANCHANG));
         else VedicViews.showPanchang(this, s);

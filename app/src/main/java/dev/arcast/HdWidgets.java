@@ -57,10 +57,11 @@ final class HdWidgets {
     }
 
     /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
-    static final WidgetWrap.Line[] DAY_WRAP = {WidgetWrap.line(R.id.hd_theme, 1, 3), WidgetWrap.line(R.id.hd_earth, 1, 2),
-            WidgetWrap.line(R.id.hd_moon, 1, 3), WidgetWrap.line(R.id.hd_why, 2, 6)};
-    static final WidgetWrap.Line[] SKY_WRAP = {WidgetWrap.line(R.id.hs_head, 1, 2), WidgetWrap.line(R.id.hs_gates, 1, 2),
-            WidgetWrap.line(R.id.hs_gates_b, 1, 2), WidgetWrap.line(R.id.hs_till, 1, 2), WidgetWrap.line(R.id.hs_typeline, 2, 4)};
+    static final WidgetWrap.Line[] DAY_WRAP = WidgetTerms.withAdvice(R.id.hd_advice, WidgetWrap.line(R.id.hd_theme, 1, 3),
+            WidgetWrap.line(R.id.hd_earth, 1, 2), WidgetWrap.line(R.id.hd_moon, 1, 3), WidgetWrap.line(R.id.hd_why, 2, 6));
+    static final WidgetWrap.Line[] SKY_WRAP = WidgetTerms.withAdvice(R.id.hs_advice, WidgetWrap.line(R.id.hs_head, 1, 2),
+            WidgetWrap.line(R.id.hs_gates, 1, 2), WidgetWrap.line(R.id.hs_gates_b, 1, 2), WidgetWrap.line(R.id.hs_till, 1, 2),
+            WidgetWrap.line(R.id.hs_typeline, 2, 4));
 
     static void draw(Context c, Class<?> cls, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
@@ -115,6 +116,7 @@ final class HdWidgets {
             v.setTextColor(R.id.hs_head, white);
             for (int id : new int[]{R.id.hs_gates_row, R.id.hs_till, R.id.hs_more, R.id.hs_borrowed,
                     R.id.hs_type, R.id.hs_typeline}) v.setViewVisibility(id, View.GONE);
+            WidgetTerms.advice(v, R.id.hs_advice, R.id.hs_advice_div, null);
             setGraph(c, v, null, n, 78);
             return v;
         }
@@ -125,6 +127,7 @@ final class HdWidgets {
         int others = 0;
         if (h != null) {
             SpannableStringBuilder head = new SpannableStringBuilder(HumanDesign.CHANNEL_NAMES[h.channel]);
+            head.setSpan(new android.text.style.UnderlineSpan(), 0, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             int at = head.length();
             head.append(" ").append(String.valueOf(h.gateA)).append("–").append(String.valueOf(h.gateB));
             head.setSpan(new ForegroundColorSpan(dim), at, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -141,6 +144,9 @@ final class HdWidgets {
             hex(c, v, R.id.hs_hex_b, h.gateB, 0, h.personal ? lilac : white);
             v.setTextViewText(R.id.hs_till, h.end > 0 ? "complete " + HdViews.till(c, t.now, h.end)
                     : "complete for now");
+            WidgetTerms.tap(c, v, R.id.hs_head, "channel:" + h.channel);
+            WidgetTerms.tap(c, v, R.id.hs_gates_row, "channel:" + h.channel);
+            WidgetTerms.tap(c, v, R.id.hs_till, "channel:" + h.channel);
             SpannableStringBuilder more = new SpannableStringBuilder();
             for (int i = 1; i < n.active.size(); i++) {
                 HumanDesign.Active x = n.active.get(i);
@@ -194,8 +200,13 @@ final class HdWidgets {
             if (total >= 4 || crowd > 3) v.setTextViewTextSize(R.id.hs_borrowed, android.util.TypedValue.COMPLEX_UNIT_SP, 10);
         }
         if (total >= 3 || crowd >= 2) v.setViewVisibility(R.id.hs_typeline, View.GONE);
-        v.setTextViewText(R.id.hs_type, HumanDesign.TYPES[t.chart.type]);
+        v.setTextViewText(R.id.hs_type, WidgetTerms.term(null, HumanDesign.TYPES[t.chart.type], false));
         v.setTextViewText(R.id.hs_typeline, HumanDesign.typeLine(t.chart.type));
+        WidgetTerms.tap(c, v, R.id.hs_type, "type:" + t.chart.type);
+        WidgetTerms.tap(c, v, R.id.hs_typeline, "type:" + t.chart.type);
+        if (total > 0) WidgetTerms.tap(c, v, R.id.hs_borrowed, "borrowed");
+        WidgetTerms.advice(v, R.id.hs_advice, R.id.hs_advice_div, Plain.hdSky(t.chart.type, h == null ? -1 : h.channel,
+                h == null || h.end <= 0 ? 0 : h.end - t.now));
         return v;
     }
 
@@ -229,7 +240,13 @@ final class HdWidgets {
         HumanDesign.Now n = t.sky;
         int gold = c.getColor(R.color.widget_gold), lilac = c.getColor(R.color.widget_accent);
         int white = c.getColor(R.color.widget_text), dim = c.getColor(R.color.widget_text_dim);
+        boolean plain = Settings.plainLabels(c);
+        v.setTextViewText(R.id.hd_theme_label, plain ? "WEEK THEME" : "THEME");
+        v.setTextViewText(R.id.hd_moon_label, plain ? "MOOD" : "MOON");
         v.setTextViewText(R.id.hd_theme, themeLine(n, gold));
+        WidgetTerms.tap(c, v, R.id.hd_theme, "sungate:" + n.gate[HumanDesign.SUN]);
+        WidgetTerms.tap(c, v, R.id.hd_earth, "earthgate:" + n.gate[HumanDesign.EARTH]);
+        WidgetTerms.tap(c, v, R.id.hd_moon, "moongate:" + n.gate[HumanDesign.MOON]);
         v.setTextViewText(R.id.hd_earth, gateLine("⊕ ", n, HumanDesign.EARTH, dim));
         // Each gate's hexagram, all the same size, with the active line in gold
         hex(c, v, R.id.hd_hex_sun, n.gate[HumanDesign.SUN], n.line[HumanDesign.SUN], white);
@@ -241,15 +258,21 @@ final class HdWidgets {
         if (t.chart == null) {
             v.setViewVisibility(R.id.hd_pill, View.GONE);
             v.setTextViewText(R.id.hd_why, "Add your birth date in Arcast for your own reminders");
+            WidgetTerms.advice(v, R.id.hd_advice, R.id.hd_advice_div, null);
             return v;
         }
         int cen = HumanDesign.mainBorrowed(n.borrowed);
+        String moonEnds = n.moonEnd > t.now && n.moonEnd - t.now < 20 * HdViews.HOUR ? VedicViews.clock(c, n.moonEnd) : null;
+        WidgetTerms.advice(v, R.id.hd_advice, R.id.hd_advice_div, Plain.hdDay(t.chart.type, cen, moonEnds));
+        String key = cen >= 0 ? "center:" + cen : "type:" + t.chart.type;
+        WidgetTerms.tap(c, v, R.id.hd_pill, key);
+        WidgetTerms.tap(c, v, R.id.hd_why, key);
         if (cen >= 0) {
-            v.setTextViewText(R.id.hd_pill, HumanDesign.borrowedPill(cen));
+            v.setTextViewText(R.id.hd_pill, WidgetTerms.term(null, HumanDesign.borrowedPill(cen), false));
             v.setTextColor(R.id.hd_pill, lilac);
             v.setTextViewText(R.id.hd_why, HumanDesign.borrowedWidget(n, cen));
         } else {
-            v.setTextViewText(R.id.hd_pill, HumanDesign.TYPES[t.chart.type]);
+            v.setTextViewText(R.id.hd_pill, WidgetTerms.term(null, HumanDesign.TYPES[t.chart.type], false));
             v.setTextColor(R.id.hd_pill, c.getColor(R.color.widget_text));
             v.setTextViewText(R.id.hd_why, "Nothing borrowed today · your strategy: " + HumanDesign.STRATEGIES[t.chart.type]);
         }

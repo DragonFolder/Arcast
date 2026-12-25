@@ -8,6 +8,7 @@
     <color name="widget_hard">#F296AA</color>
     <color name="widget_soft">#8CCDF0</color>
     <color name="widget_divider">#2DFFFFFF</color>
+    <color name="widget_advice">#FFE7DDFF</color>
     <color name="widget_ring_track">#4DFFFFFF</color>
     <color name="widget_moon_lit">#F0E8C8</color>
     <color name="widget_moon_dark">#46406E</color>

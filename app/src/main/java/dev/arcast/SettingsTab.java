@@ -63,6 +63,7 @@ final class SettingsTab extends Ui {
     /** In Human Design and BaZi the Western notification section is hidden, so this switch turns all alerts on or off. */
     private Switch alertsSwitch;
     private View modeRow;
+    private CheckBox plainBox;
     private CheckBox detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox, hdMoonChannelBox,
             hdMoonGateBox;
     private RadioButton simpleQuiet, simpleBalanced, simpleNone, simpleNotifCustom;
@@ -175,6 +176,8 @@ final class SettingsTab extends Ui {
         root.addView(modeHint);
         detailedBox = check(root, "Detailed explanations: show the full text when you tap a planet, transit or "
                 + "Panchang row (off: a short summary with the details folded)");
+        plainBox = check(root, "Plain labels on widgets: say what a term means first (\"Earned money\"), with the real "
+                + "term small and gray beside it (off: real terms only). Tap a term's row on a widget to learn it.");
         alertsSwitch = new Switch(a);
         alertsSwitch.setText("Arcast notifications");
         alertsSwitch.setPadding(0, dp(6), 0, dp(6));
@@ -884,6 +887,7 @@ final class SettingsTab extends Ui {
 
     private void fillHd() {
         detailedBox.setChecked(s.detailedExplanations);
+        plainBox.setChecked(s.plainLabels);
         hdStatusBox.setChecked(s.hdStatus);
         hdChannelBox.setChecked(s.hdChannel);
         hdSunGateBox.setChecked(s.hdSunGate);
@@ -898,6 +902,7 @@ final class SettingsTab extends Ui {
 
     private void saveHd() {
         s.detailedExplanations = detailedBox.isChecked();
+        s.plainLabels = plainBox.isChecked();
         s.hdStatus = hdStatusBox.isChecked();
         s.hdChannel = hdChannelBox.isChecked();
         s.hdSunGate = hdSunGateBox.isChecked();
@@ -914,7 +919,7 @@ final class SettingsTab extends Ui {
 
     private String hdKey() {
         StringBuilder k = new StringBuilder();
-        for (CheckBox b : new CheckBox[]{detailedBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
+        for (CheckBox b : new CheckBox[]{detailedBox, plainBox, hdStatusBox, hdChannelBox, hdSunGateBox, hdCentersBox,
                 hdMoonChannelBox, hdMoonGateBox, hdDoneBox, hdSteadyBox, hdColorsBox}) {
             k.append(b.isChecked() ? '1' : '0');
         }
@@ -1131,7 +1136,7 @@ final class SettingsTab extends Ui {
         new Thread(() -> {
             Forecast f = Forecast.make(snap.western(), System.currentTimeMillis());
             final ArcastWidget.Fit fit = ArcastWidget.fit(170, 170, f.hour != null, f.ready && f.today != null,
-                    f.profection != null);
+                    f.profection != null, true, f.ready && f.top != null);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 widgetPreview.removeAllViews();
@@ -1511,6 +1516,7 @@ final class SettingsTab extends Ui {
         ArcastWidget.requestUpdate(a);
         VedicWidgets.requestUpdate(a);
         HdWidgets.requestUpdate(a);
+        BaziWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();

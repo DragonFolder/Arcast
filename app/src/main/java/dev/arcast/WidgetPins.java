@@ -259,7 +259,7 @@ final class WidgetPins {
         if (k == ArcastWidget.class) {
             Forecast f = Forecast.make(s.western(), now);
             return ArcastWidget.views(c, f, ArcastWidget.fit(sizeDp, sizeDp, f.hour != null,
-                    f.ready && f.today != null, f.profection != null));
+                    f.ready && f.today != null, f.profection != null, true, f.ready && f.top != null));
         }
         if (k == VedicSkyWidget.class || k == VedicDayWidget.class) {
             VedicViews.Today t = VedicViews.compute(s, now, s.hasBirth());

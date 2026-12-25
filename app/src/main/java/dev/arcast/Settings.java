@@ -139,6 +139,8 @@ public final class Settings implements Cloneable {
     public boolean profectionLine = false, progressionAlerts = false;
     /** Tap views open short (a verdict and one line) unless this is on. */
     public boolean detailedExplanations = false;
+    /** Widgets lead with plain words ("Earned money") and keep the real term small and gray beside it. */
+    public boolean plainLabels = false;
 
     /** Western's own choices, kept while Vedic is active so switching back restores them. */
     public int westHouse = Ephemeris.PLACIDUS;
@@ -405,6 +407,7 @@ public final class Settings implements Cloneable {
         s.profectionLine = p.getBoolean("profectionLine", false);
         s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
+        s.plainLabels = p.getBoolean("plainLabels", false);
         if (s.migratedToVedic) {
             s.save(c);
             Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
@@ -414,6 +417,11 @@ public final class Settings implements Cloneable {
 
     /** Set by load when an older Vedic setup was just moved to Vedic aspects (save it and start quietly). */
     public transient boolean migratedToVedic;
+
+    /** The Plain labels switch, read on its own (the widgets ask for it while they draw). */
+    public static boolean plainLabels(Context c) {
+        return c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("plainLabels", false);
+    }
 
     /** Remembers the widget's planetary-hour switch right away (it isn't part of the Save form). */
     public static void saveWidgetHour(Context c, boolean on) {
@@ -525,6 +533,7 @@ public final class Settings implements Cloneable {
                 .putBoolean("profectionLine", profectionLine)
                 .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)
+                .putBoolean("plainLabels", plainLabels)
                 .apply();
     }
 

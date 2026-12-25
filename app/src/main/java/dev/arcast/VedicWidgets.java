@@ -47,9 +47,10 @@ final class VedicWidgets {
     }
 
     /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
-    static final WidgetWrap.Line[] SKY_WRAP = {WidgetWrap.line(R.id.vs_dasha, 1, 2), WidgetWrap.line(R.id.vs_until, 1, 2)};
-    static final WidgetWrap.Line[] DAY_WRAP = {WidgetWrap.line(R.id.vd_tithi, 1, 2), WidgetWrap.line(R.id.vd_nak, 1, 2),
-            WidgetWrap.line(R.id.vd_note, 1, 3)};
+    static final WidgetWrap.Line[] SKY_WRAP = WidgetTerms.withAdvice(R.id.vs_advice, WidgetWrap.line(R.id.vs_dasha, 1, 2),
+            WidgetWrap.line(R.id.vs_until, 1, 2));
+    static final WidgetWrap.Line[] DAY_WRAP = WidgetTerms.withAdvice(R.id.vd_advice, WidgetWrap.line(R.id.vd_tithi, 1, 2),
+            WidgetWrap.line(R.id.vd_nak, 1, 2), WidgetWrap.line(R.id.vd_note, 1, 3));
 
     private static int heightDp(AppWidgetManager m, int id) {
         Bundle o = m.getAppWidgetOptions(id);
@@ -99,9 +100,11 @@ final class VedicWidgets {
             v.setTextViewTextSize(R.id.vs_head_text, android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             for (int id : new int[]{R.id.vs_lord, R.id.vs_pills, R.id.vs_sees_row, R.id.vs_div, R.id.vs_dasha,
                     R.id.vs_until}) v.setViewVisibility(id, View.GONE);
+            WidgetTerms.advice(v, R.id.vs_advice, R.id.vs_advice_div, null);
             return v;
         }
         Settings vs = t.v;
+        boolean plain = Settings.plainLabels(c);
         SpannableStringBuilder head = new SpannableStringBuilder(Vedic.glyph(g.body));
         if (g.dashaLord) {
             head.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_gold)), 0, head.length(),
@@ -113,19 +116,37 @@ final class VedicWidgets {
                 + (g.since > 0 ? ", since " + VedicViews.date(g.since) : "")
                 + (g.until > 0 ? ", until " + VedicViews.date(g.until) : ""));
         v.setViewVisibility(R.id.vs_lord, g.dashaLord ? View.VISIBLE : View.GONE);
+        if (g.dashaLord) {
+            v.setTextViewText(R.id.vs_lord, WidgetTerms.term(Vedic.name(g.body) + " leads your chapter", "dasha lord", plain));
+            WidgetTerms.tap(c, v, R.id.vs_lord, "dashalord");
+        }
 
-        if (VedicViews.showMoon(vs)) pill(c, v, R.id.vs_moon, VedicViews.moonPill(vs, g), VedicViews.moonState(vs, g));
-        else v.setViewVisibility(R.id.vs_moon, View.GONE);
-        if (VedicViews.showLagna(vs, g)) {
-            pill(c, v, R.id.vs_lagna, "L" + g.lagnaHouse, g.lagnaGood ? VedicViews.GOOD : VedicViews.WEAK);
+        boolean moonShown = VedicViews.showMoon(vs), lagnaShown = VedicViews.showLagna(vs, g);
+        if (moonShown) {
+            String mp = VedicViews.moonPill(vs, g);
+            if (plain && g.moonHouse >= 1 && g.moonHouse <= 12) mp += " " + Plain.VEDIC_HOUSE_WORD[g.moonHouse];
+            pill(c, v, R.id.vs_moon, mp, VedicViews.moonState(vs, g));
+            WidgetTerms.tap(c, v, R.id.vs_moon, "moonhouse");
+        } else {
+            v.setViewVisibility(R.id.vs_moon, View.GONE);
+        }
+        if (lagnaShown) {
+            String lp = "L" + g.lagnaHouse;
+            if (plain && g.lagnaHouse >= 1 && g.lagnaHouse <= 12) lp += " " + Plain.VEDIC_HOUSE_WORD[g.lagnaHouse];
+            pill(c, v, R.id.vs_lagna, lp, g.lagnaGood ? VedicViews.GOOD : VedicViews.WEAK);
+            WidgetTerms.tap(c, v, R.id.vs_lagna, "lagna");
         } else {
             v.setViewVisibility(R.id.vs_lagna, View.GONE);
         }
         if (g.bindus >= 0 && g.body != Ephemeris.NODE) {
             pill(c, v, R.id.vs_bindu, g.bindus + "/8", VedicViews.binduGood(g.bindus) ? VedicViews.GOOD : VedicViews.WEAK);
+            WidgetTerms.tap(c, v, R.id.vs_bindu, "bindu");
         } else {
             v.setViewVisibility(R.id.vs_bindu, View.GONE);
         }
+        WidgetTerms.advice(v, R.id.vs_advice, R.id.vs_advice_div, Plain.vedicSky(moonShown ? g.moonHouse : -1,
+                VedicViews.moonState(vs, g) == VedicViews.GOOD, lagnaShown ? g.lagnaHouse : -1, g.lagnaGood,
+                t.dasha != null ? t.dasha.md : -1));
 
         boolean roomy = hDp == 0 || hDp >= 140;
         if (roomy && !g.sees.isEmpty()) {
@@ -151,7 +172,11 @@ final class VedicWidgets {
         }
 
         if (t.dasha != null) {
-            v.setTextViewText(R.id.vs_dasha, VedicViews.dashaLine(t.dasha));
+            SpannableStringBuilder dl = new SpannableStringBuilder(Vedic.glyph(t.dasha.md) + "–" + Vedic.glyph(t.dasha.ad) + " ");
+            dl.append(WidgetTerms.term("chapter", "dasha", plain));
+            v.setTextViewText(R.id.vs_dasha, dl);
+            WidgetTerms.tap(c, v, R.id.vs_dasha, "dasha");
+            WidgetTerms.tap(c, v, R.id.vs_until, "dasha");
             v.setContentDescription(R.id.vs_dasha, Vedic.name(t.dasha.md) + "–" + Vedic.name(t.dasha.ad) + " dasha");
             v.setTextViewText(R.id.vs_until, "until " + VedicViews.date(t.dasha.adEnd));
         } else {
@@ -190,6 +215,7 @@ final class VedicWidgets {
         v.setOnClickPendingIntent(R.id.vd_root, openApp(c, true));
         Vedic.Panchang p = t.p;
         boolean h24 = android.text.format.DateFormat.is24HourFormat(c);
+        boolean plain = Settings.plainLabels(c);
         v.setViewVisibility(R.id.vd_ampm, h24 ? View.GONE : View.VISIBLE);
 
         if (p.hour != null) {
@@ -197,34 +223,49 @@ final class VedicWidgets {
             v.setImageViewBitmap(R.id.vd_hora, ArcastWidget.hourRing(c, p.hour.ruler, Forecast.hourDone(p.hour, t.now), px));
             v.setContentDescription(R.id.vd_hora, Ephemeris.NAMES[p.hour.ruler] + " Hora, until "
                     + VedicViews.clock(c, p.hour.end));
+            WidgetTerms.tap(c, v, R.id.vd_hora, "hora");
         } else {
             v.setViewVisibility(R.id.vd_hora, View.GONE);
         }
 
         String day = new java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(new java.util.Date(t.now));
-        v.setTextViewText(R.id.vd_tithi, day + " · " + Vedic.tithiName(p.tithi));
+        SpannableStringBuilder ti = new SpannableStringBuilder(day + " · ");
+        ti.append(WidgetTerms.term(Plain.tithi(p.tithi), Vedic.tithiName(p.tithi), plain));
+        v.setTextViewText(R.id.vd_tithi, ti);
+        WidgetTerms.tap(c, v, R.id.vd_tithi, "tithi:" + p.tithi);
         v.setContentDescription(R.id.vd_tithi, day + ", " + Vedic.paksha(p.tithi) + " " + Vedic.tithiName(p.tithi));
         setTill(c, v, R.id.vd_tithi_end, p.tithiEnd);
 
         int lord = Vedic.nakshatraLord(p.nak);
-        SpannableStringBuilder nak = new SpannableStringBuilder(Ephemeris.NAKSHATRAS[p.nak]).append(" ");
+        SpannableStringBuilder nak = new SpannableStringBuilder(Ephemeris.NAKSHATRAS[p.nak]);
+        nak.setSpan(new android.text.style.UnderlineSpan(), 0, nak.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        nak.append(" ");
         int at = nak.length();
         nak.append(Vedic.glyph(lord));
         nak.setSpan(new ForegroundColorSpan(c.getColor(R.color.widget_accent)), at, nak.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (plain) {   // a nakshatra has no plain name: say what it is, small and gray
+            nak.append(" ");
+            WidgetTerms.real(nak, "Moon's star");
+        }
+        WidgetTerms.tap(c, v, R.id.vd_nak, "nak:" + p.nak);
         v.setTextViewText(R.id.vd_nak, nak);
         v.setContentDescription(R.id.vd_nak, Ephemeris.NAKSHATRAS[p.nak] + ", ruled by " + Vedic.name(lord));
         setTill(c, v, R.id.vd_nak_end, p.nakEnd);
 
         if (p.tara > 0) {
             boolean bad = Vedic.taraBad(p.tara);
-            v.setTextViewText(R.id.vd_tara, Vedic.TARAS[p.tara - 1]);
+            v.setTextViewText(R.id.vd_tara, WidgetTerms.term(Plain.TARA[p.tara - 1], Vedic.TARAS[p.tara - 1], plain));
+            WidgetTerms.tap(c, v, R.id.vd_tara, "tara:" + p.tara);
+            WidgetTerms.tap(c, v, R.id.vd_dots, "tara:" + p.tara);
             v.setTextColor(R.id.vd_tara, c.getColor(bad ? R.color.pill_weak_text : R.color.pill_good_text));
             int hpx = Math.round(8 * c.getResources().getDisplayMetrics().density);
             v.setImageViewBitmap(R.id.vd_dots, dots(c, p.tara, hpx));
             v.setContentDescription(R.id.vd_dots, "Tara " + p.tara + " of 9");
             boolean cbGood = Vedic.chandraBalaGood(p.chandraHouse);
-            pill(c, v, R.id.vd_cb, "☽" + p.chandraHouse, cbGood ? VedicViews.GOOD : VedicViews.WEAK);
+            pill(c, v, R.id.vd_cb, "☽" + p.chandraHouse + (plain ? (cbGood ? " good" : " low") : ""),
+                    cbGood ? VedicViews.GOOD : VedicViews.WEAK);
+            WidgetTerms.tap(c, v, R.id.vd_cb, "cb:" + p.chandraHouse);
             v.setContentDescription(R.id.vd_cb, "Chandra bala: Moon in the " + Ephemeris.ordinal(p.chandraHouse)
                     + (cbGood ? ", good" : ", weak"));
             v.setViewVisibility(R.id.vd_msg, View.GONE);
@@ -235,18 +276,31 @@ final class VedicWidgets {
             v.setViewVisibility(R.id.vd_cb, View.GONE);
         }
 
-        List<VedicViews.Warn> w = VedicViews.warnings(t, h24);
+        List<VedicViews.Warn> w = VedicViews.warnings(t, h24, true);
         int[] wid = {R.id.vd_w1, R.id.vd_w2, R.id.vd_w3};
         for (int i = 0; i < wid.length; i++) {
             if (i < w.size()) {
-                pill(c, v, wid[i], w.get(i).text, w.get(i).bad ? VedicViews.WEAK : VedicViews.GOOD);
+                VedicViews.Warn x = w.get(i);
+                pill(c, v, wid[i], x.text, x.passed ? VedicViews.GREY : x.bad ? VedicViews.WEAK : VedicViews.GOOD);
+                if (x.passed) {   // today's Rahu Kaal is over: crossed out until sunset
+                    SpannableStringBuilder gone = new SpannableStringBuilder(x.text);
+                    gone.setSpan(new android.text.style.StrikethroughSpan(), 0, gone.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    v.setTextViewText(wid[i], gone);
+                    v.setContentDescription(wid[i], x.text + ", passed");
+                }
+                if (x.key != null) WidgetTerms.tap(c, v, wid[i], x.key);
             } else {
                 v.setViewVisibility(wid[i], View.GONE);
             }
         }
-        String note = VedicViews.note(t, h24);
+        String note = VedicViews.rahuPassedToday(t) && t.v.dailyWindow != Settings.WINDOW_NORTH
+                && !Vedic.karanaAvoided(p.karana) && !Vedic.yogaAvoided(p.yoga) ? null : VedicViews.note(t, h24);
         if (p.hour == null) note = "add a location for Hora and " + (t.v.dailyWindow == Settings.WINDOW_NORTH
                 ? "Abhijit" : "Rahu Kaal");
+        boolean rahuAhead = t.v.dailyWindow != Settings.WINDOW_NORTH && p.rahu != null && !p.rahuTomorrow && t.now < p.rahu[1];
+        WidgetTerms.advice(v, R.id.vd_advice, R.id.vd_advice_div, Plain.panchang(p.tara,
+                p.tara > 0 && Vedic.chandraBalaGood(p.chandraHouse), VedicViews.avoidDay(p), rahuAhead));
         boolean roomy = hDp == 0 || hDp >= 160 || w.size() < 3;
         if (note != null && roomy) {
             v.setTextViewText(R.id.vd_note, note);

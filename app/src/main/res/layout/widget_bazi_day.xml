@@ -174,4 +174,32 @@
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp"
         android:visibility="gone" />
+
+    <!-- Pushes the advice line to the bottom -->
+    <FrameLayout
+        android:layout_width="1dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- 0.51: one plain line of advice, built from what the widget shows -->
+    <ImageView
+        android:id="@+id/bd_advice_div"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="4dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_divider_line" />
+
+    <TextView
+        android:id="@+id/bd_advice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Chase money owed to you. Say no to loans."
+        android:textColor="@color/widget_advice"
+        android:textSize="10sp" />
 </LinearLayout>

@@ -131,7 +131,17 @@ final class VedicViews {
     static final class Warn {
         final String text;
         final boolean bad;
+        /** Today's Rahu Kaal after it has passed: shown crossed out (0.51). */
+        boolean passed;
+        /** The explainer a tap on it opens (Plain.explain), or null. */
+        String key;
         Warn(String text, boolean bad) { this.text = text; this.bad = bad; }
+        Warn key(String k) { key = k; return this; }
+    }
+
+    /** Today's Rahu Kaal has passed and the day isn't over yet (until sunset it shows crossed out on the widget). */
+    static boolean rahuPassedToday(Today t) {
+        return t.v.dailyWindow != Settings.WINDOW_NORTH && t.p.rahuToday != null && t.p.sunset > 0 && t.now < t.p.sunset;
     }
 
     static String hm(long t, boolean h24) {
@@ -150,16 +160,23 @@ final class VedicViews {
      * Up to three warnings, all listed: South, Rahu Kaal ("till 2:42" while it's on, else its
      * window); North, the Choghadiya now; then Vishti karana and an avoided yoga.
      */
-    static List<Warn> warnings(Today t, boolean h24) {
+    static List<Warn> warnings(Today t, boolean h24) { return warnings(t, h24, false); }
+
+    /** withPassed (the widget): before sunset, today's Rahu Kaal stays, crossed out, once it has passed. */
+    static List<Warn> warnings(Today t, boolean h24, boolean withPassed) {
         List<Warn> w = new ArrayList<>();
         Vedic.Panchang p = t.p;
         if (t.v.dailyWindow == Settings.WINDOW_NORTH) {
             if (p.chog >= 0) {
-                w.add(new Warn(Vedic.CHOGHADIYA[p.chog] + " till " + hm(p.chogEnd, h24), Vedic.choghadiyaBad(p.chog)));
+                w.add(new Warn(Vedic.CHOGHADIYA[p.chog] + " till " + hm(p.chogEnd, h24), Vedic.choghadiyaBad(p.chog)).key("chog"));
             }
+        } else if (withPassed && rahuPassedToday(t)) {
+            Warn x = new Warn("Rahu Kaal " + hm(p.rahuToday[0], h24) + "–" + hm(p.rahuToday[1], h24), false).key("rahu");
+            x.passed = true;
+            w.add(x);
         } else if (p.rahu != null) {
             w.add(new Warn(inRahu(t) ? "Rahu Kaal till " + hm(p.rahu[1], h24)
-                    : "Rahu Kaal " + hm(p.rahu[0], h24) + "–" + hm(p.rahu[1], h24), true));
+                    : "Rahu Kaal " + hm(p.rahu[0], h24) + "–" + hm(p.rahu[1], h24), true).key("rahu"));
         }
         if (Vedic.karanaAvoided(p.karana)) w.add(new Warn("⚠ " + Vedic.karanaName(p.karana) + " karana", true));
         if (Vedic.yogaAvoided(p.yoga)) w.add(new Warn("⚠ " + Vedic.YOGAS[p.yoga - 1] + " yoga", true));

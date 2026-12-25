@@ -402,6 +402,8 @@ public final class Vedic {
         public long sunrise, sunset, nextSunrise, nextSunset;  // nextSunset: 0 unless tomorrow's windows were found
         public long[] rahu, abhijit;            // today's, or tomorrow's once today's has passed
         public boolean rahuTomorrow, abhijitTomorrow;
+        /** Today's Rahu Kaal once it has passed and rahu holds tomorrow's (null otherwise). */
+        public long[] rahuToday;
         public int chog = -1;                   // the Choghadiya now
         public long chogEnd;
         public int tara = -1, chandraHouse = -1;
@@ -480,7 +482,11 @@ public final class Vedic {
             if (next != null) {
                 int wd = weekdayOf(next.dayRuler);
                 p.nextSunset = next.sunset;
-                if (now >= p.rahu[1]) { p.rahu = rahuKaal(next.sunrise, next.sunset, wd); p.rahuTomorrow = true; }
+                if (now >= p.rahu[1]) {
+                    p.rahuToday = p.rahu;
+                    p.rahu = rahuKaal(next.sunrise, next.sunset, wd);
+                    p.rahuTomorrow = true;
+                }
                 if (now >= p.abhijit[1]) { p.abhijit = abhijit(next.sunrise, next.sunset); p.abhijitTomorrow = true; }
             }
         }

@@ -49,12 +49,14 @@ public class ArcastWidget extends AppWidgetProvider {
 
     // Heights in dp, matching widget_forecast.xml: padding, header, the big aspect with its timing line
     private static final int BASE = 20 + 24 + 55, EVENTS = 26, LINE = 17, HOUR_LINE = 14;
+    /** The advice line (0.51) with its divider, at one line; it wraps further when there's room. */
+    static final int ADVICE = 22;
     /** The sign-and-house captions under the headline's glyphs ("♑ 10H"): the picture grows by this. */
     static final int CAPTIONS = 14, TOP_IMG = 44;
 
     /** Lines that wrap onto a second line while the widget has room (see WidgetWrap). */
-    static final WidgetWrap.Line[] WRAP = {WidgetWrap.line(R.id.when, 1, 2), WidgetWrap.line(R.id.today, 1, 2),
-            WidgetWrap.line(R.id.busiest, 1, 2), WidgetWrap.line(R.id.profection, 1, 2)};
+    static final WidgetWrap.Line[] WRAP = WidgetTerms.withAdvice(R.id.wf_advice, WidgetWrap.line(R.id.when, 1, 2),
+            WidgetWrap.line(R.id.today, 1, 2), WidgetWrap.line(R.id.busiest, 1, 2), WidgetWrap.line(R.id.profection, 1, 2));
 
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
@@ -64,7 +66,7 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** What fits in a widget of a given size. */
     static final class Fit {
-        boolean captions, events, today, busiest, profection;
+        boolean captions, advice, events, today, busiest, profection;
         int maxEvents;
     }
 
@@ -89,10 +91,21 @@ public class ArcastWidget extends AppWidgetProvider {
 
     /** captions: whether there's a headline to caption (none on a quiet sky or before setup). */
     static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection, boolean captions) {
+        return fit(widthDp, heightDp, hour, today, profection, captions, false);
+    }
+
+    /**
+     * advice (0.51): there's a headline to advise on. The advice line comes right after the captions,
+     * before the event row, as in the sketch: it's what a newcomer reads first.
+     */
+    static Fit fit(int widthDp, int heightDp, boolean hour, boolean today, boolean profection, boolean captions,
+                   boolean advice) {
         Fit f = new Fit();
         int avail = heightDp - BASE - (hour ? HOUR_LINE : 0);
         f.captions = captions && avail >= CAPTIONS;
         if (f.captions) avail -= CAPTIONS;
+        f.advice = advice && avail >= ADVICE;
+        if (f.advice) avail -= ADVICE;
         f.events = avail >= EVENTS;
         if (f.events) avail -= EVENTS;
         f.profection = profection && avail >= LINE;
@@ -110,7 +123,7 @@ public class ArcastWidget extends AppWidgetProvider {
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null,
-                f.ready && f.top != null);
+                f.ready && f.top != null, f.ready && f.top != null);
     }
 
     /** Asks every Arcast widget on the home screen to redraw (does nothing if there are none). */
@@ -309,8 +322,10 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.hour_ring, hourRing(c, h.ruler, Forecast.hourDone(h, now), px));
         boolean h24 = android.text.format.DateFormat.is24HourFormat(c);
         String until = new SimpleDateFormat(h24 ? "H:mm" : "h:mm", Locale.getDefault()).format(new Date(roundMinute(h.end)));
-        v.setTextViewText(R.id.hour_line,
-                new SimpleDateFormat("EEE d", Locale.getDefault()).format(new Date(now)) + " · until " + until);
+        // Plain labels: "Sun hour · until 2:41" in place of the date
+        String lead = Settings.plainLabels(c) ? Ephemeris.NAMES[h.ruler] + " hour"
+                : new SimpleDateFormat("EEE d", Locale.getDefault()).format(new Date(now));
+        v.setTextViewText(R.id.hour_line, lead + " · until " + until);
         v.setContentDescription(R.id.hour_ring, Ephemeris.NAMES[h.ruler] + " hour, until "
                 + android.text.format.DateFormat.getTimeFormat(c).format(new Date(roundMinute(h.end))));
     }
@@ -362,6 +377,11 @@ public class ArcastWidget extends AppWidgetProvider {
             hour(c, v, f.hour, f.now);
             glow(v, angelOn(c, f) && Angel.at(System.currentTimeMillis(), is24));
         }
+        boolean plain = Settings.plainLabels(c);
+        if (hr) {
+            WidgetTerms.tap(c, v, R.id.hour_ring, "phour");
+            WidgetTerms.tap(c, v, R.id.hour_line, "phour");
+        }
         int moonPx = Math.round(14 * c.getResources().getDisplayMetrics().density);
         v.setImageViewBitmap(R.id.moon, moon(c, f.elongation, moonPx));
         v.setContentDescription(R.id.moon, "Moon " + f.litPercent + "% lit, in " + Sky.SIGN_NAMES[f.moonSign]);
@@ -372,6 +392,7 @@ public class ArcastWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.top_img, View.GONE);
         v.setViewVisibility(R.id.top_img_cap, View.GONE);
         v.setTextColor(R.id.when, dim);
+        WidgetTerms.advice(v, R.id.wf_advice, R.id.wf_advice_div, null);
         if (!f.ready) {
             v.setTextViewTextSize(R.id.top, TypedValue.COMPLEX_UNIT_SP, 20);
             v.setTextViewText(R.id.top, "Arcast");
@@ -387,14 +408,25 @@ public class ArcastWidget extends AppWidgetProvider {
             // planet's sign and house under it
             int img = fit.captions ? R.id.top_img_cap : R.id.top_img;
             try {
-                v.setImageViewBitmap(img, topArt(c, t, fit.captions));
+                v.setImageViewBitmap(img, topArt(c, t, fit.captions, plain));
                 v.setViewVisibility(img, View.VISIBLE);
                 v.setViewVisibility(R.id.top, View.GONE);
             } catch (RuntimeException e) {
                 android.util.Log.w("ArcastWidget", "headline art failed", e);
             }
             String when = when(c, f.top, f.now);
-            v.setTextViewText(R.id.when, when);
+            // The aspect's name leads the timing line, so a newcomer can tap it (0.51)
+            SpannableStringBuilder wl = new SpannableStringBuilder(WidgetTerms.term(Plain.ASPECT[t.aspect],
+                    TransitEngine.ASPECT_NAMES[t.aspect], plain));
+            wl.append(" · ").append(when);
+            v.setTextViewText(R.id.when, wl);
+            for (int id : new int[]{R.id.when, R.id.top, R.id.top_img, R.id.top_img_cap}) {
+                WidgetTerms.tap(c, v, id, "aspect:" + t.aspect);
+            }
+            if (fit.advice) {
+                WidgetTerms.advice(v, R.id.wf_advice, R.id.wf_advice_div,
+                        Plain.western(t.transiting, t.aspect, t.natal, t.houseA, t.houseB));
+            }
             boolean soon = f.top.exactNow || (f.top.exactAt > 0 && f.top.exactAt - f.now < Forecast.DAY);
             v.setTextColor(R.id.when, soon ? accent : dim);
             String said = (t.retro ? "retrograde " : "") + Ephemeris.NAMES[t.transiting] + " "
@@ -430,6 +462,7 @@ public class ArcastWidget extends AppWidgetProvider {
             }
             b.setSpan(new StyleSpan(Typeface.BOLD), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(R.id.busiest, b);
+            WidgetTerms.tap(c, v, R.id.busiest, "busiest");
         }
 
         // The rarer sky events: one when it's an eclipse (spelled out) or the widget is narrow, else two
@@ -449,6 +482,7 @@ public class ArcastWidget extends AppWidgetProvider {
         if (prof) {
             v.setTextViewText(R.id.profection, f.profection);
             v.setContentDescription(R.id.profection, f.profection.replace("·", ",") + ", your annual profection");
+            WidgetTerms.tap(c, v, R.id.profection, "profection");
         }
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
@@ -513,20 +547,28 @@ public class ArcastWidget extends AppWidgetProvider {
         return house > 0 ? sign + " " + house + "H" : sign;
     }
 
+    /** With Plain labels, the house's part of life after it: "♊ 2H money". */
+    static String caption(double lon, int house, boolean plain) {
+        String s = caption(lon, house);
+        return plain && house >= 1 && house <= 12 ? s + " " + Plain.HOUSE_WORD[house] : s;
+    }
+
     /** The same in words, for screen readers: "in Capricorn, 10th house". */
     static String placeWords(double lon, int house) {
         String sign = "in " + Sky.SIGN_NAMES[Ephemeris.signOf(lon)];
         return house > 0 ? sign + ", " + Ephemeris.ordinal(house) + " house" : sign;
     }
 
-    static Bitmap topArt(Context c, TransitEngine.Transit t) { return topArt(c, t, false); }
+    static Bitmap topArt(Context c, TransitEngine.Transit t) { return topArt(c, t, false, false); }
+
+    static Bitmap topArt(Context c, TransitEngine.Transit t, boolean captions) { return topArt(c, t, captions, false); }
 
     /**
      * The headline as a picture: each planet glyph with t / n below at the right and ℞ above. With
      * captions, each planet's sign and house sit under it: the transiting planet's sign now and the
      * natal house it's passing through, the natal planet's own sign and house.
      */
-    static Bitmap topArt(Context c, TransitEngine.Transit t, boolean captions) {
+    static Bitmap topArt(Context c, TransitEngine.Transit t, boolean captions, boolean plain) {
         int kind = TransitEngine.ASPECT_KIND[t.aspect];
         int color = c.getColor(kind == 2 || kind == 3 ? R.color.widget_hard
                 : kind == 1 || kind == 4 ? R.color.widget_soft : R.color.widget_accent);
@@ -540,8 +582,8 @@ public class ArcastWidget extends AppWidgetProvider {
         GlyphArt.Item b = new GlyphArt.Item(Ephemeris.GLYPHS[t.natal], natalColor(c, t, white)).below(t.sky ? "t" : "n", dim);
         if (t.sky && t.otherRetro) b.above(TransitEngine.RETRO, pink);
         if (captions) {
-            a.caption(caption(t.transitLon, t.houseA), dim);
-            b.caption(caption(t.otherLon, t.houseB), dim);
+            a.caption(caption(t.transitLon, t.houseA, plain), dim);
+            b.caption(caption(t.otherLon, t.houseB, plain), dim);
         }
         row.add(b);
         return GlyphArt.draw(c, row, 30, 0.22f, captions ? CAPTIONS / (float) TOP_IMG : 0f);

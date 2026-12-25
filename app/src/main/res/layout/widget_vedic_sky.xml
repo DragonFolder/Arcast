@@ -171,4 +171,26 @@
         android:text="until 3 Mar 2027"
         android:textColor="@color/widget_text_dim"
         android:textSize="10sp" />
+
+    <!-- 0.51: one plain line of advice, built from what the widget shows -->
+    <ImageView
+        android:id="@+id/vs_advice_div"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="4dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_divider_line" />
+
+    <TextView
+        android:id="@+id/vs_advice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Gains come through people you know. Reach out."
+        android:textColor="@color/widget_advice"
+        android:textSize="10sp" />
 </LinearLayout>
