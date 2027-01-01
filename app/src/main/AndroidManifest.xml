@@ -34,6 +34,15 @@
             android:name=".SkyNotifier$Wake"
             android:exported="false" />
 
+        <!-- 0.54.1: redraw the widgets as soon as the app is updated -->
+        <receiver
+            android:name=".WidgetRefresh"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".ArcastWidget"
             android:exported="false"

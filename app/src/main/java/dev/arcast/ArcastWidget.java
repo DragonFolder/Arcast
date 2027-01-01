@@ -126,8 +126,8 @@ public class ArcastWidget extends AppWidgetProvider {
     private static Fit fitFor(AppWidgetManager m, int id, Forecast f) {
         Bundle o = m.getAppWidgetOptions(id);
         // In portrait the widget is minWidth × maxHeight
-        int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        int[] sz = WidgetWrap.sizeDp(m, id);
+        int w = sz[0], h = sz[1];
         return fit(w > 0 ? w : 170, h > 0 ? h : 170, f.hour != null, f.ready && f.today != null, f.profection != null,
                 f.ready && f.top != null, f.ready && f.top != null);
     }
@@ -217,7 +217,18 @@ public class ArcastWidget extends AppWidgetProvider {
                 fw = Forecast.make(ws.western(), now);   // keeps its own system
                 made.put(key, fw);
             }
-            m.updateAppWidget(id, WidgetWrap.fit(c, views(c, fw, fitFor(m, id, fw)), m, id, DROPS, WRAP));
+            // 0.54.1: a failure no longer leaves the old picture up; it draws plainly and is noted in Settings
+            try {
+                m.updateAppWidget(id, WidgetWrap.fit(c, views(c, fw, fitFor(m, id, fw)), m, id, DROPS, WRAP));
+                WidgetErrors.ok(c, "Western");
+            } catch (RuntimeException e) {
+                WidgetErrors.record(c, "Western", e);
+                try {
+                    m.updateAppWidget(id, views(c, fw, fit(170, 170)));
+                } catch (RuntimeException again) {
+                    WidgetErrors.record(c, "Western (plain)", again);
+                }
+            }
             if (f == null || (f.hour == null && fw.hour != null)) f = fw;
         }
         if (f == null) f = Forecast.make(base.western(), now);

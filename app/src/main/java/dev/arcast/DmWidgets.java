@@ -48,7 +48,14 @@ final class DmWidgets {
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         DmViews.Today t = DmViews.compute(Settings.load(c), System.currentTimeMillis());
-        for (int id : ids) m.updateAppWidget(id, WidgetWrap.fit(c, views(c, t), m, id, WRAP));
+        for (int id : ids) {
+            try {
+                m.updateAppWidget(id, WidgetWrap.fit(c, views(c, t), m, id, WRAP));
+                WidgetErrors.ok(c, "Destiny Matrix");
+            } catch (RuntimeException e) {
+                WidgetErrors.record(c, "Destiny Matrix", e);
+            }
+        }
         schedule(c, DmViews.nextMidnight(t.now));
     }
 

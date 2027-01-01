@@ -205,4 +205,28 @@ public class PlainTest {
         assertTrue(n[0] + n[1] <= 3);
     }
 
+
+    /** 0.54.1: the widget's size comes from the launcher's narrowest size, with a little kept back. */
+    @Test public void widgetSizeIsReadSafely() {
+        int[] p = WidgetWrap.portrait(new float[][]{{320.5f, 150f}, {165.9f, 190.2f}});
+        assertEquals(165, p[0]);
+        assertEquals(190, p[1]);
+        assertNull(WidgetWrap.portrait(null));
+        assertNull(WidgetWrap.portrait(new float[][]{{0, 0}}));
+        int[] s = WidgetWrap.spare(170, 180);
+        assertEquals(170 - WidgetWrap.SPARE_DP, s[0]);
+        assertEquals(180 - WidgetWrap.SPARE_DP, s[1]);
+        assertEquals(0, WidgetWrap.spare(0, 0)[0]);
+    }
+
+    /** 0.54.1: a widget's failure is noted in a line that says which widget, what went wrong and where. */
+    @Test public void widgetErrorLine() {
+        RuntimeException e = new IllegalStateException("boom");
+        e.setStackTrace(new StackTraceElement[]{new StackTraceElement("android.widget.X", "a", "X.java", 1),
+                new StackTraceElement("dev.arcast.HdWidgets", "day", "HdWidgets.java", 270)});
+        String line = WidgetErrors.line("HD Day", 0, e);
+        assertTrue(line, line.startsWith("HD Day · "));
+        assertTrue(line, line.contains("IllegalStateException: boom"));
+        assertTrue(line, line.endsWith("(HdWidgets.java:270)"));
+    }
 }

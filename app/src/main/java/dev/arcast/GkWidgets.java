@@ -47,7 +47,14 @@ final class GkWidgets {
     static void draw(Context c, int[] ids) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         GkViews.Today t = GkViews.compute(Settings.load(c), System.currentTimeMillis());
-        for (int id : ids) m.updateAppWidget(id, WidgetWrap.fit(c, views(c, t), m, id, WRAP));
+        for (int id : ids) {
+            try {
+                m.updateAppWidget(id, WidgetWrap.fit(c, views(c, t), m, id, WRAP));
+                WidgetErrors.ok(c, "Gene Keys");
+            } catch (RuntimeException e) {
+                WidgetErrors.record(c, "Gene Keys", e);
+            }
+        }
         long next = t.now + 30 * MIN;
         for (long e : new long[]{t.sky.sunEnd, t.sky.moonEnd}) if (e > t.now) next = Math.min(next, e);
         schedule(c, next);

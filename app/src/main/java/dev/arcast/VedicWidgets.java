@@ -53,8 +53,7 @@ final class VedicWidgets {
             WidgetWrap.line(R.id.vd_nak, 1, 2), WidgetWrap.line(R.id.vd_note, 1, 3));
 
     private static int heightDp(AppWidgetManager m, int id) {
-        Bundle o = m.getAppWidgetOptions(id);
-        return o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        return WidgetWrap.sizeDp(m, id)[1];
     }
 
     private static PendingIntent openApp(Context c, boolean panchang) {

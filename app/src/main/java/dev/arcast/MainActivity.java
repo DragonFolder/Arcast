@@ -193,10 +193,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (transitsTab != null) refresh();
-        ArcastWidget.requestUpdate(this);   // the home-screen widgets catch up whenever the app opens
-        VedicWidgets.requestUpdate(this);
-        HdWidgets.requestUpdate(this);
-        BaziWidgets.requestUpdate(this);
+        WidgetRefresh.all(this);   // the home-screen widgets catch up whenever the app opens
     }
 
 

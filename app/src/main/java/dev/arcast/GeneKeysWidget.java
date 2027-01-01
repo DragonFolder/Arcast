@@ -17,6 +17,12 @@ public class GeneKeysWidget extends AppWidgetProvider {
         super.onReceive(c, i);
     }
 
+    /** Redraw at the new size as soon as the widget is resized or the launcher reports its size. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle options) {
+        onUpdate(c, m, new int[]{id});
+    }
+
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         final PendingResult pending = goAsync();
