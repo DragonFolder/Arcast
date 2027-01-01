@@ -148,4 +148,61 @@ public class PlainTest {
         assertTrue(q.events);
         assertFalse(ArcastWidget.fit(110, 90, false, false, false, true, true).advice);
     }
+
+    /** 0.53: the Western and HD Day widgets get one short sentence; the whole advice is on the tap card. */
+    @Test public void shortAdviceFitsAndFullAdviceIsOnTheCard() {
+        int longest = 0;
+        for (int t = 0; t <= 14; t++) {
+            for (int a = 0; a < TransitEngine.ASPECT_KIND.length; a++) {
+                for (int h = -1; h <= 12; h++) {
+                    String s = Plain.westernShort(t, a, 2, h);
+                    longest = Math.max(longest, s.length());
+                    assertTrue(s.endsWith("."));
+                }
+            }
+        }
+        assertTrue("longest Western advice: " + longest, longest <= 56);
+        assertEquals("A dreamy mood may pull on your thinking.", Plain.westernShort(Ephemeris.NEPTUNE, 4, Ephemeris.MERCURY, -1));
+        Plain.Card w = Plain.explain(Plain.westernKey(Ephemeris.NEPTUNE, 4, Ephemeris.MERCURY, 12, -1));
+        assertNotNull(w);
+        assertEquals(Plain.western(Ephemeris.NEPTUNE, 4, Ephemeris.MERCURY, 12, -1), w.line1);
+        assertNull(Plain.explain("wadvice:1,2"));
+
+        for (int type = 0; type < HumanDesign.TYPES.length; type++) {
+            for (int cen = -1; cen < HumanDesign.CENTERS.length; cen++) {
+                String s = Plain.hdDayShort(type, cen, "22:04");
+                assertNotNull(s);
+                assertTrue(s, s.length() <= 60);
+                assertFalse(s, s.contains(". "));   // one sentence
+                Plain.Card k = Plain.explain(Plain.hdDayKey(type, cen));
+                assertNotNull(k);
+                assertTrue(k.line1.contains(Plain.hdDayShort(type, cen, null)));
+            }
+        }
+        assertEquals("Stop before you're tired.", Plain.hdDayShort(HumanDesign.MANIFESTOR, HumanDesign.SACRAL, "22:04"));
+        assertEquals("Start something small before 22:04, and tell people first.",
+                Plain.hdDayShort(HumanDesign.MANIFESTOR, -1, "22:04"));
+        Plain.Card b = Plain.explain("hdborrow:" + (HumanDesign.SACRAL * 100 + 10));
+        assertNotNull(b);
+        assertTrue(b.line2.contains(HumanDesign.BODY_NAMES[10]));
+        assertTrue(b.line2.contains("Sacral"));
+    }
+
+    /** 0.53: a widget hides its least useful rows, one at a time, before any line gets cut off. */
+    @Test public void rowsGoBeforeWordsAreCut() {
+        WidgetWrap.Line[] lines = {WidgetWrap.line(1, 1, 3), WidgetWrap.line(2, 1, 2)};
+        // Room only once two rows are hidden: lines stay at their most
+        int[] n = WidgetWrap.chooseWithDrops(lines, 3, (hide, x) -> hide >= 2);
+        assertEquals(3, n[0]);
+        assertEquals(2, n[1]);
+        assertEquals(2, n[2]);
+        // Fits as it is: nothing hidden
+        n = WidgetWrap.chooseWithDrops(lines, 3, (hide, x) -> true);
+        assertEquals(0, n[2]);
+        // Too tight even with every row hidden: all hidden, then lines give lines back
+        n = WidgetWrap.chooseWithDrops(lines, 2, (hide, x) -> hide == 2 && x[0] + x[1] <= 3);
+        assertEquals(2, n[2]);
+        assertTrue(n[0] + n[1] <= 3);
+    }
+
 }
