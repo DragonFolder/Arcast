@@ -233,6 +233,8 @@ final class Plain {
             case "hora":
                 return new Card("Hora", "Each hour from sunrise is ruled by one planet in turn.",
                         "It colors that hour: the Sun for being seen, Venus for people, Saturn for slow work.");
+            case "num": case "numpd": case "numpm": case "numpy": case "numud": case "numuy": case "numlp":
+                return Numerology.explain(k[0], n);
             default:
                 return null;
         }

@@ -23,6 +23,7 @@ public class TransitJobService extends JobService {
         VedicWidgets.requestUpdate(c);
         HdWidgets.requestUpdate(c);
         BaziWidgets.requestUpdate(c);
+        NumWidgets.requestUpdate(c);
         return list;
     }
 

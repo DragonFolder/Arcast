@@ -53,7 +53,9 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleNotif, secHd, secBazi;
+    private Section secSimpleNotif, secHd, secBazi, secNum;
+    private CheckBox numBirthdayBox, numStatusBox, numMonthBox, numYearBox;
+    private FrameLayout[] numPreviews;
     // BaZi options
     private RadioButton[] bzStyleRadios, bzSexRadios;
     private CheckBox bzStemCombineBox, bzStemClashBox, hdColorsBox;
@@ -351,6 +353,9 @@ final class SettingsTab extends Ui {
         // ===== BaZi options (Simple and Advanced) =====
         buildBaziSection(root);
 
+        // ===== Numerology options (0.52) =====
+        buildNumSection(root);
+
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
         LinearLayout cs = secStyle.body;
@@ -596,6 +601,49 @@ final class SettingsTab extends Ui {
         return h;
     }
 
+    private void buildNumSection(LinearLayout root) {
+        secNum = collapsible(root, "Numerology options", false, this::showNumPreview);
+        LinearLayout v = secNum.body;
+        TextView why = text("Pythagorean numerology from your birth date. Used when the system is Numerology, and "
+                + "always by the Numerology widget.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+        caption(v, "Personal year");
+        numBirthdayBox = check(v, "Start my personal year on my birthday (off: on Jan 1)");
+        caption(v, "Status-bar icon");
+        numStatusBox = check(v, "Show today's personal day number");
+        caption(v, "Numerology alerts (on by default)");
+        numMonthBox = check(v, "A new personal month starts");
+        numYearBox = check(v, "A new personal year starts");
+        caption(v, "Numerology widget (2×2)");
+        numPreviews = previewRow(v);
+        numPreviews[1].setVisibility(View.GONE);
+        Button add = new Button(a);
+        add.setText("Add Numerology");
+        add.setOnClickListener(x -> pin(NumerologyWidget.class, "Numerology"));
+        v.addView(add);
+    }
+
+    /** Draws the Numerology widget as it looks right now, off the main thread. */
+    private void showNumPreview() {
+        if (numPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews rv = null;
+            try {
+                rv = NumWidgets.views(a, NumViews.compute(snap, System.currentTimeMillis()));
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "numerology preview failed", e);
+            }
+            final android.widget.RemoteViews f = rv;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (f != null) putPreview(numPreviews[0], f);
+            });
+        }).start();
+    }
+
     private void buildBaziSection(LinearLayout root) {
         secBazi = collapsible(root, "BaZi options", false, this::showBaziPreviews);
         LinearLayout v = secBazi.body;
@@ -730,7 +778,7 @@ final class SettingsTab extends Ui {
 
     /** General settings always show; each system's own sections show only while that system is active. */
     private void applySystem() {
-        if (secBazi == null || secNotif == null) return;
+        if (secBazi == null || secNotif == null || secNum == null) return;
         int sys = s.system();
         boolean astro = sys == Settings.SYSTEM_WESTERN || sys == Settings.SYSTEM_VEDIC;
         boolean adv = s.advanced;
@@ -746,6 +794,7 @@ final class SettingsTab extends Ui {
         secVedic.wrap.setVisibility(sys == Settings.SYSTEM_VEDIC ? View.VISIBLE : View.GONE);
         secHd.wrap.setVisibility(sys == Settings.SYSTEM_HD ? View.VISIBLE : View.GONE);
         secBazi.wrap.setVisibility(sys == Settings.SYSTEM_BAZI ? View.VISIBLE : View.GONE);
+        secNum.wrap.setVisibility(sys == Settings.SYSTEM_NUM ? View.VISIBLE : View.GONE);
     }
 
     private void buildVedicSection(LinearLayout root) {
@@ -1401,6 +1450,10 @@ final class SettingsTab extends Ui {
         fillVedic();
         fillHd();
         fillBazi();
+        numBirthdayBox.setChecked(s.numFromBirthday);
+        numStatusBox.setChecked(s.numStatus);
+        numMonthBox.setChecked(s.numMonthAlert);
+        numYearBox.setChecked(s.numYearAlert);
         alertsSwitch.setChecked(s.enabled);
         if (widgetHourBox.isChecked() != s.widgetHour) widgetHourBox.setChecked(s.widgetHour);
         if (widgetAngelBox.isChecked() != s.widgetAngel) widgetAngelBox.setChecked(s.widgetAngel);
@@ -1498,6 +1551,10 @@ final class SettingsTab extends Ui {
         saveVedic();
         saveHd();
         saveBazi();
+        s.numFromBirthday = numBirthdayBox.isChecked();
+        s.numStatus = numStatusBox.isChecked();
+        s.numMonthAlert = numMonthBox.isChecked();
+        s.numYearAlert = numYearBox.isChecked();
         if (pendingHerePlace != null) {
             s.hereLat = pendingHereLat;
             s.hereLon = pendingHereLon;
@@ -1517,6 +1574,7 @@ final class SettingsTab extends Ui {
         VedicWidgets.requestUpdate(a);
         HdWidgets.requestUpdate(a);
         BaziWidgets.requestUpdate(a);
+        NumWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
@@ -1546,7 +1604,9 @@ final class SettingsTab extends Ui {
         for (Spinner sp : new Spinner[]{zodiacSpin, ayanamsaSpin, houseSpin, decanSpin, nodeSpin, notifySpin, vocSpin, aspectSpin}) {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
-        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey());
+        k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey())
+                .append('|').append(numBirthdayBox.isChecked()).append(numStatusBox.isChecked())
+                .append(numMonthBox.isChecked()).append(numYearBox.isChecked());
         return k.toString();
     }
 
@@ -1585,6 +1645,7 @@ final class SettingsTab extends Ui {
         if (secVedic != null && secVedic.body.getVisibility() == View.VISIBLE) showVedicPreviews();
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
         if (secBazi != null && secBazi.body.getVisibility() == View.VISIBLE) showBaziPreviews();
+        if (secNum != null && secNum.body.getVisibility() == View.VISIBLE) showNumPreview();
         showAngelAllow();
     }
 

@@ -136,11 +136,17 @@ final class UpcomingTab extends Ui {
     /** Called when the tab is shown; force works everything out again. */
     void load(boolean force) {
         if (grid == null) return;
-        boolean bazi = s.system() == Settings.SYSTEM_BAZI;
-        boolean hd = s.system() == Settings.SYSTEM_HD || bazi;
+        boolean bazi = s.system() == Settings.SYSTEM_BAZI, num = s.system() == Settings.SYSTEM_NUM;
+        boolean hd = s.system() == Settings.SYSTEM_HD || bazi || num;
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
             v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
+        }
+        if (num) {   // Numerology: the next two weeks and the next cycle changes
+            hdCal = null;
+            bzCal = null;
+            NumViews.upcoming(this, hdBox, Settings.load(a));
+            return;
         }
         if (bazi) { loadBazi(force); return; }
         if (hd) { loadHd(force); return; }

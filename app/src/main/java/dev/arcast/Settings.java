@@ -95,11 +95,27 @@ public final class Settings implements Cloneable {
 
     // ---------- systems: the app shows one at a time, widgets keep their own ----------
 
-    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3;
-    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi"};
+    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3, SYSTEM_NUM = 4;
+    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Numerology"};
 
     /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
-    public int system() { return hdActive ? SYSTEM_HD : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN; }
+    public int system() {
+        return hdActive ? SYSTEM_HD : numActive ? SYSTEM_NUM : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC
+                : SYSTEM_WESTERN;
+    }
+
+    /** A mode that isn't astrology (Human Design, BaZi, Numerology): no aspects, sign changes or planetary hour. */
+    public boolean notAstrology() { int k = system(); return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_NUM; }
+
+    // ---------- Numerology (0.52) ----------
+    /** Numerology is the system showing; like Human Design it sits over the chart style, which stays as it was. */
+    public boolean numActive = false;
+    /** The personal year starts on your birthday instead of Jan 1. */
+    public boolean numFromBirthday = false;
+    /** Alerts (on by default): a new personal month, a new personal year. */
+    public boolean numMonthAlert = true, numYearAlert = true;
+    /** The status bar shows today's personal day number. */
+    public boolean numStatus = true;
 
     /** Human Design is the active system (the chart style underneath stays as it was). */
     public boolean hdActive = false;
@@ -408,6 +424,11 @@ public final class Settings implements Cloneable {
         s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
         s.plainLabels = p.getBoolean("plainLabels", false);
+        s.numActive = p.getBoolean("numActive", false);
+        s.numFromBirthday = p.getBoolean("numFromBirthday", false);
+        s.numMonthAlert = p.getBoolean("numMonthAlert", true);
+        s.numYearAlert = p.getBoolean("numYearAlert", true);
+        s.numStatus = p.getBoolean("numStatus", true);
         if (s.migratedToVedic) {
             s.save(c);
             Notifier.startQuietly(c);   // the new set of aspects shows once without sounds
@@ -534,6 +555,11 @@ public final class Settings implements Cloneable {
                 .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)
                 .putBoolean("plainLabels", plainLabels)
+                .putBoolean("numActive", numActive)
+                .putBoolean("numFromBirthday", numFromBirthday)
+                .putBoolean("numMonthAlert", numMonthAlert)
+                .putBoolean("numYearAlert", numYearAlert)
+                .putBoolean("numStatus", numStatus)
                 .apply();
     }
 

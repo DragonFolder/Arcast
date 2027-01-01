@@ -31,18 +31,20 @@ final class SystemSwitch {
     private SystemSwitch() {}
 
     /** Placeholder badge colors: Western gold, Vedic orange, Human Design green, BaZi blue. */
-    static final int[] COLORS = {0xFFF0C66A, 0xFFF29A4A, 0xFF7FD69A, 0xFF7FB2F0};
+    static final int[] COLORS = {0xFFF0C66A, 0xFFF29A4A, 0xFF7FD69A, 0xFF7FB2F0, 0xFFF2D27A};
     static final String[] LINES = {
             "Tropical zodiac, planets aspecting your chart",
             "Sidereal (Lahiri), houses from your Moon and Lagna, Panchang",
             "Gates and channels, your Type, today's transits",
-            "Four pillars, Ten Gods, Tong Shu day officers"};
+            "Four pillars, Ten Gods, Tong Shu day officers",
+            "Personal day, month and year from your birth date"};
 
     /** True for the systems the app can show now (Human Design once its setup was confirmed). */
     static boolean ready(Settings s, int system) {
         return system == Settings.SYSTEM_WESTERN || system == Settings.SYSTEM_VEDIC
                 || (system == Settings.SYSTEM_HD && s.hdSetUp)
-                || (system == Settings.SYSTEM_BAZI && s.baziSetUp);
+                || (system == Settings.SYSTEM_BAZI && s.baziSetUp)
+                || (system == Settings.SYSTEM_NUM && s.hasBirth());
     }
 
     /** True for the systems that have a setup to run. */
@@ -101,6 +103,14 @@ final class SystemSwitch {
                     }
                     p.close();
                     k.drawPath(p, line);
+                    break;
+                }
+                case Settings.SYSTEM_NUM: {   // a "#" for numbers
+                    float q = m * 0.4f;
+                    k.drawLine(cx - q, cy - m, cx - q, cy + m, line);
+                    k.drawLine(cx + q, cy - m, cx + q, cy + m, line);
+                    k.drawLine(cx - m, cy - q, cx + m, cy - q, line);
+                    k.drawLine(cx - m, cy + q, cx + m, cy + q, line);
                     break;
                 }
                 default:
@@ -258,6 +268,8 @@ final class SystemSwitch {
                             if (which == Settings.SYSTEM_BAZI) BaziViews.setup(a, () -> onSwitch.accept(which));
                             else HdViews.setup(a, () -> onSwitch.accept(which));
                         }
+                        : which == Settings.SYSTEM_NUM
+                        ? v -> Toast.makeText(a, "Add your birth date in Settings first.", Toast.LENGTH_SHORT).show()
                         : v -> Toast.makeText(a, Settings.SYSTEM_NAMES[which]
                         + " is coming in a later update.", Toast.LENGTH_SHORT).show();
                 row.setOnClickListener(soon);
