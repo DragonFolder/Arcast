@@ -104,6 +104,8 @@ public final class Notifier {
         if (vWake > 0) wake = wake <= 0 ? vWake : Math.min(wake, vWake);
         long hWake = HdNotifier.update(c, s, open);
         long bWake = BaziNotifier.update(c, s, open);
+        long nWake = NumNotifier.update(c, s, open);
+        if (nWake > 0) wake = wake <= 0 ? nWake : Math.min(wake, nWake);
         long gWake = GkNotifier.update(c, s, open);
         if (gWake > 0) wake = wake <= 0 ? gWake : Math.min(wake, gWake);
         if (bWake > 0) wake = wake <= 0 ? bWake : Math.min(wake, bWake);

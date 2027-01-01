@@ -53,7 +53,9 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleNotif, secHd, secBazi, secGk;
+    private Section secSimpleNotif, secHd, secBazi, secGk, secNum;
+    private CheckBox numBirthdayBox, numStatusBox, numMonthBox, numYearBox;
+    private FrameLayout[] numPreviews;
     private CheckBox gkStatusBox, gkProfileBox, gkSunBox;
     private FrameLayout[] gkPreviews;
     // BaZi options
@@ -353,6 +355,9 @@ final class SettingsTab extends Ui {
         // ===== BaZi options (Simple and Advanced) =====
         buildBaziSection(root);
 
+        // ===== Numerology options (0.52) =====
+        buildNumSection(root);
+
         // ===== Gene Keys options (AidaKaze only) =====
         buildGkSection(root);
 
@@ -601,6 +606,49 @@ final class SettingsTab extends Ui {
         return h;
     }
 
+    private void buildNumSection(LinearLayout root) {
+        secNum = collapsible(root, "Numerology options", false, this::showNumPreview);
+        LinearLayout v = secNum.body;
+        TextView why = text("Pythagorean numerology from your birth date. Used when the system is Numerology, and "
+                + "always by the Numerology widget.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+        caption(v, "Personal year");
+        numBirthdayBox = check(v, "Start my personal year on my birthday (off: on Jan 1)");
+        caption(v, "Status-bar icon");
+        numStatusBox = check(v, "Show today's personal day number");
+        caption(v, "Numerology alerts (on by default)");
+        numMonthBox = check(v, "A new personal month starts");
+        numYearBox = check(v, "A new personal year starts");
+        caption(v, "Numerology widget (2×2)");
+        numPreviews = previewRow(v);
+        numPreviews[1].setVisibility(View.GONE);
+        Button add = new Button(a);
+        add.setText("Add Numerology");
+        add.setOnClickListener(x -> pin(NumerologyWidget.class, "Numerology"));
+        v.addView(add);
+    }
+
+    /** Draws the Numerology widget as it looks right now, off the main thread. */
+    private void showNumPreview() {
+        if (numPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews rv = null;
+            try {
+                rv = NumWidgets.views(a, NumViews.compute(snap, System.currentTimeMillis()));
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "numerology preview failed", e);
+            }
+            final android.widget.RemoteViews f = rv;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (f != null) putPreview(numPreviews[0], f);
+            });
+        }).start();
+    }
+
     private void buildGkSection(LinearLayout root) {
         secGk = collapsible(root, "Gene Keys options", false, this::showGkPreview);
         LinearLayout v = secGk.body;
@@ -776,7 +824,7 @@ final class SettingsTab extends Ui {
 
     /** General settings always show; each system's own sections show only while that system is active. */
     private void applySystem() {
-        if (secBazi == null || secNotif == null || secGk == null) return;
+        if (secBazi == null || secNotif == null || secGk == null || secNum == null) return;
         int sys = s.system();
         boolean astro = sys == Settings.SYSTEM_WESTERN || sys == Settings.SYSTEM_VEDIC;
         boolean adv = s.advanced;
@@ -793,6 +841,7 @@ final class SettingsTab extends Ui {
         secHd.wrap.setVisibility(sys == Settings.SYSTEM_HD ? View.VISIBLE : View.GONE);
         secBazi.wrap.setVisibility(sys == Settings.SYSTEM_BAZI ? View.VISIBLE : View.GONE);
         secGk.wrap.setVisibility(sys == Settings.SYSTEM_GK ? View.VISIBLE : View.GONE);
+        secNum.wrap.setVisibility(sys == Settings.SYSTEM_NUM ? View.VISIBLE : View.GONE);
     }
 
     private void buildVedicSection(LinearLayout root) {
@@ -1448,6 +1497,10 @@ final class SettingsTab extends Ui {
         fillVedic();
         fillHd();
         fillBazi();
+        numBirthdayBox.setChecked(s.numFromBirthday);
+        numStatusBox.setChecked(s.numStatus);
+        numMonthBox.setChecked(s.numMonthAlert);
+        numYearBox.setChecked(s.numYearAlert);
         gkStatusBox.setChecked(s.gkStatus);
         gkProfileBox.setChecked(s.gkProfileSun);
         gkSunBox.setChecked(s.gkSunKey);
@@ -1548,6 +1601,10 @@ final class SettingsTab extends Ui {
         saveVedic();
         saveHd();
         saveBazi();
+        s.numFromBirthday = numBirthdayBox.isChecked();
+        s.numStatus = numStatusBox.isChecked();
+        s.numMonthAlert = numMonthBox.isChecked();
+        s.numYearAlert = numYearBox.isChecked();
         s.gkStatus = gkStatusBox.isChecked();
         s.gkProfileSun = gkProfileBox.isChecked();
         s.gkSunKey = gkSunBox.isChecked();
@@ -1570,6 +1627,7 @@ final class SettingsTab extends Ui {
         VedicWidgets.requestUpdate(a);
         HdWidgets.requestUpdate(a);
         BaziWidgets.requestUpdate(a);
+        NumWidgets.requestUpdate(a);
         GkWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
@@ -1601,6 +1659,8 @@ final class SettingsTab extends Ui {
             k.append(sp.getSelectedItemPosition()).append(',');
         }
         k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey())
+                .append('|').append(numBirthdayBox.isChecked()).append(numStatusBox.isChecked())
+                .append(numMonthBox.isChecked()).append(numYearBox.isChecked())
                 .append('|').append(gkStatusBox.isChecked()).append(gkProfileBox.isChecked()).append(gkSunBox.isChecked());
         return k.toString();
     }
@@ -1641,6 +1701,7 @@ final class SettingsTab extends Ui {
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
         if (secBazi != null && secBazi.body.getVisibility() == View.VISIBLE) showBaziPreviews();
         if (secGk != null && secGk.body.getVisibility() == View.VISIBLE) showGkPreview();
+        if (secNum != null && secNum.body.getVisibility() == View.VISIBLE) showNumPreview();
         showAngelAllow();
     }
 

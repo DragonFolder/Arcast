@@ -98,6 +98,7 @@ final class TransitsTab extends Ui {
         HdViews.Today hd;                    // null outside the Human Design system
         BaziViews.Today bazi;                // null outside BaZi
         GkViews.Today gk;                    // null outside Gene Keys
+        NumViews.Today num;                  // null outside Numerology
     }
 
     /**
@@ -142,6 +143,13 @@ final class TransitsTab extends Ui {
                 android.util.Log.e("TransitsTab", "bazi failed", e);
             }
         }
+        if (s.system() == Settings.SYSTEM_NUM) {
+            try {
+                d.num = NumViews.compute(s, now);
+            } catch (RuntimeException e) {
+                android.util.Log.e("TransitsTab", "numerology failed", e);
+            }
+        }
         if (s.system() == Settings.SYSTEM_GK) {
             try {
                 d.gk = GkViews.compute(s, now);
@@ -149,7 +157,7 @@ final class TransitsTab extends Ui {
                 android.util.Log.e("TransitsTab", "gene keys failed", e);
             }
         }
-        if (s.zodiac == Settings.SIDEREAL && d.vedic == null && d.hd == null && d.bazi == null && d.gk == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
+        if (s.zodiac == Settings.SIDEREAL && d.vedic == null && d.hd == null && d.bazi == null && d.gk == null && d.num == null) d.nak = "☽ Moon nakshatra now: " + Ephemeris.nakshatra(pos[Ephemeris.MOON]);
         return d;
     }
 
@@ -158,11 +166,12 @@ final class TransitsTab extends Ui {
         styleSegments(groupSeg, s.groupBy == Settings.GROUP_NATAL ? 0 : 1);
         skyNow.setText(d.skyNow);
         showVedic(d.vedic);
-        boolean hd = d.hd != null || d.bazi != null || d.gk != null;   // HD, BaZi and Gene Keys each fill the same box
+        boolean hd = d.hd != null || d.bazi != null || d.gk != null || d.num != null;   // HD, BaZi and Gene Keys each fill the same box
         hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
         if (d.hd != null) HdViews.fill(this, hdBox, d.hd, d.s);
         else if (d.bazi != null) BaziViews.today(this, hdBox, d.bazi);
         else if (d.gk != null) GkViews.today(this, hdBox, d.gk);
+        else if (d.num != null) NumViews.today(this, hdBox, d.num);
         View segRow = (View) groupSeg[0].getParent();
         segRow.setVisibility(hd ? View.GONE : View.VISIBLE);
         aspectsHeader.setVisibility(hd ? View.GONE : View.VISIBLE);

@@ -17,4 +17,6 @@
     <string name="hd_day_description">Today in Human Design: the Sun\'s gate as the theme, the Moon\'s gate, and what a borrowed center means for how you decide.</string>
     <string name="gk_label">Arcast Gene Keys</string>
     <string name="gk_description">Today\'s Gene Key: the Sun\'s key and line with its shadow, gift and siddhi, the Moon\'s key, and a line of advice.</string>
+    <string name="num_label">Arcast Numerology</string>
+    <string name="num_description">Today in numerology: your personal day with its theme, your personal month and year, the universal day and year, and a line of advice.</string>
 </resources>

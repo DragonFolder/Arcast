@@ -54,6 +54,8 @@ final class WidgetPins {
                     "The day and two-hour pillars with their Ten Gods, clashes and the Tong Shu officer"),
             new Entry(BaziSeasonWidget.class, Settings.SYSTEM_BAZI, "Season",
                     "The month, year and luck pillars, the next solar term and your Day Master"),
+            new Entry(NumerologyWidget.class, Settings.SYSTEM_NUM, "Numerology",
+                    "Your personal day with its theme, your personal month and year, and the universal day and year"),
             new Entry(GeneKeysWidget.class, Settings.SYSTEM_GK, "Gene Keys",
                     "Today's Sun key with its shadow, gift and siddhi, the Moon's key and your own keys"),
     };
@@ -155,7 +157,7 @@ final class WidgetPins {
         boolean can = canPin(a);
         int active = a.s.system();
         int[] order = {active, Settings.SYSTEM_WESTERN, Settings.SYSTEM_VEDIC, Settings.SYSTEM_HD, Settings.SYSTEM_BAZI,
-                Settings.SYSTEM_GK};
+                Settings.SYSTEM_NUM, Settings.SYSTEM_GK};
         boolean[] done = new boolean[Settings.SYSTEM_NAMES.length];
         for (int sys : order) {
             if (done[sys]) continue;
@@ -274,6 +276,7 @@ final class WidgetPins {
             return k == HdSkyWidget.class ? HdWidgets.sky(c, t) : HdWidgets.day(c, t);
         }
         if (k == GeneKeysWidget.class) return GkWidgets.views(c, GkViews.compute(s, now));
+        if (k == NumerologyWidget.class) return NumWidgets.views(c, NumViews.compute(s, now));
         BaziViews.Today t = BaziViews.compute(s, now);
         return k == BaziDayWidget.class ? BaziWidgets.day(c, t, s.bzStyle) : BaziWidgets.season(c, t, s.bzStyle);
     }

@@ -95,17 +95,31 @@ public final class Settings implements Cloneable {
 
     // ---------- systems: the app shows one at a time, widgets keep their own ----------
 
-    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3, SYSTEM_GK = 4;
-    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Gene Keys"};
+    public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3, SYSTEM_NUM = 4,
+            SYSTEM_GK = 5;
+    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Numerology", "Gene Keys"};
 
     /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
     public int system() {
-        return hdActive ? SYSTEM_HD : gkActive ? SYSTEM_GK : baziActive ? SYSTEM_BAZI : vedicAspects ? SYSTEM_VEDIC
-                : SYSTEM_WESTERN;
+        return hdActive ? SYSTEM_HD : gkActive ? SYSTEM_GK : numActive ? SYSTEM_NUM : baziActive ? SYSTEM_BAZI
+                : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN;
     }
 
-    /** A mode that isn't astrology (Human Design, BaZi, Gene Keys): no aspects, sign changes or planetary hour. */
-    public boolean notAstrology() { int k = system(); return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_GK; }
+    /** A mode that isn't astrology (Human Design, BaZi, Numerology, Gene Keys): no aspects, sign changes or planetary hour. */
+    public boolean notAstrology() {
+        int k = system();
+        return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_NUM || k == SYSTEM_GK;
+    }
+
+    // ---------- Numerology (0.52) ----------
+    /** Numerology is the system showing; like Human Design it sits over the chart style, which stays as it was. */
+    public boolean numActive = false;
+    /** The personal year starts on your birthday instead of Jan 1. */
+    public boolean numFromBirthday = false;
+    /** Alerts (on by default): a new personal month, a new personal year. */
+    public boolean numMonthAlert = true, numYearAlert = true;
+    /** The status bar shows today's personal day number. */
+    public boolean numStatus = true;
 
     // ---------- Gene Keys (AidaKaze only) ----------
     /** Gene Keys is the system showing; like Human Design it sits over the chart style, which stays as it was. */
@@ -422,6 +436,11 @@ public final class Settings implements Cloneable {
         s.progressionAlerts = p.getBoolean("progressionAlerts", false);
         s.detailedExplanations = p.getBoolean("detailedExplanations", false);
         s.plainLabels = p.getBoolean("plainLabels", false);
+        s.numActive = p.getBoolean("numActive", false);
+        s.numFromBirthday = p.getBoolean("numFromBirthday", false);
+        s.numMonthAlert = p.getBoolean("numMonthAlert", true);
+        s.numYearAlert = p.getBoolean("numYearAlert", true);
+        s.numStatus = p.getBoolean("numStatus", true);
         s.gkActive = p.getBoolean("gkActive", false);
         s.gkProfileSun = p.getBoolean("gkProfileSun", true);
         s.gkSunKey = p.getBoolean("gkSunKey", false);
@@ -552,6 +571,11 @@ public final class Settings implements Cloneable {
                 .putBoolean("progressionAlerts", progressionAlerts)
                 .putBoolean("detailedExplanations", detailedExplanations)
                 .putBoolean("plainLabels", plainLabels)
+                .putBoolean("numActive", numActive)
+                .putBoolean("numFromBirthday", numFromBirthday)
+                .putBoolean("numMonthAlert", numMonthAlert)
+                .putBoolean("numYearAlert", numYearAlert)
+                .putBoolean("numStatus", numStatus)
                 .putBoolean("gkActive", gkActive)
                 .putBoolean("gkProfileSun", gkProfileSun)
                 .putBoolean("gkSunKey", gkSunKey)
