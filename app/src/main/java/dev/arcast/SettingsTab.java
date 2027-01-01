@@ -550,6 +550,13 @@ final class SettingsTab extends Ui {
 
         wireVedic();
 
+        // 0.54.1: the installed version, and any widget that failed to draw, at the bottom
+        aboutText = text("", 12);
+        aboutText.setAlpha(0.6f);
+        aboutText.setPadding(0, dp(16), 0, dp(8));
+        root.addView(aboutText);
+        updateAbout();
+
         // Save stays pinned under the scrolling settings.
         Button save = new Button(a);
         save.setText("Save");
@@ -559,6 +566,22 @@ final class SettingsTab extends Ui {
         lp.setMargins(dp(16), dp(4), dp(16), dp(8));
         page.addView(save, lp);
         return page;
+    }
+
+    private TextView aboutText;
+
+    /** "Arcast 0.54.1", and under it any widget's last failure to draw. */
+    void updateAbout() {
+        if (aboutText == null) return;
+        String v = "?";
+        try {
+            v = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+            // leave it as ?
+        }
+        String err = WidgetErrors.summary(a);
+        aboutText.setText(a.getString(R.string.app_name) + " " + v
+                + (err == null ? "" : "\nA widget couldn't draw itself:\n" + err));
     }
 
     // ---------- System row and Vedic options ----------
@@ -1641,6 +1664,7 @@ final class SettingsTab extends Ui {
 
     /** The quick part of a refresh, on the main thread: the widget preview (it works in the background itself) and the alarms line. */
     void refreshQuick() {
+        updateAbout();
         if (secWidget != null && secWidget.body.getVisibility() == View.VISIBLE) showWidgetPreview();
         if (secVedic != null && secVedic.body.getVisibility() == View.VISIBLE) showVedicPreviews();
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();

@@ -72,9 +72,21 @@ final class HdWidgets {
         long now = System.currentTimeMillis();
         HdViews.Today t = HdViews.compute(s, now, true);
         boolean sky = cls == HdSkyWidget.class;
+        String name = sky ? "HD Sky" : "HD Day";
         for (int id : ids) {
-            m.updateAppWidget(id, sky ? WidgetWrap.fit(c, sky(c, t), m, id, SKY_WRAP)
-                    : WidgetWrap.fit(c, day(c, t), m, id, DAY_DROPS, DAY_WRAP));
+            // 0.54.1: a failure no longer leaves the old picture up; it draws plainly and is noted in Settings
+            try {
+                m.updateAppWidget(id, sky ? WidgetWrap.fit(c, sky(c, t), m, id, SKY_WRAP)
+                        : WidgetWrap.fit(c, day(c, t), m, id, DAY_DROPS, DAY_WRAP));
+                WidgetErrors.ok(c, name);
+            } catch (RuntimeException e) {
+                WidgetErrors.record(c, name, e);
+                try {
+                    m.updateAppWidget(id, sky ? sky(c, t) : day(c, t));
+                } catch (RuntimeException again) {
+                    WidgetErrors.record(c, name + " (plain)", again);
+                }
+            }
         }
         schedule(c, next(t));
     }

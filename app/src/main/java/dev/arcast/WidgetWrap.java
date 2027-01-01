@@ -36,12 +36,47 @@ final class WidgetWrap {
 
     static Line line(int id, int min, int max) { return new Line(id, min, max); }
 
-    /** The widget's size on the home screen in dp: portrait is the min width × the max height. */
+    /** A little room kept back on each side when measuring (0.54.1), for launchers that inset widgets. */
+    static final int SPARE_DP = 4;
+
+    /**
+     * The widget's size on the home screen in dp. 0.54.1: on Android 12 and later the launcher lists the
+     * widget's exact sizes (one per orientation); the narrowest is portrait, and that one is used, since
+     * some launchers (Samsung's among them) report a min width and max height larger than the widget
+     * really is. Before Android 12: portrait is the min width × the max height. Either way a few dp are
+     * kept back, so text measured to fit really fits.
+     */
     static int[] sizeDp(AppWidgetManager m, int widgetId) {
         Bundle o = m == null ? null : m.getAppWidgetOptions(widgetId);
         if (o == null) return new int[]{0, 0};
-        return new int[]{o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
-                o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)};
+        int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            java.util.ArrayList<android.util.SizeF> sizes =
+                    o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            int[] p = portrait(sizes == null ? null : toPairs(sizes));
+            if (p != null) { w = p[0]; h = p[1]; }
+        }
+        return spare(w, h);
+    }
+
+    private static float[][] toPairs(java.util.List<android.util.SizeF> sizes) {
+        float[][] out = new float[sizes.size()][];
+        for (int i = 0; i < sizes.size(); i++) out[i] = new float[]{sizes.get(i).getWidth(), sizes.get(i).getHeight()};
+        return out;
+    }
+
+    /** Of the launcher's sizes (width, height in dp), the narrowest one, as whole dp; null with none. */
+    static int[] portrait(float[][] sizes) {
+        if (sizes == null) return null;
+        float[] best = null;
+        for (float[] s : sizes) if (s != null && s[0] > 0 && s[1] > 0 && (best == null || s[0] < best[0])) best = s;
+        return best == null ? null : new int[]{(int) Math.floor(best[0]), (int) Math.floor(best[1])};
+    }
+
+    /** The size with SPARE_DP kept back from each; unknown (0) stays unknown. */
+    static int[] spare(int w, int h) {
+        return new int[]{w > 0 ? Math.max(1, w - SPARE_DP) : 0, h > 0 ? Math.max(1, h - SPARE_DP) : 0};
     }
 
     static RemoteViews fit(Context c, RemoteViews v, AppWidgetManager m, int widgetId, Line... lines) {
