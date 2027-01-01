@@ -154,6 +154,20 @@ public final class Sky {
     private static final int[] INGRESS_BODIES = {Ephemeris.SUN, Ephemeris.MERCURY, Ephemeris.VENUS, Ephemeris.MARS,
             Ephemeris.JUPITER, Ephemeris.SATURN, Ephemeris.URANUS, Ephemeris.NEPTUNE, Ephemeris.PLUTO, Ephemeris.CHIRON};
 
+    /** Jupiter to Pluto: the planets whose sign changes are rare enough to mark on the calendars (0.54). */
+    public static boolean outer(int body) { return body >= Ephemeris.JUPITER && body <= Ephemeris.PLUTO; }
+
+    /** A sign change by Jupiter, Saturn, Uranus, Neptune or Pluto (retrograde re-entries included). */
+    public static boolean outerIngress(Event e) { return e.type == INGRESS && outer(e.body); }
+
+    /** The outer planets' sign changes between from and to (in the chart's zodiac, sidereal in Vedic). */
+    public static List<Event> outerIngresses(Settings s, long from, long to) {
+        List<Event> out = new ArrayList<>();
+        for (Event e : ingresses(s, from, to, false)) if (outerIngress(e)) out.add(e);
+        Collections.sort(out);
+        return out;
+    }
+
     /** Is this one of the slow planets (Jupiter–Pluto, Chiron)? */
     public static boolean slow(int body) {
         return (body >= Ephemeris.JUPITER && body <= Ephemeris.PLUTO) || body == Ephemeris.CHIRON

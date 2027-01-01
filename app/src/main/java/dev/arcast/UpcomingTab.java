@@ -48,6 +48,8 @@ final class UpcomingTab extends Ui {
     private final Map<Integer, List<AspectSpans.Span>> spanCache = new HashMap<>();
     /** Slow transits for the quarter starting at a month (same key), for the Slow transits screen. */
     private final Map<Integer, List<AspectSpans.Span>> slowCache = new HashMap<>();
+    /** The outer planets' sign changes for the same quarter (0.54), marked across the Slow transits screen. */
+    private final Map<Integer, List<Sky.Event>> slowIngress = new HashMap<>();
     private final Set<Integer> loading = new HashSet<>(), slowLoading = new HashSet<>();
     private int gen;                     // bumped when the cache is dropped, so stale results are ignored
     private long cachedAt;
@@ -61,6 +63,7 @@ final class UpcomingTab extends Ui {
         cache.clear();
         spanCache.clear();
         slowCache.clear();
+        slowIngress.clear();
         loading.clear();
         slowLoading.clear();
         gen++;
@@ -216,11 +219,14 @@ final class UpcomingTab extends Ui {
         final Settings snap = Settings.load(a);
         final int myGen = gen;
         new Thread(() -> {
-            List<AspectSpans.Span> spans = AspectSpans.find(snap, from, to, true);
+            List<AspectSpans.Span> spans = snap.hasBirth() ? AspectSpans.find(snap, from, to, true)
+                    : new ArrayList<>();
+            List<Sky.Event> signs = Sky.outerIngresses(snap, from, to);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed() || myGen != gen) return;
                 slowLoading.remove(key);
                 slowCache.put(key, spans);
+                slowIngress.put(key, signs);
                 if (slowView && key == year * 12 + qStart(month)) drawSlow();
             });
         }).start();
@@ -466,19 +472,16 @@ final class UpcomingTab extends Ui {
         Calendar last = new GregorianCalendar(year, q + SpanViews.SlowQuarter.MONTHS - 1, 1);
         monthTitle.setText(new SimpleDateFormat("MMM", Locale.getDefault()).format(from.getTime()) + " – "
                 + new SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(last.getTime()));
-        if (!s.hasBirth()) {
-            grid.addView(quiet("Set your birth date in Settings to see your transits."));
-            return;
-        }
         List<AspectSpans.Span> spans = slowCache.get(year * 12 + q);
         if (spans == null) {
             grid.addView(quiet("Working out the slow transits…"));
             return;
         }
-        if (spans.isEmpty()) {
-            grid.addView(quiet("No slow transits in orb this quarter."));
-            return;
-        }
+        List<Sky.Event> signs = slowIngress.get(year * 12 + q);
+        if (signs == null) signs = new ArrayList<>();
+        if (!s.hasBirth()) grid.addView(quiet("Set your birth date in Settings to see your transits."));
+        else if (spans.isEmpty()) grid.addView(quiet("No slow transits in orb this quarter."));
+        if (spans.isEmpty() && signs.isEmpty()) return;
         boolean names = s.showNames;
         long now = System.currentTimeMillis();
         List<List<AspectSpans.Span>> rows = AspectSpans.rows(spans);
@@ -487,7 +490,15 @@ final class UpcomingTab extends Ui {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(4), 0, dp(4));
         grid.addView(new SpanViews.SlowQuarter(a, rows, from.getTimeInMillis(), now, names, fg(), selRow,
-                i -> { selRow = i; drawSlow(); showRow(rows.get(i)); }), lp);
+                i -> { selRow = i; drawSlow(); showRow(rows.get(i)); }, signs), lp);
+        // The sign changes in words under the chart, one line each
+        SimpleDateFormat dm = new SimpleDateFormat("d MMM", Locale.getDefault());
+        for (Sky.Event e : signs) {
+            TextView t = text(dm.format(new Date(e.time)) + "  " + title(e, names), 13);
+            t.setTextColor(ACCENT);
+            t.setPadding(0, dp(2), 0, dp(2));
+            grid.addView(t);
+        }
     }
 
     /** A slow transit's dates, in a box over the chart, wherever the screen is scrolled. */
@@ -582,13 +593,18 @@ final class UpcomingTab extends Ui {
     }
 
     /** How much a sky event stands out on the calendar; lower is bigger. Transits get none. */
+    /**
+     * Which sky event a day shows when it has several, lowest first. 0.54: a sign change by Jupiter to
+     * Pluto comes right after an eclipse, ahead of the Moon's phases, since it happens so rarely.
+     */
     static int rank(Sky.Event e) {
+        if (Sky.outerIngress(e)) return 1;
         switch (e.type) {
             case Sky.SOLAR_ECLIPSE: case Sky.LUNAR_ECLIPSE: return 0;
-            case Sky.NEW_MOON: case Sky.FULL_MOON: return 1;
-            case Sky.STATION_R: case Sky.STATION_D: return 2;
-            case Sky.INGRESS: case Sky.MOON_INGRESS: return 3;
-            case Sky.FIRST_QUARTER: case Sky.LAST_QUARTER: return 4;
+            case Sky.NEW_MOON: case Sky.FULL_MOON: return 2;
+            case Sky.STATION_R: case Sky.STATION_D: return 3;
+            case Sky.INGRESS: case Sky.MOON_INGRESS: return 4;
+            case Sky.FIRST_QUARTER: case Sky.LAST_QUARTER: return 5;
             default: return 99;
         }
     }
@@ -614,10 +630,10 @@ final class UpcomingTab extends Ui {
         }
     }
 
-    /** Eclipses and stations stand out in the accent color. */
+    /** Eclipses, stations and the outer planets' sign changes stand out in the accent color. */
     static boolean strong(Sky.Event e) {
         return e.type == Sky.SOLAR_ECLIPSE || e.type == Sky.LUNAR_ECLIPSE
-                || e.type == Sky.STATION_R || e.type == Sky.STATION_D;
+                || e.type == Sky.STATION_R || e.type == Sky.STATION_D || Sky.outerIngress(e);
     }
 
     /** One dot per other event, at most three. */

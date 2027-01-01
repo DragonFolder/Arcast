@@ -235,13 +235,21 @@ final class SpanViews {
         private final boolean names;
         private final int fg;
         private final float dp, sp1;
+        /** The outer planets' sign changes this quarter (0.54): a label over the chart and a dashed line down it. */
+        private final List<Sky.Event> signs;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final SimpleDateFormat day = new SimpleDateFormat("d MMM", Locale.getDefault()),
                 monthName = new SimpleDateFormat("MMM", Locale.getDefault());
 
         SlowQuarter(Context c, List<List<AspectSpans.Span>> rows, long from, long now, boolean names, int fg,
                  int selected, OnRow onRow) {
+            this(c, rows, from, now, names, fg, selected, onRow, null);
+        }
+
+        SlowQuarter(Context c, List<List<AspectSpans.Span>> rows, long from, long now, boolean names, int fg,
+                 int selected, OnRow onRow, List<Sky.Event> signs) {
             super(c);
+            this.signs = signs == null ? new java.util.ArrayList<>() : signs;
             this.rows = rows;
             this.selected = selected;
             this.onRow = onRow;
@@ -255,17 +263,22 @@ final class SpanViews {
             this.to = months[MONTHS];
             dp = c.getResources().getDisplayMetrics().density;
             sp1 = c.getResources().getDisplayMetrics().scaledDensity;
-            setContentDescription(rows.size() + " slow transits this quarter");
+            setContentDescription(rows.size() + " slow transits this quarter"
+                    + (this.signs.isEmpty() ? "" : ", " + this.signs.size() + " sign changes by the outer planets"));
         }
 
-        private float top() { return 34 * dp; }
+        /** The sign-change labels' strip, when there are any. */
+        private float signStrip() { return signs.isEmpty() ? 0 : 18 * dp; }
+
+        private float top() { return 34 * dp + signStrip(); }
         private float rowH() { return 36 * dp; }
         private float barH() { return 16 * dp; }
         private float left() { return 4 * dp; }
         private float right() { return getWidth() - 4 * dp; }
 
         @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(top() + Math.max(1, rows.size()) * rowH() + 4 * dp));
+            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(top() + (rows.isEmpty() && !signs.isEmpty() ? 8 * dp
+                    : Math.max(1, rows.size()) * rowH()) + 4 * dp));
         }
 
         private float x(long t) {
@@ -300,6 +313,28 @@ final class SpanViews {
                     c.drawRect(xd - 0.5f * dp, 28 * dp, xd + 0.5f * dp, lineEnd, p);
                     p.setColor(alpha(fg, 0x80));
                     c.drawText(String.valueOf(d), xd, 26 * dp, p);
+                }
+            }
+            // The outer planets' sign changes: "♄→♈" over the chart, a dashed accent line down through the rows
+            if (!signs.isEmpty()) {
+                float y = 28 * dp + signStrip() - 4 * dp, end = Math.max(bottom, top() + 4 * dp), lastEnd = -1e9f;
+                p.setTextSize(11 * sp1);
+                p.setTextAlign(Paint.Align.CENTER);
+                for (Sky.Event e : signs) {
+                    if (e.time < from || e.time >= to) continue;
+                    float xe = x(e.time);
+                    p.setColor(alpha(Ui.ACCENT, e.time < now ? 0x70 : 0xD0));
+                    for (float yy = y + 3 * dp; yy < end; yy += 6 * dp) {
+                        c.drawRect(xe - 0.6f * dp, yy, xe + 0.6f * dp, Math.min(end, yy + 3 * dp), p);
+                    }
+                    String lab = Ephemeris.GLYPHS[e.body] + "→" + Ephemeris.SIGN_GLYPHS[e.sign] + (e.retro ? "℞" : "");
+                    float w = p.measureText(lab);
+                    float cx = Math.max(left() + w / 2, Math.min(right() - w / 2, xe));
+                    if (cx - w / 2 < lastEnd + 2 * dp) cx = lastEnd + 2 * dp + w / 2;   // side by side, not on top
+                    p.setFakeBoldText(true);
+                    c.drawText(lab, cx, y, p);
+                    p.setFakeBoldText(false);
+                    lastEnd = cx + w / 2;
                 }
             }
             float bh = barH(), half = bh / 2, r = 4 * dp, xn = x(now);
