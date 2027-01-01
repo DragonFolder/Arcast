@@ -235,6 +235,8 @@ final class Plain {
                         "It colors that hour: the Sun for being seen, Venus for people, Saturn for slow work.");
             case "num": case "numpd": case "numpm": case "numpy": case "numud": case "numuy": case "numlp":
                 return Numerology.explain(k[0], n);
+            case "arc": case "dmpoint": case "dmtoday":
+                return DestinyMatrix.explain(k[0], n);
             case "gkkey": case "gksphere": case "gkline": case "gkmoon":
                 return GeneKeys.explain(k[0], n);
             default:

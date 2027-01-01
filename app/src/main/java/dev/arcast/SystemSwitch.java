@@ -31,14 +31,15 @@ final class SystemSwitch {
     private SystemSwitch() {}
 
     /** Placeholder badge colors: Western gold, Vedic orange, Human Design green, BaZi blue. */
-    static final int[] COLORS = {0xFFF0C66A, 0xFFF29A4A, 0xFF7FD69A, 0xFF7FB2F0, 0xFFF2D27A, 0xFFE8A0D8};
+    static final int[] COLORS = {0xFFF0C66A, 0xFFF29A4A, 0xFF7FD69A, 0xFF7FB2F0, 0xFFF2D27A, 0xFFE8A0D8, 0xFF9AD8E8};
     static final String[] LINES = {
             "Tropical zodiac, planets aspecting your chart",
             "Sidereal (Lahiri), houses from your Moon and Lagna, Panchang",
             "Gates and channels, your Type, today's transits",
             "Four pillars, Ten Gods, Tong Shu day officers",
             "Personal day, month and year from your birth date",
-            "Shadow, gift and siddhi of today's keys, your profile"};
+            "Shadow, gift and siddhi of today's keys, your profile",
+            "Today's arcana against your matrix of 22 arcana"};
 
     /** True for the systems the app can show now (Human Design once its setup was confirmed). */
     static boolean ready(Settings s, int system) {
@@ -46,7 +47,8 @@ final class SystemSwitch {
                 || (system == Settings.SYSTEM_HD && s.hdSetUp)
                 || (system == Settings.SYSTEM_BAZI && s.baziSetUp)
                 || (system == Settings.SYSTEM_NUM && s.hasBirth())
-                || (system == Settings.SYSTEM_GK && s.hasBirth());
+                || (system == Settings.SYSTEM_GK && s.hasBirth())
+                || (system == Settings.SYSTEM_DM && s.hasBirth());
     }
 
     /** True for the systems that have a setup to run. */
@@ -113,6 +115,17 @@ final class SystemSwitch {
                     k.drawLine(cx + q, cy - m, cx + q, cy + m, line);
                     k.drawLine(cx - m, cy - q, cx + m, cy - q, line);
                     k.drawLine(cx - m, cy + q, cx + m, cy + q, line);
+                    break;
+                }
+                case Settings.SYSTEM_DM: {   // the matrix: a diamond inside a square
+                    k.drawRect(cx - m * 0.7f, cy - m * 0.7f, cx + m * 0.7f, cy + m * 0.7f, line);
+                    Path p = new Path();
+                    p.moveTo(cx, cy - m);
+                    p.lineTo(cx + m, cy);
+                    p.lineTo(cx, cy + m);
+                    p.lineTo(cx - m, cy);
+                    p.close();
+                    k.drawPath(p, line);
                     break;
                 }
                 case Settings.SYSTEM_GK: {   // a diamond
@@ -280,7 +293,7 @@ final class SystemSwitch {
                             if (which == Settings.SYSTEM_BAZI) BaziViews.setup(a, () -> onSwitch.accept(which));
                             else HdViews.setup(a, () -> onSwitch.accept(which));
                         }
-                        : which == Settings.SYSTEM_GK || which == Settings.SYSTEM_NUM
+                        : which == Settings.SYSTEM_GK || which == Settings.SYSTEM_NUM || which == Settings.SYSTEM_DM
                         ? v -> Toast.makeText(a, "Add your birth date in Settings first.", Toast.LENGTH_SHORT).show()
                         : v -> Toast.makeText(a, Settings.SYSTEM_NAMES[which]
                         + " is coming in a later update.", Toast.LENGTH_SHORT).show();

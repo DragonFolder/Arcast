@@ -19,4 +19,6 @@
     <string name="gk_description">Today\'s Gene Key: the Sun\'s key and line with its shadow, gift and siddhi, the Moon\'s key, and a line of advice.</string>
     <string name="num_label">Arcast Numerology</string>
     <string name="num_description">Today in numerology: your personal day with its theme, your personal month and year, the universal day and year, and a line of advice.</string>
+    <string name="dm_label">Arcast Destiny Matrix</string>
+    <string name="dm_description">Today\'s arcana from the date, whether it lands on one of your Destiny Matrix points, your key points and this year\'s arcana, and a line of advice.</string>
 </resources>

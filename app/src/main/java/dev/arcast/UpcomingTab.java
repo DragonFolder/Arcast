@@ -137,8 +137,8 @@ final class UpcomingTab extends Ui {
     void load(boolean force) {
         if (grid == null) return;
         boolean bazi = s.system() == Settings.SYSTEM_BAZI, gk = s.system() == Settings.SYSTEM_GK;
-        boolean num = s.system() == Settings.SYSTEM_NUM;
-        boolean hd = s.system() == Settings.SYSTEM_HD || bazi || gk || num;
+        boolean num = s.system() == Settings.SYSTEM_NUM, dm = s.system() == Settings.SYSTEM_DM;
+        boolean hd = s.system() == Settings.SYSTEM_HD || bazi || gk || num || dm;
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
             v.setVisibility(v == hdBox ? (hd ? View.VISIBLE : View.GONE) : (hd ? View.GONE : View.VISIBLE));
@@ -147,6 +147,12 @@ final class UpcomingTab extends Ui {
             hdCal = null;
             bzCal = null;
             GkViews.upcoming(this, hdBox, Settings.load(a));
+            return;
+        }
+        if (dm) {   // Destiny Matrix (AidaKaze): the next 30 days' arcana
+            hdCal = null;
+            bzCal = null;
+            DmViews.upcoming(this, hdBox, Settings.load(a));
             return;
         }
         if (num) {   // Numerology: the next two weeks and the next cycle changes

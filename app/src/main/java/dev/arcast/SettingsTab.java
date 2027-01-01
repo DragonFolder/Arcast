@@ -53,7 +53,9 @@ final class SettingsTab extends Ui {
     // Simple / Advanced
     private TextView[] modeSeg;
     private TextView modeHint;
-    private Section secSimpleNotif, secHd, secBazi, secGk, secNum;
+    private Section secSimpleNotif, secHd, secBazi, secGk, secNum, secDm;
+    private CheckBox dmHitBox, dmStatusBox;
+    private FrameLayout[] dmPreviews;
     private CheckBox numBirthdayBox, numStatusBox, numMonthBox, numYearBox;
     private FrameLayout[] numPreviews;
     private CheckBox gkStatusBox, gkProfileBox, gkSunBox;
@@ -361,6 +363,9 @@ final class SettingsTab extends Ui {
         // ===== Gene Keys options (AidaKaze only) =====
         buildGkSection(root);
 
+        // ===== Destiny Matrix options (AidaKaze only) =====
+        buildDmSection(root);
+
         // ===== 2. Chart style =====
         secStyle = collapsible(root, "Chart style", false);
         LinearLayout cs = secStyle.body;
@@ -649,6 +654,46 @@ final class SettingsTab extends Ui {
         }).start();
     }
 
+    private void buildDmSection(LinearLayout root) {
+        secDm = collapsible(root, "Destiny Matrix options", false, this::showDmPreview);
+        LinearLayout v = secDm.body;
+        TextView why = text("Your matrix comes from your birth date. Today's arcana is today's date added up and "
+                + "reduced to 1–22.", 13);
+        why.setAlpha(0.7f);
+        why.setPadding(0, 0, 0, dp(6));
+        v.addView(why);
+        caption(v, "Status-bar icon");
+        dmStatusBox = check(v, "Show today's arcana number");
+        caption(v, "Destiny Matrix alerts");
+        dmHitBox = check(v, "Today's arcana lands on one of your points (on by default)");
+        caption(v, "Destiny Matrix widget (2×2)");
+        dmPreviews = previewRow(v);
+        dmPreviews[1].setVisibility(View.GONE);
+        Button add = new Button(a);
+        add.setText("Add Destiny Matrix");
+        add.setOnClickListener(x -> pin(DestinyWidget.class, "Destiny Matrix"));
+        v.addView(add);
+    }
+
+    /** Draws the Destiny Matrix widget as it looks right now, off the main thread. */
+    private void showDmPreview() {
+        if (dmPreviews == null) return;
+        final Settings snap = Settings.load(a);
+        new Thread(() -> {
+            android.widget.RemoteViews rv = null;
+            try {
+                rv = DmWidgets.views(a, DmViews.compute(snap, System.currentTimeMillis()));
+            } catch (RuntimeException e) {
+                android.util.Log.e("SettingsTab", "destiny matrix preview failed", e);
+            }
+            final android.widget.RemoteViews f = rv;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (f != null) putPreview(dmPreviews[0], f);
+            });
+        }).start();
+    }
+
     private void buildGkSection(LinearLayout root) {
         secGk = collapsible(root, "Gene Keys options", false, this::showGkPreview);
         LinearLayout v = secGk.body;
@@ -824,7 +869,7 @@ final class SettingsTab extends Ui {
 
     /** General settings always show; each system's own sections show only while that system is active. */
     private void applySystem() {
-        if (secBazi == null || secNotif == null || secGk == null || secNum == null) return;
+        if (secBazi == null || secNotif == null || secGk == null || secNum == null || secDm == null) return;
         int sys = s.system();
         boolean astro = sys == Settings.SYSTEM_WESTERN || sys == Settings.SYSTEM_VEDIC;
         boolean adv = s.advanced;
@@ -842,6 +887,7 @@ final class SettingsTab extends Ui {
         secBazi.wrap.setVisibility(sys == Settings.SYSTEM_BAZI ? View.VISIBLE : View.GONE);
         secGk.wrap.setVisibility(sys == Settings.SYSTEM_GK ? View.VISIBLE : View.GONE);
         secNum.wrap.setVisibility(sys == Settings.SYSTEM_NUM ? View.VISIBLE : View.GONE);
+        secDm.wrap.setVisibility(sys == Settings.SYSTEM_DM ? View.VISIBLE : View.GONE);
     }
 
     private void buildVedicSection(LinearLayout root) {
@@ -1501,6 +1547,8 @@ final class SettingsTab extends Ui {
         numStatusBox.setChecked(s.numStatus);
         numMonthBox.setChecked(s.numMonthAlert);
         numYearBox.setChecked(s.numYearAlert);
+        dmHitBox.setChecked(s.dmHitAlert);
+        dmStatusBox.setChecked(s.dmStatus);
         gkStatusBox.setChecked(s.gkStatus);
         gkProfileBox.setChecked(s.gkProfileSun);
         gkSunBox.setChecked(s.gkSunKey);
@@ -1605,6 +1653,8 @@ final class SettingsTab extends Ui {
         s.numStatus = numStatusBox.isChecked();
         s.numMonthAlert = numMonthBox.isChecked();
         s.numYearAlert = numYearBox.isChecked();
+        s.dmHitAlert = dmHitBox.isChecked();
+        s.dmStatus = dmStatusBox.isChecked();
         s.gkStatus = gkStatusBox.isChecked();
         s.gkProfileSun = gkProfileBox.isChecked();
         s.gkSunKey = gkSunBox.isChecked();
@@ -1629,6 +1679,7 @@ final class SettingsTab extends Ui {
         BaziWidgets.requestUpdate(a);
         NumWidgets.requestUpdate(a);
         GkWidgets.requestUpdate(a);
+        DmWidgets.requestUpdate(a);
         updateSummaries();
         savedForm = formKey();
         Toast.makeText(a, "Saved", Toast.LENGTH_SHORT).show();
@@ -1661,6 +1712,7 @@ final class SettingsTab extends Ui {
         k.append('|').append(pendingHerePlace).append('|').append(vedicKey()).append('|').append(hdKey()).append('|').append(baziKey())
                 .append('|').append(numBirthdayBox.isChecked()).append(numStatusBox.isChecked())
                 .append(numMonthBox.isChecked()).append(numYearBox.isChecked())
+                .append('|').append(dmHitBox.isChecked()).append(dmStatusBox.isChecked())
                 .append('|').append(gkStatusBox.isChecked()).append(gkProfileBox.isChecked()).append(gkSunBox.isChecked());
         return k.toString();
     }
@@ -1701,6 +1753,7 @@ final class SettingsTab extends Ui {
         if (secHd != null && secHd.body.getVisibility() == View.VISIBLE) showHdPreviews();
         if (secBazi != null && secBazi.body.getVisibility() == View.VISIBLE) showBaziPreviews();
         if (secGk != null && secGk.body.getVisibility() == View.VISIBLE) showGkPreview();
+        if (secDm != null && secDm.body.getVisibility() == View.VISIBLE) showDmPreview();
         if (secNum != null && secNum.body.getVisibility() == View.VISIBLE) showNumPreview();
         showAngelAllow();
     }

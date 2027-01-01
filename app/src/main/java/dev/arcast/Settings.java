@@ -96,20 +96,27 @@ public final class Settings implements Cloneable {
     // ---------- systems: the app shows one at a time, widgets keep their own ----------
 
     public static final int SYSTEM_WESTERN = 0, SYSTEM_VEDIC = 1, SYSTEM_HD = 2, SYSTEM_BAZI = 3, SYSTEM_NUM = 4,
-            SYSTEM_GK = 5;
-    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Numerology", "Gene Keys"};
+            SYSTEM_GK = 5, SYSTEM_DM = 6;
+    public static final String[] SYSTEM_NAMES = {"Western", "Vedic", "Human Design", "BaZi", "Numerology", "Gene Keys",
+            "Destiny Matrix"};
 
     /** The system the app shows now: Human Design when chosen, else Vedic when Vedic aspects are on, else Western. */
     public int system() {
-        return hdActive ? SYSTEM_HD : gkActive ? SYSTEM_GK : numActive ? SYSTEM_NUM : baziActive ? SYSTEM_BAZI
+        return hdActive ? SYSTEM_HD : dmActive ? SYSTEM_DM : gkActive ? SYSTEM_GK : numActive ? SYSTEM_NUM : baziActive ? SYSTEM_BAZI
                 : vedicAspects ? SYSTEM_VEDIC : SYSTEM_WESTERN;
     }
 
     /** A mode that isn't astrology (Human Design, BaZi, Numerology, Gene Keys): no aspects, sign changes or planetary hour. */
     public boolean notAstrology() {
         int k = system();
-        return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_NUM || k == SYSTEM_GK;
+        return k == SYSTEM_HD || k == SYSTEM_BAZI || k == SYSTEM_NUM || k == SYSTEM_GK || k == SYSTEM_DM;
     }
+
+    // ---------- Destiny Matrix (AidaKaze only) ----------
+    /** Destiny Matrix is the system showing; like Human Design it sits over the chart style. */
+    public boolean dmActive = false;
+    /** An alert when today's arcana lands on one of your points (on), and today's arcana as the status-bar icon (on). */
+    public boolean dmHitAlert = true, dmStatus = true;
 
     // ---------- Numerology (0.52) ----------
     /** Numerology is the system showing; like Human Design it sits over the chart style, which stays as it was. */
@@ -442,6 +449,9 @@ public final class Settings implements Cloneable {
         s.numYearAlert = p.getBoolean("numYearAlert", true);
         s.numStatus = p.getBoolean("numStatus", true);
         s.gkActive = p.getBoolean("gkActive", false);
+        s.dmActive = p.getBoolean("dmActive", false);
+        s.dmHitAlert = p.getBoolean("dmHitAlert", true);
+        s.dmStatus = p.getBoolean("dmStatus", true);
         s.gkProfileSun = p.getBoolean("gkProfileSun", true);
         s.gkSunKey = p.getBoolean("gkSunKey", false);
         s.gkStatus = p.getBoolean("gkStatus", true);
@@ -577,6 +587,9 @@ public final class Settings implements Cloneable {
                 .putBoolean("numYearAlert", numYearAlert)
                 .putBoolean("numStatus", numStatus)
                 .putBoolean("gkActive", gkActive)
+                .putBoolean("dmActive", dmActive)
+                .putBoolean("dmHitAlert", dmHitAlert)
+                .putBoolean("dmStatus", dmStatus)
                 .putBoolean("gkProfileSun", gkProfileSun)
                 .putBoolean("gkSunKey", gkSunKey)
                 .putBoolean("gkStatus", gkStatus)

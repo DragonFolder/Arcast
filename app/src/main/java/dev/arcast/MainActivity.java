@@ -129,13 +129,14 @@ public class MainActivity extends Activity {
         Runnable go = () -> {
             s.gkActive = system == Settings.SYSTEM_GK;   // Gene Keys (AidaKaze): over the chart style, like HD
             s.numActive = system == Settings.SYSTEM_NUM;   // Numerology: over the chart style, like HD
+            s.dmActive = system == Settings.SYSTEM_DM;     // Destiny Matrix (AidaKaze): the same
             if (system == Settings.SYSTEM_HD) {
                 s.hdActive = true;            // the chart style underneath stays as it was
                 s.baziActive = false;
             } else if (system == Settings.SYSTEM_BAZI) {
                 s.baziActive = true;          // like Human Design, the chart style underneath stays as it was
                 s.hdActive = false;
-            } else if (system == Settings.SYSTEM_GK || system == Settings.SYSTEM_NUM) {
+            } else if (system == Settings.SYSTEM_GK || system == Settings.SYSTEM_NUM || system == Settings.SYSTEM_DM) {
                 s.hdActive = false;
                 s.baziActive = false;
             } else {
@@ -156,6 +157,7 @@ public class MainActivity extends Activity {
             BaziWidgets.requestUpdate(this);
             NumWidgets.requestUpdate(this);
             GkWidgets.requestUpdate(this);
+            DmWidgets.requestUpdate(this);
             Toast.makeText(this, "Showing " + Settings.SYSTEM_NAMES[system], Toast.LENGTH_SHORT).show();
             WidgetPins.offerOnce(this, system);   // the first time: this system's widgets to add
         };

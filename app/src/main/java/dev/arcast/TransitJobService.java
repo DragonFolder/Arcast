@@ -25,6 +25,7 @@ public class TransitJobService extends JobService {
         BaziWidgets.requestUpdate(c);
         NumWidgets.requestUpdate(c);
         GkWidgets.requestUpdate(c);
+        DmWidgets.requestUpdate(c);
         return list;
     }
 

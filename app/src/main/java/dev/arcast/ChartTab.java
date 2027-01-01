@@ -90,6 +90,7 @@ final class ChartTab extends Ui {
         BaziViews.Today bazi;             // BaZi mode only
         GkViews.Today gk;                 // Gene Keys mode only
         NumViews.Today num;               // Numerology mode only
+        DmViews.Today dm;                 // Destiny Matrix mode only
         VedicViews.Today vedic;           // Vedic mode only
         double[] natalSid, skySid;        // Vedic mode: sidereal natal and sky positions
         boolean[] natalRetroSid, skyRetroSid;
@@ -101,6 +102,10 @@ final class ChartTab extends Ui {
         Settings s = Settings.load(a);
         d.s = s;
         d.now = now;
+        if (s.system() == Settings.SYSTEM_DM) {      // your whole matrix
+            d.dm = DmViews.compute(s, now);
+            return d;
+        }
         if (s.system() == Settings.SYSTEM_NUM) {     // your core numbers
             d.num = NumViews.compute(s, now);
             return d;
@@ -146,7 +151,7 @@ final class ChartTab extends Ui {
 
     /** Wheel (natal inside, now outside) or aspect grid. */
     void show(Data d) {
-        boolean hd = d.hd != null || d.bazi != null || d.gk != null || d.num != null, vedic = d.vedic != null;
+        boolean hd = d.hd != null || d.bazi != null || d.gk != null || d.num != null || d.dm != null, vedic = d.vedic != null;
         hdBox.setVisibility(hd ? View.VISIBLE : View.GONE);
         vedicBox.setVisibility(vedic ? View.VISIBLE : View.GONE);
         ((View) chartSeg[0].getParent()).setVisibility(hd || vedic ? View.GONE : View.VISIBLE);
@@ -164,6 +169,7 @@ final class ChartTab extends Ui {
             if (d.bazi != null) BaziViews.chart(this, hdBox, d.bazi);
             else if (d.gk != null) GkViews.chart(this, hdBox, d.gk);
             else if (d.num != null) NumViews.chart(this, hdBox, d.num);
+            else if (d.dm != null) DmViews.chart(this, hdBox, d.dm);
             else HdTabs.chart(this, hdBox, d.hd, d.s);
             return;
         }
