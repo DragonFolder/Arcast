@@ -347,7 +347,8 @@ public class HdTest {
         assertTrue(charisma.length > 2);
         for (float y = 238; y <= 286; y++) assertTrue("at " + y, xAt(awakening, y) - xAt(charisma, y) >= 8);
         for (float y = 300; y <= 368; y++) assertTrue("at " + y, xAt(exploration, y) - xAt(charisma, y) >= 8);
-        for (float y = 250; y <= 340; y++) assertTrue(xAt(charisma, y) < 104 - 4);
+        // Left of the G Center's outline (its corner at x 104, y 292), with room to spare
+        for (float y = 250; y <= 334; y++) assertTrue("at " + y, xAt(charisma, y) < 104 + Math.abs(y - 292) - 4);
         // A route read backwards is the same track
         float[][] back = HdBodygraph.route(34, 20);
         assertEquals(charisma[1][0], back[back.length - 2][0], 0.01);
