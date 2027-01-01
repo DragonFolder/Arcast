@@ -6,7 +6,6 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PathMeasure;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -71,54 +70,22 @@ final class HdBodygraph {
     }
 
     /**
-     * Bends for the channels that would otherwise run on top of each other (0.53). Gates 10, 20 and 34
-     * sit almost in a line, so Awakening (10-20), Exploration (10-34) and Charisma (20-34) would share
-     * one track. Charisma swings out to the left around the G Center's corner, and
-     * Awakening and Exploration bow a little to the right along the G's edges, so the six channels of
-     * 10, 20, 34 and 57 each show on their own. Each entry: the two gates, then the points it bends at.
+     * The integration circuit (0.54): gates 10, 20, 34 and 57 each run one line to a shared hub, since
+     * any two of them make a channel (Awakening 10-20, Exploration 10-34, Perfected Form 10-57,
+     * Charisma 20-34, The Brainwave 20-57, Power 34-57). Each line is its gate's half of those channels
+     * and takes its gate's color, so two lit lines show the channel through the hub. The hub sits left
+     * of the G Center's lower corner, above the Spleen, clear of every other channel.
      */
-    static final float[][] BENDS = {
-            {20, 34, 94, 305},
-            {10, 34, 124, 350},
-            {10, 20, 123, 250},
-    };
+    static final int[] INTEGRATION = {10, 20, 34, 57};
+    static final float[] HUB = {80, 340};
 
-    /** How round a bend is, in grid units. */
-    static final float BEND_RADIUS = 30;
-
-    /** A channel's track from gate a to gate b: the two gates, with any bends between. */
-    static float[][] route(int a, int b) {
-        for (float[] r : BENDS) {
-            boolean fwd = r[0] == a && r[1] == b, back = r[0] == b && r[1] == a;
-            if (!fwd && !back) continue;
-            int n = (r.length - 2) / 2;
-            float[][] out = new float[n + 2][];
-            out[0] = GATE_POS[a];
-            out[n + 1] = GATE_POS[b];
-            for (int i = 0; i < n; i++) {
-                int k = fwd ? i : n - 1 - i;
-                out[i + 1] = new float[]{r[2 + 2 * k], r[3 + 2 * k]};
-            }
-            return out;
-        }
-        return new float[][]{GATE_POS[a], GATE_POS[b]};
+    static boolean integration(int gate) {
+        for (int g : INTEGRATION) if (g == gate) return true;
+        return false;
     }
 
-    /** The track as a path, with each bend rounded off. */
-    static Path path(float[][] pts) {
-        Path p = new Path();
-        p.moveTo(pts[0][0], pts[0][1]);
-        for (int i = 1; i < pts.length - 1; i++) {
-            float[] a = pts[i - 1], b = pts[i], c = pts[i + 1];
-            float l1 = (float) Math.hypot(a[0] - b[0], a[1] - b[1]), l2 = (float) Math.hypot(c[0] - b[0], c[1] - b[1]);
-            float r = Math.min(BEND_RADIUS, Math.min(l1, l2) / 2);
-            p.lineTo(b[0] + (a[0] - b[0]) * r / l1, b[1] + (a[1] - b[1]) * r / l1);
-            p.quadTo(b[0], b[1], b[0] + (c[0] - b[0]) * r / l2, b[1] + (c[1] - b[1]) * r / l2);
-        }
-        float[] z = pts[pts.length - 1];
-        p.lineTo(z[0], z[1]);
-        return p;
-    }
+    /** A channel drawn through the hub (both its gates are integration gates). */
+    static boolean viaHub(int[] ch) { return integration(ch[0]) && integration(ch[1]); }
 
     /**
      * Each gate's state (index = gate): natal from your chart's gates, transit from today's sky. Either
@@ -184,7 +151,12 @@ final class HdBodygraph {
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setStrokeWidth(3.2f);
         p.setColor(GRAY);
-        for (int[] ch : HumanDesign.CHANNELS) k.drawPath(path(route(ch[0], ch[1])), p);
+        for (int[] ch : HumanDesign.CHANNELS) {
+            if (viaHub(ch)) continue;
+            float[] a = GATE_POS[ch[0]], z = GATE_POS[ch[1]];
+            k.drawLine(a[0], a[1], z[0], z[1], p);
+        }
+        for (int g : INTEGRATION) k.drawLine(GATE_POS[g][0], GATE_POS[g][1], HUB[0], HUB[1], p);
         Paint stripe = new Paint(Paint.ANTI_ALIAS_FLAG);
         stripe.setStyle(Paint.Style.STROKE);
         stripe.setStrokeWidth(3.6f);
@@ -192,18 +164,25 @@ final class HdBodygraph {
         stripe.setPathEffect(new DashPathEffect(new float[]{4.5f, 4.5f}, 0));
         p.setStrokeWidth(3.6f);
         for (int[] ch : HumanDesign.CHANNELS) {
+            if (viaHub(ch)) continue;
             for (int end = 0; end < 2; end++) {
                 int g = ch[end];
                 if (st[g] == OFF) continue;
-                // The half of the track nearest this gate, bends and all
-                PathMeasure pm = new PathMeasure(path(route(g, ch[1 - end])), false);
-                Path half = new Path();
-                pm.getSegment(0, pm.getLength() / 2, half, true);
-                p.setColor(st[g] == TRANSIT ? GOLD : NAVY);
-                k.drawPath(half, p);
-                if (st[g] == BOTH) k.drawPath(half, stripe);
+                float[] a = GATE_POS[g], z = GATE_POS[ch[1 - end]];
+                half(k, a[0], a[1], (a[0] + z[0]) / 2, (a[1] + z[1]) / 2, st[g], p, stripe);
             }
         }
+        // The integration gates: each one's whole line to the hub is its half
+        for (int g : INTEGRATION) {
+            if (st[g] != OFF) half(k, GATE_POS[g][0], GATE_POS[g][1], HUB[0], HUB[1], st[g], p, stripe);
+        }
+        // The hub: a small dot, dark once two of its gates meet there (a channel through it), faint otherwise
+        int lit = 0;
+        for (int g : INTEGRATION) if (st[g] != OFF) lit++;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(lit >= 2 ? NAVY : GRAY);
+        k.drawCircle(HUB[0], HUB[1], 3.4f, p);
+        p.setStyle(Paint.Style.STROKE);
 
         // The centers, over the channels' ends
         for (int c = 0; c < 9; c++) {
@@ -247,6 +226,18 @@ final class HdBodygraph {
             k.drawText(String.valueOf(g), a[0], a[1] + mid, t);
         }
         return b;
+    }
+
+    /** One gate's half of a channel, in its state's color, with gold stripes over navy when both. */
+    private static void half(Canvas k, float x1, float y1, float x2, float y2, int state, Paint p, Paint stripe) {
+        p.setColor(state == TRANSIT ? GOLD : NAVY);
+        k.drawLine(x1, y1, x2, y2, p);
+        if (state == BOTH) {
+            Path h = new Path();
+            h.moveTo(x1, y1);
+            h.lineTo(x2, y2);
+            k.drawPath(h, stripe);
+        }
     }
 
     /** Each center's outline on the grid. */
