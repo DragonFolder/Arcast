@@ -6,6 +6,7 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -40,20 +41,23 @@ final class HdBodygraph {
     private static void at(float x, float y, int gate) { GATE_POS[gate] = new float[]{x, y}; }
 
     static {
+        // 0.53: each center's gates sit on a grid (the same inset from every side), and the channels
+        // between two centers line up, so the three from Head to Ajna, Ajna to Throat, Throat to G,
+        // G to Sacral and Sacral to Root all run straight down, evenly spaced.
         // Head
         at(128, 58, 64); at(150, 58, 61); at(172, 58, 63);
         // Ajna
         at(128, 94, 47); at(150, 94, 24); at(172, 94, 4); at(134, 112, 17); at(166, 112, 11); at(150, 131, 43);
         // Throat
-        at(126, 175, 62); at(150, 175, 23); at(174, 175, 56); at(119, 193, 16); at(119, 215, 20);
-        at(182, 189, 35); at(182, 203, 12); at(182, 217, 45); at(126, 228, 31); at(150, 228, 8); at(174, 228, 33);
+        at(134, 175, 62); at(150, 175, 23); at(166, 175, 56); at(119, 193, 16); at(119, 210, 20);
+        at(181, 189, 35); at(181, 203, 12); at(181, 217, 45); at(133, 228, 31); at(150, 228, 8); at(167, 228, 33);
         // G Center
-        at(150, 258, 1); at(136, 273, 7); at(164, 273, 13); at(116, 292, 10); at(184, 292, 25);
-        at(136, 311, 15); at(164, 311, 46); at(150, 326, 2);
+        at(150, 258, 1); at(133, 271, 7); at(167, 271, 13); at(116, 292, 10); at(184, 292, 25);
+        at(133, 313, 15); at(167, 313, 46); at(150, 326, 2);
         // Heart
         at(224, 313, 21); at(208, 334, 51); at(224, 334, 26); at(240, 334, 40);
         // Sacral
-        at(128, 377, 5); at(150, 377, 14); at(172, 377, 29); at(119, 395, 34); at(119, 418, 27); at(181, 418, 59);
+        at(133, 377, 5); at(150, 377, 14); at(167, 377, 29); at(119, 400, 34); at(119, 418, 27); at(181, 418, 59);
         at(128, 430, 42); at(150, 430, 3); at(172, 430, 9);
         // Spleen
         at(22, 352, 48); at(36, 362, 57); at(52, 372, 44); at(68, 386, 50); at(52, 405, 32); at(36, 416, 28);
@@ -64,6 +68,56 @@ final class HdBodygraph {
         // Root
         at(128, 479, 53); at(150, 479, 60); at(172, 479, 52); at(119, 496, 54); at(119, 512, 38); at(119, 528, 58);
         at(181, 496, 19); at(181, 512, 39); at(181, 528, 41);
+    }
+
+    /**
+     * Bends for the channels that would otherwise run on top of each other (0.53). Gates 10, 20 and 34
+     * sit almost in a line, so Awakening (10-20), Exploration (10-34) and Charisma (20-34) would share
+     * one track. Charisma swings out to the left around the G Center's corner, and
+     * Awakening and Exploration bow a little to the right along the G's edges, so the six channels of
+     * 10, 20, 34 and 57 each show on their own. Each entry: the two gates, then the points it bends at.
+     */
+    static final float[][] BENDS = {
+            {20, 34, 94, 305},
+            {10, 34, 124, 350},
+            {10, 20, 123, 250},
+    };
+
+    /** How round a bend is, in grid units. */
+    static final float BEND_RADIUS = 30;
+
+    /** A channel's track from gate a to gate b: the two gates, with any bends between. */
+    static float[][] route(int a, int b) {
+        for (float[] r : BENDS) {
+            boolean fwd = r[0] == a && r[1] == b, back = r[0] == b && r[1] == a;
+            if (!fwd && !back) continue;
+            int n = (r.length - 2) / 2;
+            float[][] out = new float[n + 2][];
+            out[0] = GATE_POS[a];
+            out[n + 1] = GATE_POS[b];
+            for (int i = 0; i < n; i++) {
+                int k = fwd ? i : n - 1 - i;
+                out[i + 1] = new float[]{r[2 + 2 * k], r[3 + 2 * k]};
+            }
+            return out;
+        }
+        return new float[][]{GATE_POS[a], GATE_POS[b]};
+    }
+
+    /** The track as a path, with each bend rounded off. */
+    static Path path(float[][] pts) {
+        Path p = new Path();
+        p.moveTo(pts[0][0], pts[0][1]);
+        for (int i = 1; i < pts.length - 1; i++) {
+            float[] a = pts[i - 1], b = pts[i], c = pts[i + 1];
+            float l1 = (float) Math.hypot(a[0] - b[0], a[1] - b[1]), l2 = (float) Math.hypot(c[0] - b[0], c[1] - b[1]);
+            float r = Math.min(BEND_RADIUS, Math.min(l1, l2) / 2);
+            p.lineTo(b[0] + (a[0] - b[0]) * r / l1, b[1] + (a[1] - b[1]) * r / l1);
+            p.quadTo(b[0], b[1], b[0] + (c[0] - b[0]) * r / l2, b[1] + (c[1] - b[1]) * r / l2);
+        }
+        float[] z = pts[pts.length - 1];
+        p.lineTo(z[0], z[1]);
+        return p;
     }
 
     /**
@@ -127,12 +181,10 @@ final class HdBodygraph {
         // Every channel as a faint track, then each active gate's half in its color
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStrokeJoin(Paint.Join.ROUND);
         p.setStrokeWidth(3.2f);
         p.setColor(GRAY);
-        for (int[] ch : HumanDesign.CHANNELS) {
-            float[] a = GATE_POS[ch[0]], z = GATE_POS[ch[1]];
-            k.drawLine(a[0], a[1], z[0], z[1], p);
-        }
+        for (int[] ch : HumanDesign.CHANNELS) k.drawPath(path(route(ch[0], ch[1])), p);
         Paint stripe = new Paint(Paint.ANTI_ALIAS_FLAG);
         stripe.setStyle(Paint.Style.STROKE);
         stripe.setStrokeWidth(3.6f);
@@ -143,16 +195,13 @@ final class HdBodygraph {
             for (int end = 0; end < 2; end++) {
                 int g = ch[end];
                 if (st[g] == OFF) continue;
-                float[] a = GATE_POS[g], z = GATE_POS[ch[1 - end]];
-                float mx = (a[0] + z[0]) / 2, my = (a[1] + z[1]) / 2;
+                // The half of the track nearest this gate, bends and all
+                PathMeasure pm = new PathMeasure(path(route(g, ch[1 - end])), false);
+                Path half = new Path();
+                pm.getSegment(0, pm.getLength() / 2, half, true);
                 p.setColor(st[g] == TRANSIT ? GOLD : NAVY);
-                k.drawLine(a[0], a[1], mx, my, p);
-                if (st[g] == BOTH) {
-                    Path half = new Path();
-                    half.moveTo(a[0], a[1]);
-                    half.lineTo(mx, my);
-                    k.drawPath(half, stripe);
-                }
+                k.drawPath(half, p);
+                if (st[g] == BOTH) k.drawPath(half, stripe);
             }
         }
 

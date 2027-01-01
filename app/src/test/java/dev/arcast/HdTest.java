@@ -331,6 +331,40 @@ public class HdTest {
         }
     }
 
+    /** 0.53: the channels between two stacked centers run straight down, and the 10-20-34-57 tracks stay apart. */
+    @Test public void detailedBodygraphIsStraightAndSpaced() {
+        int[][] straight = {{64, 47}, {61, 24}, {63, 4}, {17, 62}, {43, 23}, {11, 56}, {31, 7}, {8, 1}, {33, 13},
+                {15, 5}, {2, 14}, {46, 29}, {42, 53}, {3, 60}, {9, 52}};
+        for (int[] ch : straight) {
+            assertEquals("channel " + ch[0] + "-" + ch[1], HdBodygraph.GATE_POS[ch[0]][0], HdBodygraph.GATE_POS[ch[1]][0], 0.01);
+        }
+        // Throat to G, G to Sacral: the three tracks evenly spaced
+        float[] x = {HdBodygraph.GATE_POS[31][0], HdBodygraph.GATE_POS[8][0], HdBodygraph.GATE_POS[33][0]};
+        assertEquals(x[1] - x[0], x[2] - x[1], 0.01);
+        // Charisma (20-34) swings out left of the G Center's corner (x 104); Awakening and Exploration keep clear of it
+        float[][] charisma = HdBodygraph.route(20, 34), awakening = HdBodygraph.route(10, 20),
+                exploration = HdBodygraph.route(10, 34);
+        assertTrue(charisma.length > 2);
+        for (float y = 238; y <= 286; y++) assertTrue("at " + y, xAt(awakening, y) - xAt(charisma, y) >= 8);
+        for (float y = 300; y <= 368; y++) assertTrue("at " + y, xAt(exploration, y) - xAt(charisma, y) >= 8);
+        for (float y = 250; y <= 340; y++) assertTrue(xAt(charisma, y) < 104 - 4);
+        // A route read backwards is the same track
+        float[][] back = HdBodygraph.route(34, 20);
+        assertEquals(charisma[1][0], back[back.length - 2][0], 0.01);
+        assertEquals(2, HdBodygraph.route(1, 8).length);
+    }
+
+    /** Where a track crosses height y (the track's bends joined by straight lines). */
+    private static float xAt(float[][] pts, float y) {
+        for (int i = 0; i + 1 < pts.length; i++) {
+            float[] a = pts[i], b = pts[i + 1];
+            if (a[1] != b[1] && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1])) {
+                return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
+            }
+        }
+        return Float.NaN;
+    }
+
     /** Each gate is off, natal, transit or both; a channel you complete with a transit defines its centers only with the sky. */
     @Test public void detailedBodygraphStates() {
         boolean[] natal = new boolean[65];

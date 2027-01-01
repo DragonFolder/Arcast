@@ -19,6 +19,10 @@ import java.util.concurrent.TimeUnit;
  * keeps (as its layout has it) and the most it may take. The widget is laid out here, at its real size
  * on the home screen, with every line at its most; while it's too tall, the line taking the most
  * lines gives one back (the lowest one first on a tie), until it fits or every line is at its fewest.
+ *
+ * A widget can also name rows it can do without, least useful first (0.53). Before any line gives a
+ * line back and gets cut off, those rows are hidden one at a time, so the widget drops a row rather
+ * than cutting words. Only once every such row is hidden do the lines start giving lines back.
  */
 final class WidgetWrap {
     private WidgetWrap() {}
@@ -43,6 +47,76 @@ final class WidgetWrap {
     static RemoteViews fit(Context c, RemoteViews v, AppWidgetManager m, int widgetId, Line... lines) {
         int[] s = sizeDp(m, widgetId);
         return fit(c, v, s[0], s[1], lines);
+    }
+
+    /** As fit, with rows to hide (each a group of views, least useful first) before any words are cut. */
+    static RemoteViews fit(Context c, RemoteViews v, AppWidgetManager m, int widgetId, int[][] drops, Line... lines) {
+        int[] s = sizeDp(m, widgetId);
+        return fit(c, v, s[0], s[1], drops, lines);
+    }
+
+    static RemoteViews fit(Context c, RemoteViews v, int widthDp, int heightDp, int[][] drops, Line... lines) {
+        int[] n = new int[lines.length + 1];
+        for (int i = 0; i < lines.length; i++) n[i] = lines[i].min;
+        if (widthDp > 0 && heightDp > 0) {
+            int[] got = onMain(() -> measure(c, v, widthDp, heightDp, drops, lines));
+            if (got != null) n = got;
+        }
+        for (int i = 0; i < lines.length; i++) v.setInt(lines[i].id, "setMaxLines", n[i]);
+        for (int d = 0; d < n[lines.length] && d < drops.length; d++) {
+            for (int id : drops[d]) v.setViewVisibility(id, View.GONE);
+        }
+        return v;
+    }
+
+    /**
+     * How many rows to hide and how many lines each line takes: with every line at its most, hide rows
+     * one at a time until it fits; if it still doesn't with all of them hidden, lines give lines back.
+     * The answer is the lines' counts with the number of rows to hide last.
+     */
+    static int[] chooseWithDrops(Line[] lines, int drops, java.util.function.BiPredicate<Integer, int[]> fits) {
+        int[] most = new int[lines.length];
+        for (int i = 0; i < lines.length; i++) most[i] = lines[i].max;
+        int d = 0;
+        while (d < drops && !fits.test(d, most)) d++;
+        final int hidden = d;
+        int[] n = hidden < drops ? most : choose(lines, x -> fits.test(hidden, x));
+        int[] out = java.util.Arrays.copyOf(n, lines.length + 1);
+        out[lines.length] = hidden;
+        return out;
+    }
+
+    private static int[] measure(Context c, RemoteViews v, int widthDp, int heightDp, int[][] drops, Line[] lines) {
+        float d = c.getResources().getDisplayMetrics().density;
+        int w = Math.round(widthDp * d), h = Math.round((heightDp - 2) * d);   // 2 dp to spare
+        FrameLayout frame = new FrameLayout(c);
+        View root = v.apply(c, frame);
+        TextView[] views = new TextView[lines.length];
+        for (int i = 0; i < lines.length; i++) {
+            View x = root.findViewById(lines[i].id);
+            views[i] = x instanceof TextView ? (TextView) x : null;
+        }
+        View[][] rows = new View[drops.length][];
+        int[][] was = new int[drops.length][];
+        for (int r = 0; r < drops.length; r++) {
+            rows[r] = new View[drops[r].length];
+            was[r] = new int[drops[r].length];
+            for (int k = 0; k < drops[r].length; k++) {
+                rows[r][k] = root.findViewById(drops[r][k]);
+                was[r][k] = rows[r][k] == null ? View.GONE : rows[r][k].getVisibility();
+            }
+        }
+        return chooseWithDrops(lines, drops.length, (hide, n) -> {
+            for (int r = 0; r < drops.length; r++) {
+                for (int k = 0; k < rows[r].length; k++) {
+                    if (rows[r][k] != null) rows[r][k].setVisibility(r < hide ? View.GONE : was[r][k]);
+                }
+            }
+            for (int i = 0; i < lines.length; i++) if (views[i] != null) views[i].setMaxLines(n[i]);
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            return root.getMeasuredHeight() <= h;
+        });
     }
 
     /**

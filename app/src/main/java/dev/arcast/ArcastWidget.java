@@ -58,6 +58,12 @@ public class ArcastWidget extends AppWidgetProvider {
     static final WidgetWrap.Line[] WRAP = WidgetTerms.withAdvice(R.id.wf_advice, WidgetWrap.line(R.id.when, 1, 2),
             WidgetWrap.line(R.id.today, 1, 2), WidgetWrap.line(R.id.busiest, 1, 2), WidgetWrap.line(R.id.profection, 1, 2));
 
+    /**
+     * Rows the widget can do without, least useful first (0.53): when it's tight they go one at a time,
+     * so words don't get cut. The busiest point, then the sky events, then the profection, then "Today".
+     */
+    static final int[][] DROPS = {{R.id.busiest}, {R.id.events}, {R.id.profection}, {R.id.today}};
+
     /** Redraws only the planetary hour (the ring and the line under the clock). */
     static final String ACTION_HOUR_TICK = "dev.arcast.WIDGET_HOUR_TICK";
 
@@ -211,7 +217,7 @@ public class ArcastWidget extends AppWidgetProvider {
                 fw = Forecast.make(ws.western(), now);   // keeps its own system
                 made.put(key, fw);
             }
-            m.updateAppWidget(id, WidgetWrap.fit(c, views(c, fw, fitFor(m, id, fw)), m, id, WRAP));
+            m.updateAppWidget(id, WidgetWrap.fit(c, views(c, fw, fitFor(m, id, fw)), m, id, DROPS, WRAP));
             if (f == null || (f.hour == null && fw.hour != null)) f = fw;
         }
         if (f == null) f = Forecast.make(base.western(), now);
@@ -425,7 +431,8 @@ public class ArcastWidget extends AppWidgetProvider {
             }
             if (fit.advice) {
                 WidgetTerms.advice(v, R.id.wf_advice, R.id.wf_advice_div,
-                        Plain.western(t.transiting, t.aspect, t.natal, t.houseA, t.houseB));
+                        Plain.westernShort(t.transiting, t.aspect, t.natal, t.houseB));
+                WidgetTerms.tap(c, v, R.id.wf_advice, Plain.westernKey(t.transiting, t.aspect, t.natal, t.houseA, t.houseB));
             }
             boolean soon = f.top.exactNow || (f.top.exactAt > 0 && f.top.exactAt - f.now < Forecast.DAY);
             v.setTextColor(R.id.when, soon ? accent : dim);
@@ -614,10 +621,13 @@ public class ArcastWidget extends AppWidgetProvider {
         return b;
     }
 
-    /** "exact now", "applying · exact 3:40 PM", "applying · exact 27 Dec", or just "applying". */
+    /**
+     * "exact now", "exact 3:40 PM", "exact Wed", "exact 10 Feb", or just "applying". A date to go exact
+     * already says it's applying, so the word is left out to keep the line short (0.53).
+     */
     static String when(Context c, Forecast.Row r, long now) {
         if (r.exactNow) return "exact now";
-        if (r.exactAt > 0) return "applying · exact " + day(c, r.exactAt, now, true);
+        if (r.exactAt > 0) return "exact " + day(c, r.exactAt, now, true);
         return "applying";
     }
 

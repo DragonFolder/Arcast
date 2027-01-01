@@ -176,6 +176,28 @@ final class Plain {
                 return new Card("Gate " + n + " · " + HumanDesign.GATE_NAMES[n],
                         "The Moon's gate is the mood, and it changes about every 10 hours.",
                         "A gate is one of 64 themes, from the I Ching. The planet in it colors the time.");
+            case "wadvice": {   // the Western widget's advice, in full (0.53)
+                int[] x = ints(k.length > 1 ? k[1] : "", 5);
+                if (x == null) return null;
+                return new Card("Today's advice", western(x[0], x[1], x[2], x[3], x[4]),
+                        "It comes from the widget's main aspect and the houses it touches.");
+            }
+            case "hdadvice": {   // the HD Day widget's advice, in full (0.53): type × 100 + borrowed center + 1
+                if (n < 0) return null;
+                String full = hdDay(n / 100, n % 100 - 1, null);
+                if (full == null) return null;
+                return new Card("Today's advice", full, n % 100 > 0
+                        ? "It comes from your type and the center today's sky fills in."
+                        : "It comes from your type; nothing is borrowed today.");
+            }
+            case "hdborrow": {   // a borrowed center and who lends it (0.53): center × 100 + body
+                int cen = n / 100, body = n % 100;
+                if (n < 0 || cen >= HumanDesign.CENTERS.length || body >= HumanDesign.BODY_NAMES.length) return null;
+                return new Card(HumanDesign.borrowedPill(cen), cap(HumanDesign.borrowedFeel(cen)) + ".",
+                        "Today's " + HumanDesign.BODY_NAMES[body] + " (" + HumanDesign.BODY_GLYPHS[body]
+                                + ") defines your open " + HumanDesign.CENTERS[cen]
+                                + ", so you feel its energy from outside.");
+            }
             case "center":
                 if (n < 0 || n >= HumanDesign.CENTERS.length) return null;
                 return new Card(HumanDesign.borrowedPill(n),
@@ -243,6 +265,19 @@ final class Plain {
     private static String center(int gate) {
         int c = HumanDesign.CENTER_OF[gate];
         return c >= 0 ? HumanDesign.CENTERS[c] : "centers";
+    }
+
+    /** "3,4,2,12,6" as count ints, or null. */
+    static int[] ints(String s, int count) {
+        String[] p = s.split(",");
+        if (p.length != count) return null;
+        int[] out = new int[count];
+        try {
+            for (int i = 0; i < count; i++) out[i] = Integer.parseInt(p[i].trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return out;
     }
 
     static String cap(String s) { return s == null || s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
@@ -453,6 +488,44 @@ final class Plain {
             default: return "your plans";
         }
     }
+
+    /**
+     * Western, short enough for the widget (0.53, about 50 characters): "A dreamy mood may pull on your
+     * thinking." The full advice, with the house it's in and the tip, is on the tap card ("wadvice").
+     */
+    static String westernShort(int transiting, int aspect, int natal, int houseB) {
+        String area = houseB >= 1 && houseB <= 12 ? YOUR_HOUSE[houseB] : yourPoint(natal);
+        int kind = aspect >= 0 && aspect < TransitEngine.ASPECT_KIND.length ? TransitEngine.ASPECT_KIND[aspect] : 0;
+        String verb;
+        switch (kind) {
+            case 1: verb = " can ease "; break;
+            case 2: verb = aspect == 4 ? " may pull on " : " may strain "; break;
+            case 0: verb = " colors "; break;
+            default: verb = " nudges "; break;
+        }
+        return flavor(transiting) + verb + area + ".";
+    }
+
+    /** The key for the Western advice's card. */
+    static String westernKey(int transiting, int aspect, int natal, int houseA, int houseB) {
+        return "wadvice:" + transiting + "," + aspect + "," + natal + "," + houseA + "," + houseB;
+    }
+
+    /**
+     * HD Day, one sentence for the widget (0.53): what to watch in the borrowed center when there is
+     * one, else your type's advice. Both sentences are on the tap card ("hdadvice").
+     */
+    static String hdDayShort(int type, int borrowed, String moonEnds) {
+        String full = hdDay(type, borrowed, moonEnds);
+        if (full == null) return null;
+        if (borrowed < 0) {
+            int cut = full.indexOf(". ");
+            return cut > 0 ? full.substring(0, cut + 1) : full;
+        }
+        return full.substring(full.lastIndexOf(". ") + 2);
+    }
+
+    static String hdDayKey(int type, int borrowed) { return "hdadvice:" + (type * 100 + borrowed + 1); }
 
     /** Western: "A sudden idea about money or tools can help your daily work. Write it down." */
     static String western(int transiting, int aspect, int natal, int houseA, int houseB) {

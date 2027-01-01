@@ -59,6 +59,9 @@ final class HdWidgets {
     /** Lines that wrap onto more lines while the widget has room (see WidgetWrap). */
     static final WidgetWrap.Line[] DAY_WRAP = WidgetTerms.withAdvice(R.id.hd_advice, WidgetWrap.line(R.id.hd_theme, 1, 3),
             WidgetWrap.line(R.id.hd_earth, 1, 2), WidgetWrap.line(R.id.hd_moon, 1, 3), WidgetWrap.line(R.id.hd_why, 2, 6));
+
+    /** HD Day rows to hide when it's tight, before cutting words (0.53): the description, then the Earth row. */
+    static final int[][] DAY_DROPS = {{R.id.hd_why}, {R.id.hd_earth_row}};
     static final WidgetWrap.Line[] SKY_WRAP = WidgetTerms.withAdvice(R.id.hs_advice, WidgetWrap.line(R.id.hs_head, 1, 2),
             WidgetWrap.line(R.id.hs_gates, 1, 2), WidgetWrap.line(R.id.hs_gates_b, 1, 2), WidgetWrap.line(R.id.hs_till, 1, 2),
             WidgetWrap.line(R.id.hs_typeline, 2, 4));
@@ -71,7 +74,7 @@ final class HdWidgets {
         boolean sky = cls == HdSkyWidget.class;
         for (int id : ids) {
             m.updateAppWidget(id, sky ? WidgetWrap.fit(c, sky(c, t), m, id, SKY_WRAP)
-                    : WidgetWrap.fit(c, day(c, t), m, id, DAY_WRAP));
+                    : WidgetWrap.fit(c, day(c, t), m, id, DAY_DROPS, DAY_WRAP));
         }
         schedule(c, next(t));
     }
@@ -263,14 +266,21 @@ final class HdWidgets {
         }
         int cen = HumanDesign.mainBorrowed(n.borrowed);
         String moonEnds = n.moonEnd > t.now && n.moonEnd - t.now < 20 * HdViews.HOUR ? VedicViews.clock(c, n.moonEnd) : null;
-        WidgetTerms.advice(v, R.id.hd_advice, R.id.hd_advice_div, Plain.hdDay(t.chart.type, cen, moonEnds));
+        WidgetTerms.advice(v, R.id.hd_advice, R.id.hd_advice_div, Plain.hdDayShort(t.chart.type, cen, moonEnds));
+        WidgetTerms.tap(c, v, R.id.hd_advice, Plain.hdDayKey(t.chart.type, cen));
         String key = cen >= 0 ? "center:" + cen : "type:" + t.chart.type;
         WidgetTerms.tap(c, v, R.id.hd_pill, key);
         WidgetTerms.tap(c, v, R.id.hd_why, key);
         if (cen >= 0) {
             v.setTextViewText(R.id.hd_pill, WidgetTerms.term(null, HumanDesign.borrowedPill(cen), false));
             v.setTextColor(R.id.hd_pill, lilac);
-            v.setTextViewText(R.id.hd_why, HumanDesign.borrowedWidget(n, cen));
+            // 0.53: just the feeling; who lends it ("♅ on your Sacral") is on the tap card
+            v.setTextViewText(R.id.hd_why, Plain.cap(HumanDesign.borrowedFeel(cen)));
+            int by = n.borrowedBy[cen];
+            if (by >= 0) {
+                WidgetTerms.tap(c, v, R.id.hd_pill, "hdborrow:" + (cen * 100 + by));
+                WidgetTerms.tap(c, v, R.id.hd_why, "hdborrow:" + (cen * 100 + by));
+            }
         } else {
             v.setTextViewText(R.id.hd_pill, WidgetTerms.term(null, HumanDesign.TYPES[t.chart.type], false));
             v.setTextColor(R.id.hd_pill, c.getColor(R.color.widget_text));
